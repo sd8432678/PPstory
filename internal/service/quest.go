@@ -53,33 +53,45 @@ func (t *QuestTracker) Advance(acct *domain.Account, evt QuestEvent) int64 {
 		}
 	}
 	var gained int64
+	// 先结算“达到等级”这类无动作条件的步骤。它们只在动作开始时判定，
+	// 避免上一步发放的 XP 让下一步在同一次动作里连锁完成。
 	for acct.QuestStep < len(t.steps) {
 		step := t.steps[acct.QuestStep]
-		done := false
-		switch step.Type {
-		case domain.QuestTypeReachLevel:
-			done = acct.Level >= step.Target
-		case domain.QuestTypeHarvestCount:
-			done = acct.QuestCounters[step.ID] >= int64(step.Target)
-		default:
-			// 其余步骤由单次动作触发，且必须与步骤类型、作物一致。
-			if evt.Type != step.Type {
-				return gained
-			}
-			if step.CropID != "" && step.CropID != evt.CropID {
-				return gained
-			}
-			done = true
-		}
-		if !done {
-			return gained
+		if step.Type != domain.QuestTypeReachLevel || acct.Level < step.Target {
+			break
 		}
 		acct.QuestStep++
 		acct.Exp += step.XP
 		gained += step.XP
 		syncLevel(t.levels, acct)
-		evt = QuestEvent{}
 	}
+	if acct.QuestStep >= len(t.steps) {
+		return gained
+	}
+	// 再用本次动作推进一步（一次动作最多完成一步）。
+	step := t.steps[acct.QuestStep]
+	done := false
+	switch step.Type {
+	case domain.QuestTypeReachLevel:
+		return gained
+	case domain.QuestTypeHarvestCount:
+		done = acct.QuestCounters[step.ID] >= int64(step.Target)
+	default:
+		if evt.Type != step.Type {
+			return gained
+		}
+		if step.CropID != "" && step.CropID != evt.CropID {
+			return gained
+		}
+		done = true
+	}
+	if !done {
+		return gained
+	}
+	acct.QuestStep++
+	acct.Exp += step.XP
+	gained += step.XP
+	syncLevel(t.levels, acct)
 	return gained
 }
 

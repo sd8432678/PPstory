@@ -345,7 +345,7 @@
              "max_level": 16,
              "order_pool_rules": "unlocked_crops_only",
              "newbie_chain": [
-               { "id": "q1_harvest", "title": "收获一次作物", "type": "harvest", "target": 1, "xp": 30 },
+               { "id": "q1_harvest", "title": "收获一次作物", "type": "harvest", "target": 1, "xp": 40 },
                { "id": "q7_plant_carrot", "title": "播种胡萝卜", "type": "plant", "target": 1, "crop_id": "carrot", "xp": 40 }
              ],
              "plot_unlocks": [
@@ -390,14 +390,16 @@
   "granted_xp": 100,
   "total_xp": 300,
   "steps": [
-    { "id": "q1_harvest", "title": "收获一次作物", "type": "harvest", "target": 1, "xp": 30, "progress": 1, "done": true },
+    { "id": "q1_harvest", "title": "收获一次作物", "type": "harvest", "target": 1, "xp": 40, "progress": 1, "done": true },
     { "id": "q5_wheat12", "title": "累计收获 12 次小麦", "type": "harvest_count", "target": 12, "crop_id": "wheat",
-      "xp": 70, "progress": 5, "done": false }
+      "xp": 50, "progress": 5, "done": false }
   ]
 }
 ```
 
-- 7 步按顺序推进，每步完成即实发 XP，合计 300 XP；前 5 步 230 XP，足以越过 Lv2（200 XP）。
+- 7 步按顺序推进，每步完成即实发 XP，单步 40/40/40/60/50/30/40，合计 300 XP。
+- 前 3 步各 40，首场会话经验条连跳；第 4 步后停在 180，第 5 步 50 XP 跨过 200 触发 Lv2。
+- “达到等级”类步骤在**下一次动作开始时**结算，不会与上一步在同一次动作里连锁完成。
 - 步骤类型：`harvest` / `plant` / `sell` / `order` / `reach_level` / `harvest_count`。
 - 发放全部在服务端动作事务内完成（收获、播种、出售、交付订单触发），客户端只展示进度，不上报完成。
 - 初始种子：小麦 30、胡萝卜 10。

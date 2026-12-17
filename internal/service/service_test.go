@@ -263,11 +263,11 @@ func TestLoginRecomputesLevelFromXp(t *testing.T) {
 // 新手链：7 步按步实发合计 300 XP，且前 5 步能把玩家送到 Lv2。
 func TestNewbieChainFlow(t *testing.T) {
 	steps := []domain.QuestStepDef{
-		{ID: "q1", Type: domain.QuestTypeHarvest, Target: 1, XP: 30},
-		{ID: "q2", Type: domain.QuestTypePlant, Target: 1, XP: 30},
+		{ID: "q1", Type: domain.QuestTypeHarvest, Target: 1, XP: 40},
+		{ID: "q2", Type: domain.QuestTypePlant, Target: 1, XP: 40},
 		{ID: "q3", Type: domain.QuestTypeSell, Target: 1, XP: 40},
 		{ID: "q4", Type: domain.QuestTypeOrder, Target: 1, XP: 60},
-		{ID: "q5", Type: domain.QuestTypeHarvestCount, Target: 12, CropID: "wheat", XP: 70},
+		{ID: "q5", Type: domain.QuestTypeHarvestCount, Target: 12, CropID: "wheat", XP: 50},
 		{ID: "q6", Type: domain.QuestTypeReachLevel, Target: 2, XP: 30},
 		{ID: "q7", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 40},
 	}
@@ -345,11 +345,28 @@ func TestNewbieChainFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("读取账号失败: %v", err)
 	}
-	if acct.QuestStep != 6 {
-		t.Fatalf("完成前 6 步后 quest_step 应为 6，实际 %d", acct.QuestStep)
+	// 第 5 步的 XP 让玩家跨过 Lv2，但第 6 步不应在同一次动作里连锁完成。
+	if acct.QuestStep != 5 {
+		t.Fatalf("完成前 5 步后 quest_step 应为 5，实际 %d", acct.QuestStep)
 	}
 	if acct.Level < 2 {
 		t.Fatalf("前 5 步应至少到 Lv2，实际 Lv%d（exp=%d）", acct.Level, acct.Exp)
+	}
+
+	// 下一次动作（收获）只结算“达到 Lv2”，不会顺带完成第 7 步。
+	if _, err := env.farm.Plant(ctx, alice.ID, 0, "wheat"); err != nil {
+		t.Fatalf("播种失败: %v", err)
+	}
+	env.advance(11 * time.Second)
+	if _, err := env.farm.Harvest(ctx, alice.ID, 0); err != nil {
+		t.Fatalf("收获失败: %v", err)
+	}
+	acct, err = env.store.GetAccount(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("读取账号失败: %v", err)
+	}
+	if acct.QuestStep != 6 {
+		t.Fatalf("达到 Lv2 后 quest_step 应为 6，实际 %d", acct.QuestStep)
 	}
 
 	// 第 7 步：播种胡萝卜。

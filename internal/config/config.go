@@ -362,16 +362,17 @@ func defaultPlotUnlocks() []domain.PlotUnlockDef {
 }
 
 // defaultNewbieChain 策划 0.4.1 的新手链：7 步按步实发，合计 300 XP。
-// 前 5 步合计 230 XP，足以越过 Lv2 的 200 XP，且全部在 Lv1 可完成。
+// 前 3 步各 40 让首场会话经验条连跳三次；第 4 步后停在 180，
+// 第 5 步 50 XP 跨过 200 刚好触发 Lv2，第 6 步不会同一次动作里连锁完成。
 func defaultNewbieChain() NewbieChain {
 	return NewbieChain{
 		Enabled: true,
 		Steps: []domain.QuestStepDef{
-			{ID: "q1_harvest", Title: "收获一次作物", Type: domain.QuestTypeHarvest, Target: 1, XP: 30},
-			{ID: "q2_plant", Title: "播种一次", Type: domain.QuestTypePlant, Target: 1, XP: 30},
+			{ID: "q1_harvest", Title: "收获一次作物", Type: domain.QuestTypeHarvest, Target: 1, XP: 40},
+			{ID: "q2_plant", Title: "播种一次", Type: domain.QuestTypePlant, Target: 1, XP: 40},
 			{ID: "q3_sell", Title: "出售一次产物", Type: domain.QuestTypeSell, Target: 1, XP: 40},
 			{ID: "q4_order", Title: "完成 1 个订单", Type: domain.QuestTypeOrder, Target: 1, XP: 60},
-			{ID: "q5_wheat12", Title: "累计收获 12 次小麦", Type: domain.QuestTypeHarvestCount, Target: 12, CropID: "wheat", XP: 70},
+			{ID: "q5_wheat12", Title: "累计收获 12 次小麦", Type: domain.QuestTypeHarvestCount, Target: 12, CropID: "wheat", XP: 50},
 			{ID: "q6_level2", Title: "达到 Lv2", Type: domain.QuestTypeReachLevel, Target: 2, XP: 30},
 			{ID: "q7_plant_carrot", Title: "播种胡萝卜", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 40},
 		},
