@@ -309,7 +309,7 @@
     160
    ],
    "anchor": "bottom_center(64,156)",
-   "note": "potato 生长阶段1, 同基线共享底部, 统一缩放系数 0.217（成熟株高 150px）"
+   "note": "potato 生长阶段1, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
   },
   {
    "file": "crops/crop_potato_s2.png",
@@ -319,7 +319,7 @@
     160
    ],
    "anchor": "bottom_center(64,156)",
-   "note": "potato 生长阶段2, 同基线共享底部, 统一缩放系数 0.217（成熟株高 150px）"
+   "note": "potato 生长阶段2, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
   },
   {
    "file": "crops/crop_potato_s3.png",
@@ -329,7 +329,7 @@
     160
    ],
    "anchor": "bottom_center(64,156)",
-   "note": "potato 生长阶段3, 同基线共享底部, 统一缩放系数 0.217（成熟株高 150px）"
+   "note": "potato 生长阶段3, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
   },
   {
    "file": "crops/crop_potato_s4.png",
@@ -339,7 +339,7 @@
     160
    ],
    "anchor": "bottom_center(64,156)",
-   "note": "potato 生长阶段4, 同基线共享底部, 统一缩放系数 0.217（成熟株高 150px）"
+   "note": "potato 生长阶段4, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
   },
   {
    "file": "props/prop_grass_01.png",
