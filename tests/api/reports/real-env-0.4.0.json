@@ -1,16 +1,16 @@
 {
   "base": "http://150.158.110.58:8080",
   "version": "0.4.0",
-  "finished_at": "2026-12-17T17:51:10.405231",
+  "finished_at": "2026-12-17T17:51:59.436751",
   "accounts_reused": [
     "e2e_8iim11uh_174143a",
     "e2e_8iim11uh_174143v",
     "e2e_8iim11uh_174143t"
   ],
   "new_accounts_created": 0,
-  "total": 13,
+  "total": 15,
   "passed": 8,
-  "failed": 5,
+  "failed": 7,
   "logout": {
     "a": {
       "status": 200,
@@ -37,7 +37,7 @@
           "status": "ok",
           "version": "0.4.0"
         },
-        "server_time": 1797501022446
+        "server_time": 1797501117907
       }
     },
     {
@@ -267,8 +267,8 @@
     },
     {
       "check": "订单可完成性",
-      "expected": "所有 open 订单需求均可通过现有种子/库存满足",
-      "actual": "open=9 可完成=1 缺料=8",
+      "expected": "所有 open 订单需求均可由现有库存/可种种子满足",
+      "actual": "open=9 可完成=0 缺料/不可种=9",
       "pass": false,
       "detail": {
         "orders": [
@@ -348,6 +348,7 @@
             "account": "v",
             "order": "ord_77c6bcacd1e4fcd0b8bf",
             "missing": [
+              "carrotx3",
               "pumpkinx3"
             ],
             "requirements": [
@@ -400,7 +401,9 @@
           {
             "account": "t",
             "order": "ord_54896471246d825b7a94",
-            "missing": [],
+            "missing": [
+              "carrotx5"
+            ],
             "requirements": [
               {
                 "item_id": "carrot",
@@ -434,13 +437,58 @@
               }
             ]
           }
-        ]
+        ],
+        "dead_seeds": {
+          "a": [],
+          "v": [
+            "carrot_seedx4(角色1级，作物需2级)"
+          ],
+          "t": [
+            "carrot_seedx4(角色1级，作物需2级)"
+          ]
+        },
+        "inventory_potential_exp": {
+          "a": 0,
+          "v": 30,
+          "t": 10
+        }
       }
     },
     {
-      "check": "订单交付实测（carrot+wheat）",
-      "expected": "200/0 且 completed、待接订单补回 3",
-      "actual": "{\"order\": \"ord_54896471246d825b7a94\", \"code\": 1006, \"reward\": 45, \"status\": 400, \"open_after\": 3, \"msg\": \"胡萝卜 不足，需要 5 个\"}",
+      "check": "种子可种植性",
+      "expected": "发放的种子等级足够种下",
+      "actual": "a: 全部可种; v: ['carrot_seedx4(角色1级，作物需2级)']; t: ['carrot_seedx4(角色1级，作物需2级)']",
+      "pass": false,
+      "detail": {
+        "dead_seeds": {
+          "a": [],
+          "v": [
+            "carrot_seedx4(角色1级，作物需2级)"
+          ],
+          "t": [
+            "carrot_seedx4(角色1级，作物需2级)"
+          ]
+        }
+      }
+    },
+    {
+      "check": "现有种子可达经验",
+      "expected": ">= 200（升到 2 级）",
+      "actual": "最高可达 30 exp（{'a': 0, 'v': 30, 't': 10}）",
+      "pass": false,
+      "detail": {
+        "max_exp": {
+          "a": 0,
+          "v": 30,
+          "t": 10
+        },
+        "level2_xp": 200
+      }
+    },
+    {
+      "check": "订单交付成功路径",
+      "expected": "至少完成 1 单",
+      "actual": "{\"order\": \"ord_54896471246d825b7a94\", \"code\": 1006, \"status\": 400, \"plant_probe\": {\"status\": 403, \"code\": 1003, \"msg\": \"等级不足，无法种植该作物\"}, \"open_after\": 3, \"msg\": \"胡萝卜 不足，需要 5 个\"}",
       "pass": false,
       "detail": {}
     },

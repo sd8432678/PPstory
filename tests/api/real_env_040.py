@@ -144,11 +144,27 @@ def main():
          "need_level": seventh.get("required_level") if seventh else None,
          "cost": seventh.get("unlock_cost") if seventh else None})
 
-    # 订单可完成性：初始种子只有 wheat/carrot，其余作物无获取途径
-    seed_items = {"wheat": "wheat_seed", "carrot": "carrot_seed"}
+    # 订单可完成性：需求物品需当前库存足够，或种子可种（等级达到作物解锁等级）
+    crop_by_id = {c["id"]: c for c in crops}
     all_orders = []
+    dead_seeds = {}
+    max_exp = {}
     for suffix, s in sessions.items():
         inv = {i["item_id"]: i["qty"] for i in s["farm"].get("inventory") or []}
+        lv = s["profile"]["level"]
+        dead = []
+        gain = 0
+        for cid, c in crop_by_id.items():
+            seed = c["seed_item_id"]
+            qty = inv.get(seed, 0)
+            if qty <= 0:
+                continue
+            if lv < c["unlock_level"]:
+                dead.append(f"{seed}x{qty}(角色{lv}级，作物需{c['unlock_level']}级)")
+            else:
+                gain += qty * c["yield_max"]
+        dead_seeds[suffix] = dead
+        max_exp[suffix] = gain
         for o in s["orders"]:
             if o["status"] != "open":
                 continue
@@ -157,46 +173,55 @@ def main():
                 item = req["item_id"]
                 if inv.get(item, 0) >= req["qty"]:
                     continue
-                if item in seed_items and inv.get(seed_items[item], 0) > 0:
+                crop = crop_by_id.get(item)
+                if crop and inv.get(crop["seed_item_id"], 0) > 0 and lv >= crop["unlock_level"]:
                     continue
                 missing.append(f"{item}x{req['qty']}")
             all_orders.append({"account": suffix, "order": o["id"], "missing": missing,
                                "requirements": o["requirements"]})
     feasible = [o for o in all_orders if not o["missing"]]
-    rec("订单可完成性", "所有 open 订单需求均可通过现有种子/库存满足",
-        f"open={len(all_orders)} 可完成={len(feasible)} 缺料={len(all_orders) - len(feasible)}",
+    rec("订单可完成性", "所有 open 订单需求均可由现有库存/可种种子满足",
+        f"open={len(all_orders)} 可完成={len(feasible)} 缺料/不可种={len(all_orders) - len(feasible)}",
         len(feasible) == len(all_orders),
-        {"orders": all_orders})
+        {"orders": all_orders,
+         "dead_seeds": dead_seeds,
+         "inventory_potential_exp": max_exp})
 
-    # 实测：T 完成一单 carrot+wheat（可完成），A 缺料单返回 1006
+    rec("种子可种植性", "发放的种子等级足够种下",
+        "; ".join(f"{k}: {v or '全部可种'}" for k, v in dead_seeds.items()),
+        not any(dead_seeds.values()), {"dead_seeds": dead_seeds})
+
+    next_exp = next((x["cumulative_xp"] for x in levels if x["level"] == 2), 200)
+    best = max(max_exp.values()) if max_exp else 0
+    rec("现有种子可达经验", f">= {next_exp}（升到 2 级）",
+        f"最高可达 {best} exp（{max_exp}）", best >= next_exp,
+        {"max_exp": max_exp, "level2_xp": next_exp})
+
+    # 实测：尝试完成 T 的 carrot+wheat 单；carrot 需 2 级，T 为 1 级，种植即失败
     t = sessions["t"]
-    t_inv = {i["item_id"]: i["qty"] for i in t["farm"].get("inventory") or []}
     target_order = next((o for o in t["orders"]
                          if o["status"] == "open"
-                         and all(r["item_id"] in ("wheat", "carrot") for r in o["requirements"])
-                         and t_inv.get("carrot_seed", 0) > 0), None)
+                         and all(r["item_id"] in ("wheat", "carrot") for r in o["requirements"])), None)
     completed = None
     if target_order:
+        plant_probe = None
         empty = [p["index"] for p in t["farm"]["plots"]
-                 if p["unlocked"] and p["state"] == "empty"][:4]
-        for idx in empty:
-            call("POST", f"/api/v1/farm/plots/{idx}/plant", t["token"],
-                 {"crop_id": "carrot"}, "e2e-" + uuid.uuid4().hex)
-        time.sleep(46)
-        for idx in empty:
-            call("POST", f"/api/v1/farm/plots/{idx}/harvest", t["token"], None,
-                 "e2e-" + uuid.uuid4().hex)
+                 if p["unlocked"] and p["state"] == "empty"][:1]
+        if empty:
+            plant_probe = call("POST", f"/api/v1/farm/plots/{empty[0]}/plant", t["token"],
+                               {"crop_id": "carrot"}, "e2e-" + uuid.uuid4().hex)
         complete = call("POST", f"/api/v1/orders/{target_order['id']}/complete", t["token"], None,
                         "e2e-" + uuid.uuid4().hex)
         after = data(call("GET", "/api/v1/orders", t["token"]))
         completed = {"order": target_order["id"], "code": code(complete),
-                     "reward": target_order["reward_coins"],
                      "status": complete["status"],
+                     "plant_probe": {"status": plant_probe["status"], "code": code(plant_probe),
+                                     "msg": (plant_probe["body"] or {}).get("msg")} if plant_probe else None,
                      "open_after": sum(1 for x in after.get("items") or [] if x["status"] == "open"),
                      "msg": (complete["body"] or {}).get("msg")}
-    rec("订单交付实测（carrot+wheat）", "200/0 且 completed、待接订单补回 3",
+    rec("订单交付成功路径", "至少完成 1 单",
         json.dumps(completed, ensure_ascii=False),
-        bool(completed) and completed["code"] == 0 and completed["open_after"] == 3)
+        bool(completed) and completed["code"] == 0)
 
     # A 缺料订单交付
     a_order = next((o for o in a["orders"] if o["status"] == "open"), None)
