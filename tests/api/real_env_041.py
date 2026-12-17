@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""0.4.1 死锁修复复测：新号 D1 进度 + 7 步新手链 + 8 单 + 7 号地解锁。
+
+前置：/healthz 必须为 0.4.1，否则直接标记 BLOCKED 退出。
+账号：新建 1 个 D1 账号 e2e_8iim11uh_174143n；受害者复用 V。
+"""
+import json
+import time
+import uuid
+from datetime import datetime
+
+import requests
+
+BASE = "http://150.158.110.58:8080"
+NEW_DEVICE = "e2e_8iim11uh_174143n"
+VICTIM_DEVICE = "e2e_8iim11uh_174143v"
+OUT = "tests/api/reports/real-env-0.4.1.json"
+RESULTS = []
+LOG = []
+
+
+def log(msg):
+    line = f"[{datetime.now().strftime('%H:%M:%S')}] {msg}"
+    print(line, flush=True)
+    LOG.append(line)
+
+
+def rec(check, expected, actual, ok, detail=None):
+    RESULTS.append({"check": check, "expected": expected, "actual": actual,
+                    "pass": bool(ok), "detail": detail or {}})
+    log(("PASS " if ok else "FAIL ") + f"{check}: {actual}")
+
+
+def call(method, path, token=None, payload=None, key=None, timeout=20):
+    h = {"Accept": "application/json"}
+    if token:
+        h["Authorization"] = "Bearer " + token
+    kw = {"headers": h, "timeout": timeout}
+    if payload is not None:
+        h["Content-Type"] = "application/json"
+        kw["json"] = payload
+    if key:
+        h["Idempotency-Key"] = key
+    r = requests.request(method, BASE + path, **kw)
+    try:
+        b = r.json()
+    except ValueError:
+        b = {"_raw": r.text[:200]}
+    return {"status": r.status_code, "body": b}
+
+
+def code(r):
+    return (r["body"] or {}).get("code")
+
+
+def data(r):
+    return (r["body"] or {}).get("data") or {}
+
+
+def login(device, nick):
+    r = call("POST", "/api/v1/auth/guest", payload={"device_id": device, "nickname": nick})
+    d = data(r)
+    return r, d.get("token"), d
+
+
+def farm(token):
+    return data(call("GET", "/api/v1/farm", token))
+
+
+def profile(token):
+    return data(call("GET", "/api/v1/profile", token))
+
+
+def orders(token):
+    return data(call("GET", "/api/v1/orders", token)).get("items") or []
+
+
+def inv_map(f):
+    return {i["item_id"]: i["qty"] for i in f.get("inventory") or []}
+
+
+def wait_ripe(token, indexes, grow_seconds):
+    end = time.time() + grow_seconds + 4
+    time.sleep(grow_seconds + 3)
+    # 容错：remaining_seconds 仍 >0 时再等
+    while time.time() < end + 30:
+        f = farm(token)
+        ripe = [p["index"] for p in f["plots"] if p["index"] in indexes and p["state"] == "ripe"]
+        if len(ripe) == len(indexes):
+            return True
+        time.sleep(3)
+    return False
+
+
+def main():
+    health = requests.get(BASE + "/healthz", timeout=10).json()
+    version = (health.get("data") or {}).get("version")
+    if version != "0.4.1":
+        rec("版本检查", "0.4.1", str(version), False, health)
+        write(None, version=version, blocked=True)
+        return
+
+    catalog = data(call("GET", "/api/v1/catalog"))
+    crops = {c["id"]: c for c in catalog.get("crops") or []}
+    levels = (catalog.get("rules") or {}).get("levels") or []
+    level2_xp = next((x["cumulative_xp"] for x in levels if x["level"] == 2), 200)
+    rec("版本检查", "0.4.1", str(version), True, health)
+    log(f"作物: " + ", ".join(f"{k}({v['grow_seconds']}s,exp{v.get('exp')},Lv{v['unlock_level']})"
+                              for k, v in crops.items()))
+
+    # 受害者 V 预先种一块小麦，供第 7 步偷菜
+    _, vtok, _ = login(VICTIM_DEVICE, "E2E-V")
+    vf = farm(vtok)
+    v_seeds = inv_map(vf).get("wheat_seed", 0)
+    v_empty = [p["index"] for p in vf["plots"] if p["unlocked"] and p["state"] == "empty"]
+    victim_plot = None
+    if v_seeds > 0 and v_empty:
+        victim_plot = v_empty[0]
+        plant_v = call("POST", f"/api/v1/farm/plots/{victim_plot}/plant", vtok,
+                       {"crop_id": "wheat"}, "e2e-" + uuid.uuid4().hex)
+        log(f"受害者种小麦 plot={victim_plot}: {plant_v['status']}/{code(plant_v)}")
+
+    # D1 新账号
+    login_r, tok, ld = login(NEW_DEVICE, "D1")
+    step_login = login_r["status"] == 200 and code(login_r) == 0 and bool(tok)
+    f = farm(tok)
+    p = profile(tok)
+    seeds = inv_map(f)
+    rec("D1 初始种子", "wheat_seed>=30 且 carrot_seed>=10",
+        f"wheat_seed={seeds.get('wheat_seed', 0)} carrot_seed={seeds.get('carrot_seed', 0)}",
+        seeds.get("wheat_seed", 0) >= 30 and seeds.get("carrot_seed", 0) >= 10,
+        {"inventory": f.get("inventory"), "profile": p})
+    rec("7 步链-1 登录", "200/0 且有 token", f"{login_r['status']}/{code(login_r)}", step_login)
+
+    # 首单固定小麦单保护
+    first_orders = orders(tok)
+    first_wheat = (first_orders and all(r["item_id"] == "wheat" for r in first_orders[0]["requirements"]))
+    rec("首单固定小麦单", "第一条订单仅需小麦", json.dumps(first_orders[0]["requirements"], ensure_ascii=False)
+        if first_orders else "无订单", bool(first_wheat))
+
+    # 连续种植/收获小麦，完成 8 单，观察能否到 2 级
+    completed = 0
+    step_plant = step_harvest = step_sell = step_first_order = False
+    cycles = 0
+    total_exp_gain = 0
+    while True:
+        f = farm(tok)
+        seeds = inv_map(f)
+        empty = [x["index"] for x in f["plots"] if x["unlocked"] and x["state"] == "empty"]
+        if seeds.get("wheat_seed", 0) <= 0 or not empty:
+            break
+        cycles += 1
+        targets = empty[:min(6, seeds["wheat_seed"])]
+        for idx in targets:
+            r = call("POST", f"/api/v1/farm/plots/{idx}/plant", tok,
+                     {"crop_id": "wheat"}, "e2e-" + uuid.uuid4().hex)
+            if code(r) == 0 and not step_plant:
+                step_plant = True
+                rec("7 步链-2 播种", "200/0", f"{r['status']}/{code(r)}", True)
+        wait_ripe(tok, targets, crops["wheat"]["grow_seconds"])
+        before = profile(tok)
+        for idx in targets:
+            r = call("POST", f"/api/v1/farm/plots/{idx}/harvest", tok, None,
+                     "e2e-" + uuid.uuid4().hex)
+            if code(r) == 0 and not step_harvest:
+                step_harvest = True
+                rec("7 步链-3 收获", "200/0 且 exp 增加",
+                    f"{r['status']}/{code(r)}", True, data(r))
+        after = profile(tok)
+        total_exp_gain += after["exp"] - before["exp"]
+        log(f"cycle {cycles}: exp {before['exp']}->{after['exp']} level={after['level']} "
+            f"wheat={inv_map(farm(tok)).get('wheat', 0)} seeds={inv_map(farm(tok)).get('wheat_seed', 0)}")
+
+        # 第 4 步：首次出售 3 个小麦
+        if not step_sell:
+            wheat = inv_map(farm(tok)).get("wheat", 0)
+            if wheat >= 3:
+                coins_before = profile(tok)["coins"]
+                r = call("POST", "/api/v1/warehouse/sell", tok,
+                         {"item_id": "wheat", "qty": 3}, "e2e-" + uuid.uuid4().hex)
+                coins_after = profile(tok)["coins"]
+                if code(r) == 0 and coins_after > coins_before:
+                    step_sell = True
+                    rec("7 步链-4 出售", "200/0 且金币增加",
+                        f"{r['status']}/{code(r)} coins {coins_before}->{coins_after}", True,
+                        {"msg": (r["body"] or {}).get("msg")})
+
+        # 第 5 步：交付首单 + 尽可能多完成（目标 8 单）
+        for _ in range(3):
+            od = orders(tok)
+            cand = next((o for o in od if o["status"] == "open" and o.get("can_complete")), None)
+            if not cand:
+                break
+            r = call("POST", f"/api/v1/orders/{cand['id']}/complete", tok, None,
+                     "e2e-" + uuid.uuid4().hex)
+            if code(r) != 0:
+                break
+            completed += 1
+            if not step_first_order:
+                step_first_order = True
+                rec("7 步链-5 首单交付", "200/0",
+                    f"{r['status']}/{code(r)} order={cand['id']}", True,
+                    {"requirements": cand["requirements"]})
+            log(f"order completed: {completed} id={cand['id']}")
+            if completed >= 8:
+                break
+        if completed >= 8:
+            break
+        # 种子耗尽前继续下一轮
+
+    # 收尾：种子耗尽后，用剩余库存继续交付订单
+    while completed < 8:
+        od = orders(tok)
+        cand = next((o for o in od if o["status"] == "open" and o.get("can_complete")), None)
+        if not cand:
+            break
+        r = call("POST", f"/api/v1/orders/{cand['id']}/complete", tok, None,
+                 "e2e-" + uuid.uuid4().hex)
+        if code(r) != 0:
+            break
+        completed += 1
+        if not step_first_order:
+            step_first_order = True
+            rec("7 步链-5 首单交付", "200/0",
+                f"{r['status']}/{code(r)} order={cand['id']}", True,
+                {"requirements": cand["requirements"]})
+        log(f"order completed(final): {completed} id={cand['id']}")
+
+    p = profile(tok)
+    rec("D1 达到 Lv2", f"level>=2（需 {level2_xp} exp）",
+        f"level={p['level']} exp={p['exp']}（本轮收获经验 +{total_exp_gain}）",
+        p["level"] >= 2,
+        {"cycles": cycles, "orders_completed": completed, "profile": p})
+    rec("至少 8 单可完成", "completed>=8", f"completed={completed}", completed >= 8)
+
+    # 第 6 步：解锁第 7 块地（index=6）
+    f = farm(tok)
+    seventh = next((x for x in f["plots"] if x["index"] == 6), None)
+    unlock = call("POST", "/api/v1/farm/plots/6/unlock", tok, None, "e2e-" + uuid.uuid4().hex)
+    step_unlock = code(unlock) == 0
+    rec("7 步链-6 解锁第 7 块", "200/0 且 unlocked=true",
+        f"{unlock['status']}/{code(unlock)} level={p['level']} coins={p['coins']} "
+        f"need_level={seventh.get('required_level') if seventh else '?'} "
+        f"cost={seventh.get('unlock_cost') if seventh else '?'}",
+        step_unlock, {"msg": (unlock["body"] or {}).get("msg")})
+
+    # 第 7 步：偷菜
+    step_steal = False
+    steal_detail = None
+    if victim_plot is not None:
+        vp = next((x for x in farm(vtok)["plots"] if x["index"] == victim_plot), None)
+        if not vp or vp["state"] != "ripe":
+            wait_ripe(vtok, [victim_plot], crops["wheat"]["grow_seconds"])
+        victim_id = None
+        players = data(call("GET", "/api/v1/players", tok)).get("items") or []
+        victim_id = next((x.get("id") or x.get("account_id") for x in players
+                          if x.get("device_id") == VICTIM_DEVICE), None)
+        if not victim_id:
+            # 通过 V 的 profile 兜底
+            victim_id = profile(vtok).get("id")
+        r = call("POST", f"/api/v1/farms/{victim_id}/steal", tok,
+                 {"plot_index": victim_plot}, "e2e-" + uuid.uuid4().hex)
+        step_steal = code(r) == 0
+        steal_detail = {"status": r["status"], "code": code(r), "msg": (r["body"] or {}).get("msg"),
+                        "victim": victim_id, "plot": victim_plot}
+    rec("7 步链-7 偷菜", "200/0", json.dumps(steal_detail, ensure_ascii=False), step_steal)
+
+    chain_steps = [step_login, step_plant, step_harvest, step_sell, step_first_order,
+                   step_unlock, step_steal]
+    rec("7 步新手链整体", "7/7 步成功",
+        f"{sum(chain_steps)}/7: " + ",".join("PASS" if x else "FAIL" for x in chain_steps),
+        all(chain_steps), {"steps": chain_steps})
+
+    call("POST", "/api/v1/auth/logout", tok)
+    call("POST", "/api/v1/auth/logout", vtok)
+    write(p, version=version, blocked=False)
+
+
+def write(profile_data, version, blocked):
+    summary = {
+        "base": BASE, "version": version, "blocked": blocked,
+        "finished_at": datetime.now().isoformat(),
+        "device_id": NEW_DEVICE,
+        "total": len(RESULTS),
+        "passed": sum(1 for x in RESULTS if x["pass"]),
+        "failed": sum(1 for x in RESULTS if not x["pass"]),
+        "profile": profile_data,
+        "results": RESULTS, "log": LOG,
+    }
+    with open(OUT, "w", encoding="utf-8") as f:
+        json.dump(summary, f, ensure_ascii=False, indent=2)
+    log(f"{summary['passed']}/{summary['total']} passed; evidence={OUT}")
+
+
+if __name__ == "__main__":
+    main()
