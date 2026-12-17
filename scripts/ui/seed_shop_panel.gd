@@ -112,14 +112,16 @@ func _on_buy_pressed(item: Dictionary, qty: SpinBox, button: Button) -> void:
 		int(item.get("owned", 0)) + int(purchase.get("qty", count)),
 	]
 
-## 错误码文案：1003 等级不足 / 1006 金币不足 / 1001 参数有误；其余用服务端 msg
+## 错误码文案（0.4.3 起）：1008 金币不足 / 1006 物品不足 / 1003 等级不足 / 1001 参数有误
 func _error_text(code: int, server_msg: String, price: int, qty: int) -> String:
 	match code:
-		1003:
-			return "等级不足：%s" % (server_msg if server_msg != "" else "该种子尚未解锁")
-		1006:
+		1008:
 			var need: int = maxi(price * qty - _coins_value, 0)
 			return "金币不足：还差 %d 金币（单价 %d × %d）" % [need, price, qty]
+		1006:
+			return "物品不足：%s" % (server_msg if server_msg != "" else "背包容量或物品数量不足")
+		1003:
+			return "等级不足：%s" % (server_msg if server_msg != "" else "该种子尚未解锁")
 		1001:
 			return "购买参数有误：%s" % (server_msg if server_msg != "" else "数量必须大于 0")
 		_:

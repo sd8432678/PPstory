@@ -230,8 +230,11 @@ func _on_unlock_confirm_pressed() -> void:
 	var result: Dictionary = await Net.unlock_plot(index)
 	if not bool(result.get("ok", false)):
 		_set_busy(false)
-		# 服务端会返回具体原因：1003 等级不足 / 1006 金币不足 / 1005 重复解锁 / 1004 越界
-		_toast("解锁失败：" + str(result.get("msg", "")))
+		# 服务端会返回具体原因：1003 等级不足 / 1008 金币不足 / 1005 重复解锁 / 1004 越界
+		if int(result.get("code", 0)) == 1008:
+			_toast("解锁失败：金币不足，还差 %d 金币" % maxi(_unlock_coins - int(_player.get("coins", 0)), 0))
+		else:
+			_toast("解锁失败：" + str(result.get("msg", "")))
 		await _load_farm("")
 		return
 	var data: Dictionary = result.get("data", {})
