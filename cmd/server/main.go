@@ -113,12 +113,10 @@ func run(configPath string, logger *slog.Logger) error {
 		InitialInventory: cfg.Game.InitialInventory,
 	}, orderSvc, sessions, time.Duration(cfg.Game.SessionTTLHours)*time.Hour)
 	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
-		StealCooldown:       time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,
-		StealPerVisit:       cfg.Game.StealPerVisit,
-		Levels:              cfg.Game.Levels,
-		PlotUnlockBasePrice: cfg.Game.PlotUnlockBasePrice,
-		PlotUnlockGrowth:    cfg.Game.PlotUnlockGrowth,
-		PlotUnlockRound:     cfg.Game.PlotUnlockRound,
+		StealCooldown: time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,
+		StealPerVisit: cfg.Game.StealPerVisit,
+		Levels:        cfg.Game.Levels,
+		UnlockPrices:  cfg.Game.PlotUnlockPrices,
 	}, cooldown)
 
 	hub := ws.NewHub(logger, cfg.HTTP.WebSocketPushQueueSize, cfg.HTTP.AllowedOrigins, presence, instanceID)

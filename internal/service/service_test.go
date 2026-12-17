@@ -68,7 +68,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	env.auth.now = now
 	env.farm = NewFarmService(st, catalog, bus, FarmOptions{
 		StealCooldown: 5 * time.Second, StealPerVisit: 1,
-		Levels: testLevels, PlotUnlockBasePrice: 300, PlotUnlockGrowth: 1.5, PlotUnlockRound: 50,
+		Levels: testLevels, UnlockPrices: testPrices,
 	}, mc)
 	env.farm.now = now
 	return env
@@ -76,15 +76,26 @@ func newTestEnv(t *testing.T) *testEnv {
 
 var testLevels = []domain.LevelDef{
 	{Level: 1, ExpRequired: 0, MaxPlots: 6},
-	{Level: 2, ExpRequired: 10, MaxPlots: 8},
-	{Level: 3, ExpRequired: 25, MaxPlots: 10},
-	{Level: 4, ExpRequired: 45, MaxPlots: 12},
-	{Level: 5, ExpRequired: 70, MaxPlots: 14},
-	{Level: 6, ExpRequired: 100, MaxPlots: 16},
-	{Level: 7, ExpRequired: 140, MaxPlots: 18},
-	{Level: 8, ExpRequired: 190, MaxPlots: 20},
-	{Level: 9, ExpRequired: 250, MaxPlots: 22},
-	{Level: 10, ExpRequired: 320, MaxPlots: 24},
+	{Level: 2, ExpRequired: 10, MaxPlots: 6},
+	{Level: 3, ExpRequired: 25, MaxPlots: 8},
+	{Level: 4, ExpRequired: 45, MaxPlots: 8},
+	{Level: 5, ExpRequired: 70, MaxPlots: 10},
+	{Level: 6, ExpRequired: 100, MaxPlots: 10},
+	{Level: 7, ExpRequired: 140, MaxPlots: 12},
+	{Level: 8, ExpRequired: 190, MaxPlots: 12},
+	{Level: 9, ExpRequired: 250, MaxPlots: 14},
+	{Level: 10, ExpRequired: 320, MaxPlots: 14},
+	{Level: 11, ExpRequired: 400, MaxPlots: 16},
+	{Level: 12, ExpRequired: 490, MaxPlots: 18},
+	{Level: 13, ExpRequired: 590, MaxPlots: 20},
+	{Level: 14, ExpRequired: 700, MaxPlots: 22},
+	{Level: 15, ExpRequired: 820, MaxPlots: 24},
+	{Level: 16, ExpRequired: 950, MaxPlots: 24},
+}
+
+var testPrices = []int64{
+	300, 450, 700, 1000, 1500, 2300, 3400, 5150, 7700,
+	11550, 17300, 25950, 38900, 58400, 87550, 131350, 197050, 295600,
 }
 
 func (e *testEnv) advance(d time.Duration) { e.clock = e.clock.Add(d) }
@@ -112,7 +123,7 @@ func TestUnlockPlot(t *testing.T) {
 		t.Fatalf("登录失败: %v", err)
 	}
 
-	// 等级 1 只能解锁前 6 块，第 7 块要求等级 2。
+	// 等级 1 只能解锁前 6 块，第 7 块要求等级 3。
 	_, err = env.farm.UnlockPlot(ctx, alice.ID, 6)
 	requireCode(t, err, protocol.CodeForbidden)
 
@@ -121,14 +132,14 @@ func TestUnlockPlot(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		a.Level = 2
+		a.Level = 3
 		a.Coins = 500
 		return nil
 	}); err != nil {
 		t.Fatalf("准备账号失败: %v", err)
 	}
 
-	// 第 7 块价格 300×1.5^0=300。
+	// 第 7 块定稿价 300。
 	result, err := env.farm.UnlockPlot(ctx, alice.ID, 6)
 	if err != nil {
 		t.Fatalf("解锁第 7 块失败: %v", err)
@@ -143,7 +154,7 @@ func TestUnlockPlot(t *testing.T) {
 	_, err = env.farm.UnlockPlot(ctx, alice.ID, 6)
 	requireCode(t, err, protocol.CodeConflict)
 
-	// 第 8 块价格 300×1.5=450，剩余 200 金币不足。
+	// 第 8 块定稿价 450，剩余 200 金币不足。
 	_, err = env.farm.UnlockPlot(ctx, alice.ID, 7)
 	requireCode(t, err, protocol.CodeInsufficient)
 
@@ -152,7 +163,7 @@ func TestUnlockPlot(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		a.Level = 3
+		a.Level = 5
 		a.Coins = 1000
 		return nil
 	}); err != nil {
@@ -166,7 +177,7 @@ func TestUnlockPlot(t *testing.T) {
 		t.Fatalf("第 8 块结算异常: cost=%d coins=%d", result.Cost, result.Player.Coins)
 	}
 
-	// 第 9 块价格 675→700，550 金币不足。
+	// 第 9 块要求 Lv5、价格 700，550 金币不足。
 	_, err = env.farm.UnlockPlot(ctx, alice.ID, 8)
 	requireCode(t, err, protocol.CodeInsufficient)
 }

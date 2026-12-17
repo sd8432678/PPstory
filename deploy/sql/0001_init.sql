@@ -89,15 +89,21 @@ CREATE TABLE IF NOT EXISTS levels (
 
 INSERT INTO levels (level, exp_required, max_plots, updated_at) VALUES
     (1, 0, 6, UNIX_TIMESTAMP() * 1000),
-    (2, 10, 8, UNIX_TIMESTAMP() * 1000),
-    (3, 25, 10, UNIX_TIMESTAMP() * 1000),
-    (4, 45, 12, UNIX_TIMESTAMP() * 1000),
-    (5, 70, 14, UNIX_TIMESTAMP() * 1000),
-    (6, 100, 16, UNIX_TIMESTAMP() * 1000),
-    (7, 140, 18, UNIX_TIMESTAMP() * 1000),
-    (8, 190, 20, UNIX_TIMESTAMP() * 1000),
-    (9, 250, 22, UNIX_TIMESTAMP() * 1000),
-    (10, 320, 24, UNIX_TIMESTAMP() * 1000)
+    (2, 10, 6, UNIX_TIMESTAMP() * 1000),
+    (3, 25, 8, UNIX_TIMESTAMP() * 1000),
+    (4, 45, 8, UNIX_TIMESTAMP() * 1000),
+    (5, 70, 10, UNIX_TIMESTAMP() * 1000),
+    (6, 100, 10, UNIX_TIMESTAMP() * 1000),
+    (7, 140, 12, UNIX_TIMESTAMP() * 1000),
+    (8, 190, 12, UNIX_TIMESTAMP() * 1000),
+    (9, 250, 14, UNIX_TIMESTAMP() * 1000),
+    (10, 320, 14, UNIX_TIMESTAMP() * 1000),
+    (11, 400, 16, UNIX_TIMESTAMP() * 1000),
+    (12, 490, 18, UNIX_TIMESTAMP() * 1000),
+    (13, 590, 20, UNIX_TIMESTAMP() * 1000),
+    (14, 700, 22, UNIX_TIMESTAMP() * 1000),
+    (15, 820, 24, UNIX_TIMESTAMP() * 1000),
+    (16, 950, 24, UNIX_TIMESTAMP() * 1000)
 ON DUPLICATE KEY UPDATE exp_required = VALUES(exp_required), max_plots = VALUES(max_plots), updated_at = VALUES(updated_at);
 
 -- 偷菜流水。(thief_id, cycle_key) 唯一，是防重复结算的最后一道闸门：

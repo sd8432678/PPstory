@@ -55,7 +55,7 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 	}, orderSvc, mc, time.Hour)
 	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
 		StealCooldown: 5 * time.Second, StealPerVisit: 1,
-		Levels: testLevels, PlotUnlockBasePrice: 300, PlotUnlockGrowth: 1.5, PlotUnlockRound: 50,
+		Levels: testLevels, UnlockPrices: testPrices,
 	}, mc)
 
 	router := NewRouter(Deps{
@@ -63,7 +63,7 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 		Game: config.Game{
 			StealCooldownSeconds: 5, StealPerVisit: 1, InitialPlots: 6, MaxPlots: 24,
 			OrderTTLSeconds: 3600, OpenOrderCount: 3,
-			PlotUnlockBasePrice: 300, PlotUnlockGrowth: 1.5, PlotUnlockRound: 50, Levels: testLevels,
+			PlotUnlockPrices: testPrices, Levels: testLevels,
 		},
 		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Version:        "test",
@@ -78,15 +78,26 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 
 var testLevels = []domain.LevelDef{
 	{Level: 1, ExpRequired: 0, MaxPlots: 6},
-	{Level: 2, ExpRequired: 10, MaxPlots: 8},
-	{Level: 3, ExpRequired: 25, MaxPlots: 10},
-	{Level: 4, ExpRequired: 45, MaxPlots: 12},
-	{Level: 5, ExpRequired: 70, MaxPlots: 14},
-	{Level: 6, ExpRequired: 100, MaxPlots: 16},
-	{Level: 7, ExpRequired: 140, MaxPlots: 18},
-	{Level: 8, ExpRequired: 190, MaxPlots: 20},
-	{Level: 9, ExpRequired: 250, MaxPlots: 22},
-	{Level: 10, ExpRequired: 320, MaxPlots: 24},
+	{Level: 2, ExpRequired: 10, MaxPlots: 6},
+	{Level: 3, ExpRequired: 25, MaxPlots: 8},
+	{Level: 4, ExpRequired: 45, MaxPlots: 8},
+	{Level: 5, ExpRequired: 70, MaxPlots: 10},
+	{Level: 6, ExpRequired: 100, MaxPlots: 10},
+	{Level: 7, ExpRequired: 140, MaxPlots: 12},
+	{Level: 8, ExpRequired: 190, MaxPlots: 12},
+	{Level: 9, ExpRequired: 250, MaxPlots: 14},
+	{Level: 10, ExpRequired: 320, MaxPlots: 14},
+	{Level: 11, ExpRequired: 400, MaxPlots: 16},
+	{Level: 12, ExpRequired: 490, MaxPlots: 18},
+	{Level: 13, ExpRequired: 590, MaxPlots: 20},
+	{Level: 14, ExpRequired: 700, MaxPlots: 22},
+	{Level: 15, ExpRequired: 820, MaxPlots: 24},
+	{Level: 16, ExpRequired: 950, MaxPlots: 24},
+}
+
+var testPrices = []int64{
+	300, 450, 700, 1000, 1500, 2300, 3400, 5150, 7700,
+	11550, 17300, 25950, 38900, 58400, 87550, 131350, 197050, 295600,
 }
 
 func doRequest(t *testing.T, method, url, token, idemKey string, body any) (int, envelope) {
@@ -228,7 +239,7 @@ func TestHTTPFlowAndIdempotency(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		a.Level = 2
+		a.Level = 3
 		a.Coins = 500
 		return nil
 	}); err != nil {

@@ -18,11 +18,17 @@ func TestExampleConfigsUse24Plots(t *testing.T) {
 			if cfg.Game.InitialPlots != 6 || cfg.Game.MaxPlots != 24 {
 				t.Fatalf("%s 地块配置应为 6/24，实际 %d/%d", name, cfg.Game.InitialPlots, cfg.Game.MaxPlots)
 			}
-			if len(cfg.Game.Levels) == 0 || cfg.Game.Levels[0].MaxPlots != 6 || cfg.Game.Levels[len(cfg.Game.Levels)-1].MaxPlots != 24 {
-				t.Fatalf("%s levels 未覆盖 6..24: %+v", name, cfg.Game.Levels)
+			if len(cfg.Game.Levels) != 16 || cfg.Game.Levels[0].MaxPlots != 6 || cfg.Game.Levels[2].MaxPlots != 8 || cfg.Game.Levels[15].MaxPlots != 24 {
+				t.Fatalf("%s levels 应为 16 级且覆盖 6..24: %+v", name, cfg.Game.Levels)
 			}
-			if cfg.Game.PlotUnlockBasePrice != 300 || cfg.Game.PlotUnlockGrowth != 1.5 || cfg.Game.PlotUnlockRound != 50 {
-				t.Fatalf("%s 解锁价格配置异常: %d/%.2f/%.2f", name, cfg.Game.PlotUnlockBasePrice, cfg.Game.PlotUnlockGrowth, cfg.Game.PlotUnlockRound)
+			wantPrices := []int64{300, 450, 700, 1000, 1500, 2300, 3400, 5150, 7700, 11550, 17300, 25950, 38900, 58400, 87550, 131350, 197050, 295600}
+			if len(cfg.Game.PlotUnlockPrices) != len(wantPrices) {
+				t.Fatalf("%s 解锁价格数量应为 %d，实际 %d", name, len(wantPrices), len(cfg.Game.PlotUnlockPrices))
+			}
+			for i, want := range wantPrices {
+				if cfg.Game.PlotUnlockPrices[i] != want {
+					t.Fatalf("%s 第 %d 块价格应为 %d，实际 %d", name, 7+i, want, cfg.Game.PlotUnlockPrices[i])
+				}
 			}
 		})
 	}

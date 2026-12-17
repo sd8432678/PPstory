@@ -1,8 +1,6 @@
 package game
 
 import (
-	"math"
-
 	"github.com/ppstory/server/internal/domain"
 )
 
@@ -18,7 +16,7 @@ func RequiredLevel(plotIndex int, levels []domain.LevelDef) (int, bool) {
 	return 0, false
 }
 
-// LevelForExp 按累计经验推导等级。
+// LevelForExp 按累计经验推导等级，最高不超过 levels 表定义的上限。
 func LevelForExp(levels []domain.LevelDef, exp int64) int {
 	level := 1
 	for _, lv := range levels {
@@ -29,14 +27,12 @@ func LevelForExp(levels []domain.LevelDef, exp int64) int {
 	return level
 }
 
-// PlotUnlockPrice 按策划公式计算地块解锁价格：
-// 第 k 块（k=7..24）价格 = base × growth^(k-7)，四舍五入到 roundTo 的整数倍。
-// k < 7 返回 0（初始地块不售卖）。
-func PlotUnlockPrice(plotIndex int, base int64, growth, roundTo float64) int64 {
-	k := plotIndex + 1
-	if k < 7 || base <= 0 || growth <= 1 || roundTo <= 0 {
-		return 0
+// PlotUnlockPrice 返回地块解锁价格。prices 依次对应第 initialPlots+1..maxPlots 块，
+// 由服务端配置下发，客户端不得自行按公式计算。
+func PlotUnlockPrice(prices []int64, plotIndex, initialPlots int) (int64, bool) {
+	idx := plotIndex - initialPlots
+	if idx < 0 || idx >= len(prices) {
+		return 0, false
 	}
-	raw := float64(base) * math.Pow(growth, float64(k-7))
-	return int64(math.Round(raw/roundTo)) * int64(roundTo)
+	return prices[idx], true
 }

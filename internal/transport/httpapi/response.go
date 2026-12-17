@@ -32,9 +32,8 @@ type gameRules struct {
 	MaxPlots             int               `json:"max_plots"`
 	OrderTTLSeconds      int               `json:"order_ttl_seconds"`
 	OpenOrderCount       int               `json:"open_order_count"`
-	PlotUnlockBasePrice  int64             `json:"plot_unlock_base_price"`
-	PlotUnlockGrowth     float64           `json:"plot_unlock_growth"`
-	PlotUnlockRound      float64           `json:"plot_unlock_round"`
+	PlotUnlockPrices     []int64           `json:"plot_unlock_prices"`
+	MaxLevel             int               `json:"max_level"`
 	Levels               []domain.LevelDef `json:"levels"`
 }
 

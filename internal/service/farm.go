@@ -16,12 +16,10 @@ import (
 
 // FarmOptions 农场玩法参数。
 type FarmOptions struct {
-	StealCooldown       time.Duration
-	StealPerVisit       int
-	Levels              []domain.LevelDef
-	PlotUnlockBasePrice int64
-	PlotUnlockGrowth    float64
-	PlotUnlockRound     float64
+	StealCooldown time.Duration
+	StealPerVisit int
+	Levels        []domain.LevelDef
+	UnlockPrices  []int64
 }
 
 // FarmService 农场核心逻辑：种植、收获、拜访、偷菜。
@@ -39,15 +37,6 @@ type FarmService struct {
 func NewFarmService(st store.Store, catalog *game.Catalog, bus *events.Bus, opts FarmOptions, cooldown cache.CooldownStore) *FarmService {
 	if opts.StealPerVisit <= 0 {
 		opts.StealPerVisit = 1
-	}
-	if opts.PlotUnlockBasePrice <= 0 {
-		opts.PlotUnlockBasePrice = 300
-	}
-	if opts.PlotUnlockGrowth <= 1 {
-		opts.PlotUnlockGrowth = 1.5
-	}
-	if opts.PlotUnlockRound <= 0 {
-		opts.PlotUnlockRound = 50
 	}
 	return &FarmService{
 		store:    st,
@@ -480,7 +469,15 @@ func (s *FarmService) buildOwnerPlots(acct *domain.Account, nowMs int64) []Owner
 }
 
 func (s *FarmService) unlockCost(plotIndex int) int64 {
-	return game.PlotUnlockPrice(plotIndex, s.opts.PlotUnlockBasePrice, s.opts.PlotUnlockGrowth, s.opts.PlotUnlockRound)
+	initial := 0
+	if len(s.opts.Levels) > 0 {
+		initial = s.opts.Levels[0].MaxPlots
+	}
+	price, ok := game.PlotUnlockPrice(s.opts.UnlockPrices, plotIndex, initial)
+	if !ok {
+		return 0
+	}
+	return price
 }
 
 func (s *FarmService) publishFarm(accountID, reason string, plots []OwnerPlotView) {
