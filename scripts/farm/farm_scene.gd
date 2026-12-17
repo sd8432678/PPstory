@@ -19,6 +19,14 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _toast_label: Label = %Toast
 @onready var _orders_panel: Control = %OrdersPanel
 @onready var _shop_panel: Control = %SeedShopPanel
+@onready var _inventory_panel: Control = %InventoryPanel
+@onready var _exp_bar: ProgressBar = %ExpBar
+@onready var _exp_label: Label = %ExpLabel
+@onready var _next_goal_label: Label = %NextGoalLabel
+@onready var _newbie_title: Label = %NewbieTitle
+@onready var _newbie_step: Label = %NewbieStep
+@onready var _newbie_progress: Label = %NewbieProgress
+@onready var _newbie_bar: ProgressBar = %NewbieBar
 @onready var _neighbor_panel: PanelContainer = %NeighborPanel
 @onready var _neighbor_edit: LineEdit = %NeighborEdit
 @onready var _plant_button: Button = %PlantBtn
@@ -41,6 +49,11 @@ var _unlock_level: int = 1
 var _unlock_coins: int = 0
 var _refresh_pending: bool = false
 var _last_tick_second: int = -1
+var _levels: Array = []          # /catalog 等级表（cumulative_xp / xp_to_next）
+var _item_meta: Dictionary = {}  # item_id -> {name, type}
+var _sell_prices: Dictionary = {}# 产物 item_id -> 单价（仅展示）
+var _catalog_ready: bool = false
+var _newbie: Dictionary = {}     # 新手链视图（Protocol.newbie）
 
 func _ready() -> void:
 	Net.unauthorized.connect(_on_unauthorized)
@@ -51,6 +64,7 @@ func _ready() -> void:
 	%RefreshBtn.pressed.connect(_on_refresh_pressed)
 	%OrdersBtn.pressed.connect(_on_orders_pressed)
 	%ShopBtn.pressed.connect(_on_shop_pressed)
+	%InventoryBtn.pressed.connect(_on_inventory_pressed)
 	%NeighborBtn.pressed.connect(_on_neighbor_pressed)
 	%LogoutBtn.pressed.connect(_on_logout_pressed)
 	%LoadNeighborBtn.pressed.connect(_on_load_neighbor_pressed)
@@ -63,6 +77,7 @@ func _ready() -> void:
 	_back_button.pressed.connect(_on_back_pressed)
 	_orders_panel.order_delivered.connect(_on_order_delivered)
 	_shop_panel.purchased.connect(_merge_player)
+	_inventory_panel.sold.connect(_on_items_sold)
 
 	_toast_label.visible = false
 	_neighbor_panel.visible = false
@@ -135,7 +150,9 @@ func _remain_seconds(plot: Dictionary) -> int:
 func _enter_my_farm() -> void:
 	_mode = Mode.MY_FARM
 	_neighbor_id = ""
+	await _ensure_catalog()
 	await _load_farm("")
+	await _refresh_newbie()
 
 func _load_farm(target_id: String) -> void:
 	_refresh_pending = false
@@ -176,15 +193,118 @@ func _apply_farm(farm: Dictionary) -> void:
 		_player_label.text = "邻居 · %s · Lv.%d" % [str(player.get("name", "邻居")), int(player.get("level", 1))]
 		_gold_label.text = "金币 —"
 	_grid.render_farm(farm)
+	_update_progress_ui()
 	_update_action_bar()
 
-## 相机对准网格内容，按视野大小自适应缩放（避开顶部栏与底部操作栏）
+## /catalog 只需拉一次：等级表、物品类型、产物单价（展示用）
+func _ensure_catalog() -> void:
+	if _catalog_ready:
+		return
+	var result: Dictionary = await Net.fetch_catalog()
+	if not bool(result.get("ok", false)):
+		return
+	var cat := Protocol.catalog(result.get("data", {}))
+	_levels = cat.get("levels", [])
+	_item_meta = cat.get("items", {})
+	_sell_prices = cat.get("sell_prices", {})
+	_catalog_ready = not _levels.is_empty()
+	_update_progress_ui()
+
+## 新手链进度由服务端结算，客户端每次动作后拉取最新（不自行判定完成）
+func _refresh_newbie() -> void:
+	var result: Dictionary = await Net.fetch_newbie()
+	if not bool(result.get("ok", false)):
+		_newbie_title.text = "新手引导"
+		_newbie_step.text = "引导进度加载失败"
+		_newbie_progress.text = str(result.get("msg", ""))
+		return
+	_newbie = Protocol.newbie(result.get("data", {}))
+	_update_newbie_ui()
+	_update_progress_ui()
+
+func _update_newbie_ui() -> void:
+	var total := int(_newbie.get("total", 0))
+	var completed := int(_newbie.get("completed", 0))
+	var current: Dictionary = _newbie.get("current", {})
+	if not bool(_newbie.get("enabled", false)) or total == 0 or current.is_empty():
+		_newbie_title.text = "新手引导"
+		_newbie_step.text = "新手引导已完成"
+		_newbie_progress.text = "自由经营你的农场吧"
+		_newbie_bar.max_value = 1.0
+		_newbie_bar.value = 1.0
+		return
+	_newbie_title.text = "新手引导 %d/%d" % [completed, total]
+	var target := maxi(int(current.get("target", 1)), 1)
+	var progress := clampi(int(current.get("progress", 0)), 0, target)
+	_newbie_step.text = "当前：%s" % str(current.get("title", ""))
+	_newbie_progress.text = "进度 %d/%d · 奖励 +%d 经验" % [progress, target, int(current.get("xp", 0))]
+	_newbie_bar.max_value = float(target)
+	_newbie_bar.value = float(progress)
+
+## 顶栏经验条：按 /catalog 等级表与 player.exp（累计经验）计算
+func _update_progress_ui() -> void:
+	var level := int(_player.get("level", 1))
+	var exp := int(_player.get("exp", 0))
+	var info: Dictionary = {}
+	for entry_any in _levels:
+		var entry: Dictionary = entry_any
+		if int(entry.get("level", 0)) == level:
+			info = entry
+			break
+	if info.is_empty():
+		_exp_bar.max_value = 1.0
+		_exp_bar.value = 0.0
+		_exp_label.text = "Lv.%d · 经验 %d" % [level, exp]
+		_update_next_goal()
+		return
+	var base := int(info.get("cumulative_xp", 0))
+	var to_next: Variant = info.get("xp_to_next", null)
+	if to_next == null:
+		_exp_bar.max_value = 1.0
+		_exp_bar.value = 1.0
+		_exp_label.text = "Lv.%d · 已满级" % level
+	else:
+		var need := maxi(int(to_next), 1)
+		var gained := clampi(exp - base, 0, need)
+		_exp_bar.max_value = float(need)
+		_exp_bar.value = float(gained)
+		_exp_label.text = "Lv.%d · %d/%d（还差 %d）" % [level, gained, need, maxi(need - gained, 0)]
+	_update_next_goal()
+
+## 下一目标优先显示新手链当前步骤，否则显示升级所需经验
+func _update_next_goal() -> void:
+	var current: Dictionary = _newbie.get("current", {})
+	if not current.is_empty() and bool(_newbie.get("enabled", true)):
+		var target := maxi(int(current.get("target", 1)), 1)
+		var progress := clampi(int(current.get("progress", 0)), 0, target)
+		_next_goal_label.text = "下一目标：%s（%d/%d，还差 %d）· 奖励 +%d 经验" % [
+			str(current.get("title", "")), progress, target, maxi(target - progress, 0), int(current.get("xp", 0)),
+		]
+		return
+	_next_goal_label.text = "下一目标：%s" % _level_goal_text()
+
+func _level_goal_text() -> String:
+	var level := int(_player.get("level", 1))
+	var exp := int(_player.get("exp", 0))
+	for entry_any in _levels:
+		var entry: Dictionary = entry_any
+		if int(entry.get("level", 0)) != level:
+			continue
+		var to_next: Variant = entry.get("xp_to_next", null)
+		if to_next == null:
+			return "已达最高等级"
+		var base := int(entry.get("cumulative_xp", 0))
+		var remain := maxi(base + int(to_next) - exp, 0)
+		return "升到 Lv.%d（还差 %d 经验）" % [level + 1, remain]
+	return "继续经营农场"
+
+## 相机对准网格内容，按视野大小自适应缩放（避开顶部状态区与底部操作栏）
 func _frame_grid() -> void:
 	var rect := _grid.content_rect()
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return
 	var viewport_size := get_viewport_rect().size
-	var safe_top := 96.0
+	var safe_top := 136.0
 	var safe_bottom := 176.0
 	var available := Vector2(viewport_size.x - 120.0, viewport_size.y - safe_top - safe_bottom)
 	var zoom := clampf(minf(available.x / rect.size.x, available.y / rect.size.y), 0.5, 2.4)
@@ -255,6 +375,17 @@ func _on_shop_pressed() -> void:
 	var view: Dictionary = _player if not _player.is_empty() else Net.player
 	await _shop_panel.open(view)
 
+func _on_inventory_pressed() -> void:
+	await _ensure_catalog()
+	var view: Dictionary = _player if not _player.is_empty() else Net.player
+	await _inventory_panel.open(view, _item_meta, _sell_prices)
+
+func _on_items_sold(player: Dictionary) -> void:
+	_merge_player(player)
+	await _refresh_newbie()
+	if _orders_panel.visible:
+		await _orders_panel.refresh()
+
 func _on_neighbor_pressed() -> void:
 	_neighbor_panel.visible = true
 	_neighbor_edit.grab_focus()
@@ -308,12 +439,15 @@ func _handle_write_result(result: Dictionary, success_message: String) -> void:
 		_toast("操作失败：" + str(result.get("msg", "")))
 		return
 	await _load_farm(_neighbor_id if _mode == Mode.NEIGHBOR else "")
+	if _mode == Mode.MY_FARM:
+		await _refresh_newbie()
 	_toast(success_message)
 
 func _on_order_delivered() -> void:
 	# 交付后金币/仓库变化：拉一次自己的农场（邻居视图下不打断当前画面）
 	if _mode == Mode.MY_FARM:
 		await _load_farm("")
+		await _refresh_newbie()
 		var player: Dictionary = _farm.get("player", {})
 		_toast("订单已交付 · 金币 %d" % int(player.get("coins", 0)))
 
@@ -394,6 +528,7 @@ func _apply_player_labels() -> void:
 		int(_farm.get("plot_count", _player.get("plot_count", 0))),
 		Protocol.PLOT_COUNT,
 	]
+	_update_progress_ui()
 
 # ---------------------------------------------------------------- UI 状态
 

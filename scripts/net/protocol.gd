@@ -204,3 +204,102 @@ static func seed_purchase(data: Dictionary) -> Dictionary:
 		"unit_price": int(bought.get("unit_price", 0)),
 		"cost": int(bought.get("cost", 0)),
 	}
+
+## 仓库：{items:[{item_id,name,qty}], total}
+static func inventory(data: Dictionary) -> Array:
+	var result: Array = []
+	var raw_items: Variant = data.get("items", [])
+	if typeof(raw_items) == TYPE_ARRAY:
+		for item_any in raw_items:
+			if typeof(item_any) != TYPE_DICTIONARY:
+				continue
+			var item: Dictionary = item_any
+			result.append({
+				"item_id": str(item.get("item_id", "")),
+				"name": str(item.get("name", item.get("item_id", ""))),
+				"qty": int(item.get("qty", 0)),
+			})
+	return result
+
+## 出售结果：{player, inventory, sold:{item_id, name, qty, unit_price, coins}}
+static func sell_result(data: Dictionary) -> Dictionary:
+	var sold: Dictionary = data.get("sold", {}) if typeof(data.get("sold", {})) == TYPE_DICTIONARY else {}
+	return {
+		"player": player(data),
+		"inventory": data.get("inventory", []),
+		"item_id": str(sold.get("item_id", "")),
+		"name": str(sold.get("name", sold.get("item_id", ""))),
+		"qty": int(sold.get("qty", 0)),
+		"unit_price": int(sold.get("unit_price", 0)),
+		"coins": int(sold.get("coins", 0)),
+	}
+
+## 新手链：{enabled, completed_steps, total_steps, granted_xp, total_xp, steps}
+static func newbie(data: Dictionary) -> Dictionary:
+	var steps: Array = []
+	var raw_steps: Variant = data.get("steps", [])
+	if typeof(raw_steps) == TYPE_ARRAY:
+		for step_any in raw_steps:
+			if typeof(step_any) != TYPE_DICTIONARY:
+				continue
+			var step: Dictionary = step_any
+			steps.append({
+				"id": str(step.get("id", "")),
+				"title": str(step.get("title", "")),
+				"type": str(step.get("type", "")),
+				"target": int(step.get("target", 1)),
+				"progress": int(step.get("progress", 0)),
+				"done": bool(step.get("done", false)),
+				"xp": int(step.get("xp", 0)),
+			})
+	var current: Dictionary = {}
+	for step_any in steps:
+		var step_view: Dictionary = step_any
+		if not bool(step_view.get("done", false)):
+			current = step_view
+			break
+	return {
+		"enabled": bool(data.get("enabled", true)),
+		"completed": int(data.get("completed_steps", 0)),
+		"total": int(data.get("total_steps", steps.size())),
+		"granted_xp": int(data.get("granted_xp", 0)),
+		"total_xp": int(data.get("total_xp", 0)),
+		"steps": steps,
+		"current": current,
+	}
+
+## 目录：等级表、物品类型、产物售价（客户端只做展示，价格仍以服务端计算为准）
+static func catalog(data: Dictionary) -> Dictionary:
+	var levels: Array = []
+	var raw_levels: Variant = data.get("rules", {}).get("levels", []) if typeof(data.get("rules", {})) == TYPE_DICTIONARY else []
+	if typeof(raw_levels) == TYPE_ARRAY:
+		for entry_any in raw_levels:
+			if typeof(entry_any) != TYPE_DICTIONARY:
+				continue
+			var entry: Dictionary = entry_any
+			levels.append({
+				"level": int(entry.get("level", 1)),
+				"cumulative_xp": int(entry.get("cumulative_xp", 0)),
+				"xp_to_next": entry.get("xp_to_next", null),
+			})
+	var items: Dictionary = {}
+	var raw_items: Variant = data.get("items", [])
+	if typeof(raw_items) == TYPE_ARRAY:
+		for item_any in raw_items:
+			if typeof(item_any) != TYPE_DICTIONARY:
+				continue
+			var item: Dictionary = item_any
+			items[str(item.get("id", ""))] = {
+				"name": str(item.get("name", "")),
+				"type": str(item.get("type", "")),
+			}
+	var sell_prices: Dictionary = {}
+	var raw_crops: Variant = data.get("crops", [])
+	if typeof(raw_crops) == TYPE_ARRAY:
+		for crop_any in raw_crops:
+			if typeof(crop_any) != TYPE_DICTIONARY:
+				continue
+			var crop: Dictionary = crop_any
+			sell_prices[str(crop.get("id", ""))] = int(crop.get("sell_price", 0))
+	levels.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("level", 0)) < int(b.get("level", 0)))
+	return {"levels": levels, "items": items, "sell_prices": sell_prices}

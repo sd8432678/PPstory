@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/farm/farm_scene.gd" id="1_scene"]
 [ext_resource type="PackedScene" path="res://scenes/farm/farm_grid.tscn" id="2_grid"]
 [ext_resource type="Theme" path="res://ui/theme/ppstory_ui_theme.tres" id="3_theme"]
 [ext_resource type="PackedScene" path="res://ui/orders_panel.tscn" id="4_orders"]
 [ext_resource type="PackedScene" path="res://ui/seed_shop_panel.tscn" id="5_shop"]
+[ext_resource type="PackedScene" path="res://ui/inventory_panel.tscn" id="6_inventory"]
 
 [node name="Farm" type="Node2D"]
 script = ExtResource("1_scene")
@@ -79,6 +80,11 @@ text = "订单"
 unique_name_in_owner = true
 layout_mode = 2
 text = "种子商店"
+
+[node name="InventoryBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "背包"
 
 [node name="NeighborBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
@@ -296,8 +302,105 @@ custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 text = "取消"
 
+[node name="StatusBar" type="PanelContainer" parent="HUD/Root"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 16.0
+offset_top = 78.0
+offset_right = 1264.0
+offset_bottom = 122.0
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/StatusBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 5
+
+[node name="HBox" type="HBoxContainer" parent="HUD/Root/StatusBar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ExpCaption" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "经验"
+
+[node name="ExpBar" type="ProgressBar" parent="HUD/Root/StatusBar/Margin/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 16)
+layout_mode = 2
+size_flags_vertical = 4
+max_value = 200.0
+value = 0.0
+show_percentage = false
+
+[node name="ExpLabel" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Lv.1 · 0/200"
+
+[node name="NextGoalLabel" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.960784, 0.85098, 0.462745, 1)
+theme_override_font_sizes/font_size = 14
+text = "下一目标：—"
+
+[node name="NewbiePanel" type="PanelContainer" parent="HUD/Root"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 16.0
+offset_top = 132.0
+offset_right = 420.0
+offset_bottom = 262.0
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/NewbiePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/NewbiePanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="NewbieTitle" type="Label" parent="HUD/Root/NewbiePanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.85098, 0.462745, 1)
+theme_override_font_sizes/font_size = 18
+text = "新手引导"
+
+[node name="NewbieStep" type="Label" parent="HUD/Root/NewbiePanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "加载中…"
+
+[node name="NewbieProgress" type="Label" parent="HUD/Root/NewbiePanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.780392, 0.8, 0.74, 1)
+theme_override_font_sizes/font_size = 14
+text = ""
+
+[node name="NewbieBar" type="ProgressBar" parent="HUD/Root/NewbiePanel/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+max_value = 1.0
+value = 0.0
+show_percentage = false
+
 [node name="OrdersPanel" parent="HUD/Root" instance=ExtResource("4_orders")]
 unique_name_in_owner = true
 
 [node name="SeedShopPanel" parent="HUD/Root" instance=ExtResource("5_shop")]
+unique_name_in_owner = true
+
+[node name="InventoryPanel" parent="HUD/Root" instance=ExtResource("6_inventory")]
 unique_name_in_owner = true

@@ -75,7 +75,7 @@ var _stage_key: String = ""     # 作物帧签名，避免每帧重建
 func _ready() -> void:
 	highlight.visible = false
 
-## 用 Protocol.farm() 的结果渲染
+## 用 Protocol.farm() 的结果渲染（整块替换：先清空旧覆盖层，避免重复刷新叠加）
 func render_farm(farm: Dictionary) -> void:
 	columns = maxi(int(farm.get("width", columns)), 1)
 	rows = maxi(int(farm.get("height", rows)), 1)
@@ -88,7 +88,7 @@ func render_farm(farm: Dictionary) -> void:
 		_by_cell[Vector2i(int(plot.get("x", 0)), int(plot.get("y", 0)))] = plot
 	_rebuild_tiles()
 	_rebuild_locked()
-	_build_crops()
+	_rebuild_crops()
 	_stage_key = _crop_signature()
 	_sync_highlight()
 
@@ -98,9 +98,13 @@ func refresh_crops() -> void:
 	if key == _stage_key:
 		return
 	_stage_key = key
-	for child in crops.get_children():
+	_rebuild_crops()
+
+## 立即从场景树移除并释放，保证同一帧内多次重建也不会残留/叠加
+func _clear_children(node: Node) -> void:
+	for child in node.get_children():
+		node.remove_child(child)
 		child.queue_free()
-	_build_crops()
 
 func _crop_signature() -> String:
 	var parts := PackedStringArray()
@@ -161,13 +165,14 @@ func _rebuild_tiles() -> void:
 				soil.set_cell(cell, SOURCE_ID, ATLAS_PLOW_A if (x + y) % 2 == 0 else ATLAS_PLOW_B)
 
 func _rebuild_locked() -> void:
-	for child in locked_layer.get_children():
-		child.queue_free()
+	_clear_children(locked_layer)
 	for cell in _by_cell:
 		if not bool(_by_cell[cell].get("unlocked", true)):
 			_add_locked_marker(cell)
 
-func _build_crops() -> void:
+## 作物层完全由 _plots 推导：空地/生长/成熟三态只认地块数据，不复用旧节点
+func _rebuild_crops() -> void:
+	_clear_children(crops)
 	for cell in _by_cell:
 		var plot: Dictionary = _by_cell[cell]
 		if not bool(plot.get("unlocked", true)):

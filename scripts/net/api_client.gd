@@ -25,6 +25,9 @@ const PATH_ORDERS := "/api/v1/orders"
 const PATH_CATALOG := "/api/v1/catalog"
 const PATH_SEED_SHOP := "/api/v1/shop/seeds"
 const PATH_SEED_BUY := "/api/v1/shop/seeds/buy"
+const PATH_NEWBIE := "/api/v1/newbie"
+const PATH_INVENTORY := "/api/v1/inventory"
+const PATH_SELL := "/api/v1/warehouse/sell"
 
 var base_url: String = DEFAULT_BASE_URL
 var request_timeout: float = 10.0
@@ -129,6 +132,18 @@ func fetch_seed_shop() -> Dictionary:
 ## 购买种子：{crop_id, qty}，写请求自动带幂等键
 func buy_seeds(crop_id: String, qty: int) -> Dictionary:
 	return await _request(HTTPClient.METHOD_POST, PATH_SEED_BUY, {"crop_id": crop_id, "qty": qty})
+
+## 新手链进度（只读，客户端不负责上报完成）
+func fetch_newbie() -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, PATH_NEWBIE)
+
+## 仓库列表
+func fetch_inventory() -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, PATH_INVENTORY)
+
+## 出售仓库产物：{item_id, qty}，单价与总额由服务端计算
+func sell_item(item_id: String, qty: int) -> Dictionary:
+	return await _request(HTTPClient.METHOD_POST, PATH_SELL, {"item_id": item_id, "qty": qty})
 
 # ---------------------------------------------------------------- 内部实现
 
