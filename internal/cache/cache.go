@@ -22,8 +22,8 @@ type SessionStore interface {
 type CooldownStore interface {
 	// Acquire 在 key 未处于冷却期时占用并返回 true。
 	Acquire(ctx context.Context, key string, ttl time.Duration) (bool, error)
-	// Release 释放本次占用，用于业务失败时退还冷却。
-	Release(ctx context.Context, key string) error
+	// ReleaseCooldown 释放本次占用，用于业务失败时退还冷却。
+	ReleaseCooldown(ctx context.Context, key string) error
 }
 
 // IdempotencyRecord 写接口的幂等结果快照。

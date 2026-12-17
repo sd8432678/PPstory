@@ -493,7 +493,7 @@ func (s *FarmService) releaseStealSlot(ctx context.Context, accountID string) {
 	if s.cooldown == nil || s.opts.StealCooldown <= 0 {
 		return
 	}
-	_ = s.cooldown.Release(ctx, "steal:"+accountID)
+	_ = s.cooldown.ReleaseCooldown(ctx, "steal:"+accountID)
 }
 
 func (s *FarmService) buildFarm(acct *domain.Account, nowMs int64) *FarmView {

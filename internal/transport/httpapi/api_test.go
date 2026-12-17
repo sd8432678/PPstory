@@ -32,7 +32,8 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 	catalog, err := game.NewCatalog(
 		[]domain.CropDef{{
 			ID: "wheat", Name: "小麦", SeedItemID: "wheat_seed", YieldItemID: "wheat",
-			GrowSeconds: 1, YieldMin: 4, YieldMax: 4, UnlockLevel: 1, OrderQtyMin: 1, OrderQtyMax: 2,
+			GrowSeconds: 1, YieldMin: 4, YieldMax: 4, SeedPrice: 6, SellPrice: 3, Exp: 1,
+			UnlockLevel: 1, OrderQtyMin: 4, OrderQtyMax: 11,
 		}},
 		[]domain.ItemDef{
 			{ID: "wheat_seed", Name: "小麦种子", Type: "seed"},
@@ -46,8 +47,9 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 	mc := cachememory.New()
 	bus := events.NewBus()
 	orderSvc := service.NewOrderService(st, catalog, bus, service.OrderOptions{
-		OpenCount: 3, TTL: time.Hour, QtyMin: 1, QtyMax: 2,
-		RewardCoinsMin: 50, RewardCoinsMax: 50, RewardExp: 10, Levels: testLevels,
+		OpenCount: 3, TTL: time.Hour,
+		QuantityMode: game.OrderQtyModeLevelScaled, LevelScaling: 0.12, CoinRate: 1.6, ExpRate: 0.6,
+		Levels: testLevels,
 	})
 	authSvc := service.NewAuthService(st, service.AccountDefaults{
 		Coins: 100, InitialPlots: 6, MaxPlots: 24,
@@ -243,6 +245,27 @@ func TestHTTPFlowAndIdempotency(t *testing.T) {
 	status, env = doRequest(t, http.MethodPost, base+"/api/v1/farm/plots/0/harvest", token, "", nil)
 	if status != http.StatusConflict || env.Code != 1005 {
 		t.Fatalf("空地块收获应返回 409/1005: status=%d code=%d", status, env.Code)
+	}
+
+	// 仓库出售：单价全部由服务端按作物配置结算，小麦 3 金币/个。
+	status, env = doRequest(t, http.MethodPost, base+"/api/v1/warehouse/sell", token, "sell-key-1",
+		map[string]any{"item_id": "wheat", "qty": 2})
+	if status != http.StatusOK || env.Code != 0 {
+		t.Fatalf("出售失败: status=%d code=%d msg=%s", status, env.Code, env.Msg)
+	}
+	sold := decodeData[service.ActionResult](t, env)
+	if sold.Sold == nil || sold.Sold.UnitPrice != 3 || sold.Sold.Coins != 6 {
+		t.Fatalf("出售结算异常: %+v", sold.Sold)
+	}
+	if qtyOf(sold.Inventory, "wheat") != 2 {
+		t.Fatalf("出售后小麦应剩 2，实际 %d", qtyOf(sold.Inventory, "wheat"))
+	}
+
+	// 超出库存出售应返回 1006，且不扣物品。
+	status, env = doRequest(t, http.MethodPost, base+"/api/v1/warehouse/sell", token, "sell-key-2",
+		map[string]any{"item_id": "wheat", "qty": 99})
+	if status != http.StatusBadRequest || env.Code != 1006 {
+		t.Fatalf("超库存出售应返回 400/1006: status=%d code=%d", status, env.Code)
 	}
 
 	// 第 7 块解锁：等级不足 → 提升后解锁 → 幂等重放不重复扣费。

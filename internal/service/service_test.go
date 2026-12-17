@@ -29,7 +29,8 @@ func newTestEnv(t *testing.T) *testEnv {
 	catalog, err := game.NewCatalog(
 		[]domain.CropDef{{
 			ID: "wheat", Name: "小麦", SeedItemID: "wheat_seed", YieldItemID: "wheat",
-			GrowSeconds: 10, YieldMin: 4, YieldMax: 4, UnlockLevel: 1, OrderQtyMin: 1, OrderQtyMax: 2,
+			GrowSeconds: 10, YieldMin: 4, YieldMax: 4, SeedPrice: 6, SellPrice: 3, Exp: 1,
+			UnlockLevel: 1, OrderQtyMin: 4, OrderQtyMax: 11,
 		}},
 		[]domain.ItemDef{
 			{ID: "wheat_seed", Name: "小麦种子", Type: "seed"},
@@ -52,8 +53,8 @@ func newTestEnv(t *testing.T) *testEnv {
 	mc.SetClock(now)
 
 	env.orders = NewOrderService(st, catalog, bus, OrderOptions{
-		OpenCount: 3, TTL: time.Hour, QtyMin: 1, QtyMax: 2,
-		RewardCoinsMin: 50, RewardCoinsMax: 50, RewardExp: 10,
+		OpenCount: 3, TTL: time.Hour,
+		QuantityMode: game.OrderQtyModeLevelScaled, LevelScaling: 0.12, CoinRate: 1.6, ExpRate: 0.6,
 		Levels: testLevels,
 	})
 	env.orders.now = now
@@ -256,7 +257,7 @@ func TestFarmFlowAndSteal(t *testing.T) {
 	if harvested.Farm.Plots[0].State != domain.PlotStateEmpty {
 		t.Fatal("收获后地块应清空")
 	}
-	if harvested.Player.Exp != 4 {
+	if harvested.Player.Exp != 1 {
 		t.Fatalf("经验结算错误: %d", harvested.Player.Exp)
 	}
 
@@ -285,6 +286,10 @@ func TestFarmFlowAndSteal(t *testing.T) {
 		t.Fatal("首次拜访不应标记已偷")
 	}
 
+	// 偷空地失败不应消耗冷却：紧接着偷成熟地块仍能成功。
+	_, err = env.farm.Steal(ctx, bob.ID, alice.ID, 2)
+	requireCode(t, err, protocol.CodeConflict)
+
 	stolen, err := env.farm.Steal(ctx, bob.ID, alice.ID, 0)
 	if err != nil {
 		t.Fatalf("偷菜失败: %v", err)
@@ -296,18 +301,18 @@ func TestFarmFlowAndSteal(t *testing.T) {
 		t.Fatalf("偷菜收益错误: %+v", stolen.Gained)
 	}
 
-	// 冷却期内再次发起偷菜会被限流（防脚本刷接口）。
-	_, err = env.farm.Steal(ctx, bob.ID, alice.ID, 0)
+	// 成功偷菜后才进入冷却，冷却期内再次发起会被限流（防脚本刷接口）。
+	_, err = env.farm.Steal(ctx, bob.ID, alice.ID, 3)
 	requireCode(t, err, protocol.CodeRateLimited)
 
-	// 冷却结束后重复偷同一地块，应命中“已偷过”的业务冲突。
+	// 冷却结束后重复偷同一地块属于业务失败，失败不占用新的冷却。
 	env.advance(6 * time.Second)
 	_, err = env.farm.Steal(ctx, bob.ID, alice.ID, 0)
 	requireCode(t, err, protocol.CodeConflict)
 
-	env.advance(6 * time.Second)
+	// 上一步失败已退还冷却，立刻偷另一块地即可成功，无需再等 5 秒。
 	if _, err := env.farm.Steal(ctx, bob.ID, alice.ID, 1); err != nil {
-		t.Fatalf("冷却结束后偷菜应成功: %v", err)
+		t.Fatalf("失败退还冷却后应立即可以偷菜: %v", err)
 	}
 
 	// Alice 收获被偷过的地块，产量应为封盘值 4 - 1 = 3。
@@ -318,7 +323,7 @@ func TestFarmFlowAndSteal(t *testing.T) {
 	if len(aliceHarvest.Gained) != 1 || aliceHarvest.Gained[0].Qty != 3 {
 		t.Fatalf("被偷后的产量错误: %+v", aliceHarvest.Gained)
 	}
-	if aliceHarvest.Player.Exp != 7 {
+	if aliceHarvest.Player.Exp != 2 {
 		t.Fatalf("经验累计错误: %d", aliceHarvest.Player.Exp)
 	}
 
@@ -367,10 +372,10 @@ func TestOrderCompletionIsAtomic(t *testing.T) {
 	if result.Order == nil || result.Order.Status != domain.OrderStatusCompleted {
 		t.Fatalf("订单状态错误: %+v", result.Order)
 	}
-	if result.Player.Coins != 150 {
+	if result.Player.Coins != 119 {
 		t.Fatalf("金币奖励错误: %d", result.Player.Coins)
 	}
-	if result.Player.Exp != 10 {
+	if result.Player.Exp != 2 {
 		t.Fatalf("经验奖励错误: %d", result.Player.Exp)
 	}
 	for _, req := range order.Requirements {
@@ -396,6 +401,52 @@ func TestOrderCompletionIsAtomic(t *testing.T) {
 	if open != 3 {
 		t.Fatalf("补单后待接订单应为 3，实际 %d", open)
 	}
+}
+
+func TestSellWarehouseItem(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+
+	alice, _, _, _, err := env.auth.Login(ctx, "device-sell", "Seller")
+	if err != nil {
+		t.Fatalf("登录失败: %v", err)
+	}
+	if err := env.store.Update(ctx, func(tx store.Tx) error {
+		a, err := tx.Account(ctx, alice.ID)
+		if err != nil {
+			return err
+		}
+		a.Inventory["wheat"] = 5
+		return nil
+	}); err != nil {
+		t.Fatalf("准备仓库失败: %v", err)
+	}
+
+	// 售价由服务端按作物配置结算：小麦 3 金币/个。
+	result, err := env.farm.Sell(ctx, alice.ID, "wheat", 4)
+	if err != nil {
+		t.Fatalf("出售失败: %v", err)
+	}
+	if result.Sold == nil || result.Sold.UnitPrice != 3 || result.Sold.Coins != 12 {
+		t.Fatalf("出售结算错误: %+v", result.Sold)
+	}
+	if result.Player.Coins != 112 {
+		t.Fatalf("金币结算错误: %d", result.Player.Coins)
+	}
+	if qty := inventoryQty(result.Inventory, "wheat"); qty != 1 {
+		t.Fatalf("出售后剩余应为 1，实际 %d", qty)
+	}
+
+	// 数量超过库存应拒绝，且不扣物品。
+	_, err = env.farm.Sell(ctx, alice.ID, "wheat", 2)
+	requireCode(t, err, protocol.CodeInsufficient)
+
+	// 种子等不可出售物品直接拒绝。
+	_, err = env.farm.Sell(ctx, alice.ID, "wheat_seed", 1)
+	requireCode(t, err, protocol.CodeInvalidParam)
+
+	_, err = env.farm.Sell(ctx, alice.ID, "wheat", 0)
+	requireCode(t, err, protocol.CodeInvalidParam)
 }
 
 func inventoryQty(items []InventoryItem, itemID string) int64 {

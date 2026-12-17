@@ -41,7 +41,7 @@
   - 重放时返回首次结果并带响应头 `Idempotent-Replayed: true`；
   - 5xx 不缓存，允许用同一个 key 重试；
   - 幂等结果与处理锁存放在 Redis，多实例共享；Redis 不可用时写接口会直接报错（失败关闭），不会降级为无幂等。
-- 偷菜默认冷却 5 秒（`/catalog` 的 `rules.steal_cooldown_seconds`），冷却内返回 `1007`。
+- 偷菜默认冷却 5 秒（`/catalog` 的 `rules.steal_cooldown_seconds`），冷却内返回 `1007`；只有偷菜成功才进入冷却，失败不消耗。
 
 ### 错误码
 
@@ -68,6 +68,7 @@
 | GET | `/api/v1/profile` | 是 | - | 玩家基础信息 |
 | GET | `/api/v1/farm` | 是 | - | 自己的农场快照 |
 | GET | `/api/v1/inventory` | 是 | - | 仓库列表 |
+| POST | `/api/v1/warehouse/sell` | 是 | 支持 | 出售仓库产物 `{item_id, qty}` |
 | POST | `/api/v1/farm/plots/{index}/plant` | 是 | 支持 | 播种 `{crop_id}` |
 | POST | `/api/v1/farm/plots/{index}/harvest` | 是 | 支持 | 收获，无请求体 |
 | POST | `/api/v1/farm/plots/{index}/unlock` | 是 | 支持 | 解锁锁定地块，无请求体 |
@@ -163,7 +164,8 @@
 }
 ```
 
-服务端行为：校验地块空闲/已解锁/等级、扣 1 个种子、写入 `ripe_at = now + grow_seconds`、封盘产量（随机范围在作物配置中）。
+服务端行为：校验地块空闲/已解锁/等级、扣 1 个种子、写入 `ripe_at = now + grow_seconds`、封盘产量。
+`yield_min == yield_max` 的作物（策划定稿的 6 种全部如此）产量是确定值，服务端不做随机。
 错误：地块被占用 `1005`、未解锁 `1003`、种子不足 `1006`。
 
 ### 4.4 收获
@@ -172,14 +174,15 @@
 
 ```json
 {
-  "player": { "coins": 200, "exp": 8 },
+  "player": { "coins": 200, "exp": 1 },
   "farm": { "plots": [] },
-  "gained": [ { "item_id": "wheat", "name": "小麦", "qty": 4 } ]
+  "gained": [ { "item_id": "wheat", "name": "小麦", "qty": 3 } ]
 }
 ```
 
 产量 = `yield_total - stolen_qty`；收获后地块清空。未成熟返回 `1005`。
 `gained` 为空表示产量已被偷光，但地块仍会清空。
+经验按作物配置的 `exp` 单次结算，与产量多少无关（小麦 1、胡萝卜 5、土豆 10、玉米 24、番茄 36、南瓜 56）。
 
 ### 4.5 解锁地块
 
@@ -247,6 +250,7 @@
 - 数量 = `min(steal_per_visit, 剩余产量)`，默认 1；
 - 同一小偷对同一地块同一茬只能成功一次，重复返回 `1005`；
 - 不能偷自己 `1003`；未成熟/已偷光 `1005`；冷却中 `1007`；
+- **冷却只在偷菜成功时生效**：偷空地、未成熟、重复偷等失败请求会立即退还冷却名额，不会白锁 5 秒；
 - 受害者收获时拿剩余产量，被偷部分不可追回。
 
 ### 4.8 偷菜流水
@@ -255,6 +259,27 @@
 
 - `role=victim`（默认）：谁偷了我；`role=thief`：我偷了谁。
 - 返回 `{"items":[StealRecordView...],"total":N}`，按时间倒序。
+
+### 4.8.1 仓库出售
+
+`POST /api/v1/warehouse/sell`（建议带 `Idempotency-Key`）
+
+```json
+{ "item_id": "potato", "qty": 5 }
+```
+
+```json
+{
+  "player": { "id": "acc_...", "coins": 360, "exp": 12, "plot_count": 6 },
+  "inventory": [ { "item_id": "wheat_seed", "name": "小麦种子", "qty": 8 } ],
+  "sold": { "item_id": "potato", "name": "土豆", "qty": 5, "unit_price": 32, "coins": 160 }
+}
+```
+
+- 只接受 `item_id` + `qty`；单价取服务端作物配置的 `sell_price`，总额 = `qty × sell_price`，客户端传任何价格字段都会被忽略。
+- 只有作物产物可出售（种子不可出售，返回 `1001`）；`qty <= 0` 返回 `1001`。
+- `qty` 超过仓库数量返回 `1006`，不扣物品。
+- 成功后 WS 推送 `account.updated`。
 
 ### 4.9 订单列表
 
@@ -265,8 +290,8 @@
   "items": [
     {
       "id": "ord_ba2a...",
-      "requirements": [ { "item_id": "wheat", "name": "小麦", "qty": 8 } ],
-      "reward_coins": 64,
+      "requirements": [ { "item_id": "wheat", "name": "小麦", "qty": 4 } ],
+      "reward_coins": 19,
       "reward_items": [],
       "status": "open",
       "created_at": 1797486512312,
@@ -280,6 +305,13 @@
 
 `status` 包含 `open` / `completed` / `expired`；`can_complete` 由服务端按当前仓库计算，客户端只用于置灰按钮，交付时仍会重新校验。
 
+订单只在生成时计算一次，`requirements` / `reward_coins` / `reward_exp` 全部由服务端封盘：
+
+- 只会出现玩家当前等级已解锁的作物；
+- 下单量按等级现算，**不是随机区间**：`Q = round(qty_base × (1 + 0.12 × (Lv−1)))`，再夹到该作物的 `order_qty_min..order_qty_max`（下界是解锁等级时的量，上界是满级 16 的量）；
+- 金币奖励 = `round(Q × 作物售价 × 1.6)`，经验奖励 = `round(Q × 作物单次经验 × 0.6)`；
+- 参考值：土豆 Lv4 `Q=11` → 563 币 / 66 XP；南瓜 Lv12 `Q=9` → 5,040 币 / 302 XP。
+
 ### 4.10 交付订单
 
 `POST /api/v1/orders/{id}/complete`（无请求体）
@@ -288,7 +320,7 @@
 {
   "player": { "coins": 264, "exp": 28 },
   "inventory": [ { "item_id": "wheat", "name": "小麦", "qty": 10 } ],
-  "order": { "id": "ord_ba2a...", "status": "completed", "reward_coins": 64 }
+  "order": { "id": "ord_ba2a...", "status": "completed", "reward_coins": 64, "reward_exp": 10 }
 }
 ```
 
@@ -302,8 +334,9 @@
 ```json
 {
   "crops": [ { "id": "wheat", "name": "小麦", "seed_item_id": "wheat_seed", "yield_item_id": "wheat",
-               "grow_seconds": 20, "yield_min": 3, "yield_max": 5, "unlock_level": 1,
-               "order_qty_min": 4, "order_qty_max": 8 } ],
+               "grow_seconds": 120, "yield_min": 3, "yield_max": 3,
+               "seed_price": 6, "sell_price": 3, "exp": 1, "unlock_level": 1,
+               "order_qty_min": 4, "order_qty_max": 11 } ],
   "items": [ { "id": "wheat_seed", "name": "小麦种子", "type": "seed" } ],
   "rules": { "steal_cooldown_seconds": 5, "steal_per_visit": 1, "initial_plots": 6,
              "max_plots": 24, "order_ttl_seconds": 86400, "open_order_count": 3,
@@ -319,11 +352,22 @@
                { "level": 3, "cumulative_xp": 450, "xp_to_next": 310, "plot_cap": 8 },
                { "level": 16, "cumulative_xp": 21940, "xp_to_next": null, "plot_cap": 24 }
              ] },
-  "server": { "version": "0.4.0" }
+  "server": { "version": "0.5.0" }
 }
 ```
 
-作物 `unlock_level`：小麦 1、胡萝卜 2、土豆 4、玉米 6、番茄 9、南瓜 12。
+作物定稿表（6 种）：
+
+| 作物 | 解锁 | 生长 | 种子价 | 产量 | 售价 | XP | 订单量 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 小麦 | Lv1 | 120s | 6 | 3 | 3 | 1 | 4–11 |
+| 胡萝卜 | Lv2 | 900s | 24 | 4 | 12 | 5 | 3–8 |
+| 土豆 | Lv4 | 3600s | 60 | 5 | 32 | 10 | 11–22 |
+| 玉米 | Lv6 | 14400s | 240 | 6 | 110 | 24 | 2–4 |
+| 番茄 | Lv9 | 28800s | 480 | 8 | 170 | 36 | 3–4 |
+| 南瓜 | Lv12 | 57600s | 960 | 8 | 350 | 56 | 9–11 |
+
+`yield_min == yield_max` 表示确定产量，服务端不做随机。
 判级只使用 `cumulative_xp`；`xp_to_next` 仅供客户端画进度条。
 
 ## 5. WebSocket 协议
