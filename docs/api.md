@@ -1,6 +1,6 @@
 # 接口与协议初稿
 
-文档版本：`0.4.3`（对应服务端 `0.4.3`，路径前缀 `/api/v1`，MVP 不保证向后兼容，联调期有问题直接改）
+文档版本：`0.4.5`（对应服务端 `0.4.5`，路径前缀 `/api/v1`，MVP 不保证向后兼容，联调期有问题直接改）
 
 ## 1. HTTP 与 WebSocket 取舍
 
@@ -111,11 +111,14 @@
   "token": "b0c7...",
   "expires_at": 1799988512312,
   "created": true,
+  "gift_xp": 60,
   "farm": { "player": {}, "plots": [], "inventory": [], "server_time": 1797486512312 }
 }
 ```
 
 `farm` 结构与 `GET /farm` 相同，登录后可直接渲染，无需二次请求。
+
+`gift_xp`：登录礼包经验，**一次性发放**，仅在实际发放的那次登录返回（值为 60，已领过则字段不出现）。礼包不推进新手链，只加经验，用于不跟链的玩家约 35 分钟到 Lv2。
 
 ### 4.2 农场快照
 
@@ -392,7 +395,8 @@
              "order_pool_rules": "unlocked_crops_only",
              "newbie_chain": [
                { "id": "q1_harvest", "title": "收获一次作物", "type": "harvest", "target": 1, "xp": 40 },
-               { "id": "q7_plant_carrot", "title": "播种胡萝卜", "type": "plant", "target": 1, "crop_id": "carrot", "xp": 40 }
+               { "id": "q6_plant_carrot", "title": "播种胡萝卜", "type": "plant", "target": 1, "crop_id": "carrot", "xp": 40 },
+               { "id": "q7_harvest_carrot", "title": "收获 3 个胡萝卜", "type": "harvest_count", "target": 3, "crop_id": "carrot", "xp": 30 }
              ],
              "plot_unlocks": [
                { "index": 7, "unlock_level": 3, "price": 300 },
@@ -405,7 +409,7 @@
                { "level": 3, "cumulative_xp": 450, "xp_to_next": 310, "plot_cap": 8 },
                { "level": 16, "cumulative_xp": 21940, "xp_to_next": null, "plot_cap": 24 }
              ] },
-  "server": { "version": "0.4.3" }
+  "server": { "version": "0.4.5" }
 }
 ```
 
@@ -443,9 +447,10 @@
 }
 ```
 
-- 7 步按顺序推进，每步完成即实发 XP，单步 40/40/40/60/50/30/40，合计 300 XP。
-- 前 3 步各 40，首场会话经验条连跳；第 4 步后停在 180，第 5 步 50 XP 跨过 200 触发 Lv2。
-- “达到等级”类步骤在**下一次动作开始时**结算，不会与上一步在同一次动作里连锁完成。
+- 7 步按顺序推进，每步完成即实发 XP，单步 40/40/40/60/50/40/30，合计 300 XP。
+- 前 3 步各 40，首场会话经验条连跳；第 4 步后停在 180，第 5 步 50 XP 跨过 200 到 Lv2。
+- 第 6/7 步是行为条件：播种胡萝卜（40 XP）→ 收获 3 次胡萝卜（30 XP），链条里没有“达到等级”步骤。
+- 登录礼包 60 XP 一次性发放，不占新手链步骤；`login_gift_xp` 只在本次真正发放时出现在登录响应里。
 - 步骤类型：`harvest` / `plant` / `sell` / `order` / `reach_level` / `harvest_count`。
 - 发放全部在服务端动作事务内完成（收获、播种、出售、交付订单触发），客户端只展示进度，不上报完成。
 - 初始种子：小麦 30、胡萝卜 10。

@@ -31,6 +31,7 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 | quest_step | int | 新手链已完成步数，按步发放 XP |
 | quest_counters | json | 新手链计数器（`harvest_count` 类步骤），键为步骤 ID |
 | inventory_items | 表 | 仓库物品与数量；种子通过 `POST /api/v1/shop/seeds/buy` 购买，价格取作物 `seed_price` |
+| login_gift_claimed | bool | 登录礼包（60 XP）是否已领取，一次性、不重复发放 |
 | created_at / updated_at | int64 | Unix 毫秒 |
 
 ### Plot 地块

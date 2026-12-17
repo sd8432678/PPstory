@@ -73,6 +73,7 @@ type Game struct {
 	OrderFirstLockedQty  int                    `json:"order_first_locked_qty"` // 新手首单固定数量
 	NewbieChain          NewbieChain            `json:"newbie_chain"`
 	SessionTTLHours      int                    `json:"session_ttl_hours"`
+	LoginGiftXP          int64                  `json:"login_gift_xp"` // 登录礼包经验，一次性发放
 	PlotUnlocks          []domain.PlotUnlockDef `json:"plot_unlocks"`
 	Levels               []domain.LevelDef      `json:"levels"`
 	Crops                []domain.CropDef       `json:"crops"`
@@ -184,6 +185,9 @@ func (c *Config) applyDefaults() {
 	if c.Game.OrderTTLSeconds <= 0 {
 		c.Game.OrderTTLSeconds = 86400
 	}
+	if c.Game.LoginGiftXP <= 0 {
+		c.Game.LoginGiftXP = 60
+	}
 	if c.Game.OrderQuantityMode == "" {
 		c.Game.OrderQuantityMode = "level_scaled"
 	}
@@ -259,7 +263,7 @@ func (c *Config) Validate() error {
 	if c.Game.OrderPoolRules != "unlocked_crops_only" {
 		return fmt.Errorf("game.order_pool_rules 目前仅支持 unlocked_crops_only，实际 %s", c.Game.OrderPoolRules)
 	}
-	if err := validateNewbieChain(c.Game.NewbieChain, c.Game.Crops, c.Game.Levels); err != nil {
+	if err := validateNewbieChain(c.Game.NewbieChain, c.Game.Crops, c.Game.Levels, c.Game.LoginGiftXP); err != nil {
 		return err
 	}
 	if len(c.Game.Crops) == 0 {
@@ -361,9 +365,9 @@ func defaultPlotUnlocks() []domain.PlotUnlockDef {
 	}
 }
 
-// defaultNewbieChain 策划 0.4.1 的新手链：7 步按步实发，合计 300 XP。
-// 前 3 步各 40 让首场会话经验条连跳三次；第 4 步后停在 180，
-// 第 5 步 50 XP 跨过 200 刚好触发 Lv2，第 6 步不会同一次动作里连锁完成。
+// defaultNewbieChain 策划 0.4.5 的新手链：7 步按步实发，合计 300 XP。
+// 前 3 步各 40 让首场会话经验条连跳；第 4 步后停在 180，第 5 步 50 XP 跨过 200 到 Lv2；
+// 第 6/7 步都是行为条件（播种胡萝卜、收获胡萝卜），链条里不再有“达到等级”。
 func defaultNewbieChain() NewbieChain {
 	return NewbieChain{
 		Enabled: true,
@@ -373,15 +377,16 @@ func defaultNewbieChain() NewbieChain {
 			{ID: "q3_sell", Title: "出售一次产物", Type: domain.QuestTypeSell, Target: 1, XP: 40},
 			{ID: "q4_order", Title: "完成 1 个订单", Type: domain.QuestTypeOrder, Target: 1, XP: 60},
 			{ID: "q5_wheat12", Title: "累计收获 12 次小麦", Type: domain.QuestTypeHarvestCount, Target: 12, CropID: "wheat", XP: 50},
-			{ID: "q6_level2", Title: "达到 Lv2", Type: domain.QuestTypeReachLevel, Target: 2, XP: 30},
-			{ID: "q7_plant_carrot", Title: "播种胡萝卜", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 40},
+			{ID: "q6_plant_carrot", Title: "播种胡萝卜", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 40},
+			{ID: "q7_harvest_carrot", Title: "收获 3 个胡萝卜", Type: domain.QuestTypeHarvestCount, Target: 3, CropID: "carrot", XP: 30},
 		},
 	}
 }
 
-// validateNewbieChain 校验新手链，并断言“播种 X”步骤不会卡死：
-// X 的解锁等级必须不高于前面步骤累计 XP 所能达到的等级，否则拒绝启动。
-func validateNewbieChain(chain NewbieChain, crops []domain.CropDef, levels []domain.LevelDef) error {
+// validateNewbieChain 校验新手链，并断言引用作物的行为步骤不会卡死：
+// 该作物的解锁等级必须不高于“登录礼包 + 前面步骤累计 XP”所能达到的等级，否则拒绝启动。
+// 覆盖 plantar（播种 X）与 harvest_count（收获 X）两类步骤。
+func validateNewbieChain(chain NewbieChain, crops []domain.CropDef, levels []domain.LevelDef, giftXP int64) error {
 	if !chain.Enabled {
 		return nil
 	}
@@ -393,7 +398,7 @@ func validateNewbieChain(chain NewbieChain, crops []domain.CropDef, levels []dom
 		cropByID[crop.ID] = crop
 	}
 	seen := make(map[string]struct{}, len(chain.Steps))
-	var cumXP int64
+	cumXP := giftXP
 	for i, step := range chain.Steps {
 		if step.ID == "" {
 			return fmt.Errorf("新手链第 %d 步缺少 id", i+1)
@@ -426,10 +431,10 @@ func validateNewbieChain(chain NewbieChain, crops []domain.CropDef, levels []dom
 			if !ok {
 				return fmt.Errorf("新手链步骤 %s 引用了不存在的作物: %s", step.ID, step.CropID)
 			}
-			if step.Type == domain.QuestTypePlant {
+			if step.Type == domain.QuestTypePlant || step.Type == domain.QuestTypeHarvestCount {
 				reachable := game.LevelForExp(levels, cumXP)
 				if crop.UnlockLevel > reachable {
-					return fmt.Errorf("新手链步骤 %s 要求播种 %s（需 Lv%d），但前面步骤累计 XP %d 只能到 Lv%d",
+					return fmt.Errorf("新手链步骤 %s 要求操作 %s（需 Lv%d），但登录礼包+前面步骤累计 XP %d 只能到 Lv%d",
 						step.ID, crop.ID, crop.UnlockLevel, cumXP, reachable)
 				}
 			}

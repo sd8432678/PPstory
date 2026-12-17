@@ -31,7 +31,7 @@ func (a *api) guestLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, a.logger, err)
 		return
 	}
-	acct, token, expiresAt, created, err := a.auth.Login(r.Context(), req.DeviceID, req.Nickname)
+	acct, token, expiresAt, created, giftXP, err := a.auth.Login(r.Context(), req.DeviceID, req.Nickname)
 	if err != nil {
 		writeError(w, a.logger, err)
 		return
@@ -41,7 +41,7 @@ func (a *api) guestLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, a.logger, err)
 		return
 	}
-	writeOK(w, service.LoginResult{Token: token, ExpiresAt: expiresAt, Created: created, Farm: farm})
+	writeOK(w, service.LoginResult{Token: token, ExpiresAt: expiresAt, Created: created, GiftXP: giftXP, Farm: farm})
 }
 
 func (a *api) logout(w http.ResponseWriter, r *http.Request) {

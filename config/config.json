@@ -80,6 +80,7 @@
     "order_level_scaling": 0.12,
     "order_reward_coin_rate": 1.6,
     "order_reward_exp_rate": 0.6,
+    "login_gift_xp": 60,
     "order_pool_rules": "unlocked_crops_only",
     "order_first_item_id": "wheat",
     "order_first_locked_qty": 12,
@@ -91,8 +92,8 @@
         { "id": "q3_sell", "title": "出售一次产物", "type": "sell", "target": 1, "xp": 40 },
         { "id": "q4_order", "title": "完成 1 个订单", "type": "order", "target": 1, "xp": 60 },
         { "id": "q5_wheat12", "title": "累计收获 12 次小麦", "type": "harvest_count", "target": 12, "crop_id": "wheat", "xp": 50 },
-        { "id": "q6_level2", "title": "达到 Lv2", "type": "reach_level", "target": 2, "xp": 30 },
-        { "id": "q7_plant_carrot", "title": "播种胡萝卜", "type": "plant", "target": 1, "crop_id": "carrot", "xp": 40 }
+        { "id": "q6_plant_carrot", "title": "播种胡萝卜", "type": "plant", "target": 1, "crop_id": "carrot", "xp": 40 },
+        { "id": "q7_harvest_carrot", "title": "收获 3 个胡萝卜", "type": "harvest_count", "target": 3, "crop_id": "carrot", "xp": 30 }
       ]
     },
     "session_ttl_hours": 720,

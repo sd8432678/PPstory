@@ -139,6 +139,8 @@ type Account struct {
 	QuestStep int
 	// QuestCounters 新手链计数器（harvest_count 步骤用），键为步骤 ID。
 	QuestCounters map[string]int64
+	// LoginGiftClaimed 登录礼包是否已领取，一次性发放。
+	LoginGiftClaimed bool
 	CreatedAt     int64
 	UpdatedAt     int64
 }

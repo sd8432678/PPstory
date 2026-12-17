@@ -20,6 +20,8 @@ type AccountDefaults struct {
 	MaxPlots         int
 	InitialInventory []domain.ItemQty
 	Levels           []domain.LevelDef
+	// LoginGiftXP 登录礼包经验，一次性、登录即发，不参与新手链。
+	LoginGiftXP int64
 }
 
 // AuthService 负责游客登录、会话令牌校验与登出。
@@ -52,14 +54,14 @@ func NewAuthService(st store.Store, defaults AccountDefaults, orders *OrderServi
 }
 
 // Login 按设备号登录（不存在则创建账号），返回账号、令牌与过期时间。
-func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*domain.Account, string, int64, bool, error) {
+func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*domain.Account, string, int64, bool, int64, error) {
 	deviceID = strings.TrimSpace(deviceID)
 	if deviceID == "" {
-		return nil, "", 0, false, InvalidParam("device_id 不能为空")
+		return nil, "", 0, false, 0, InvalidParam("device_id 不能为空")
 	}
 	nickname = strings.TrimSpace(nickname)
 	if n := len([]rune(nickname)); n > 16 {
-		return nil, "", 0, false, InvalidParam("昵称不能超过 16 个字符")
+		return nil, "", 0, false, 0, InvalidParam("昵称不能超过 16 个字符")
 	}
 
 	now := s.now()
@@ -100,7 +102,7 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 		return nil
 	})
 	if err != nil {
-		return nil, "", 0, false, err
+		return nil, "", 0, false, 0, err
 	}
 
 	// 等级表调整后老账号可能停留在旧等级上，登录时按累计 XP 校正并落库。
@@ -114,18 +116,42 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 				syncLevel(s.defaults.Levels, a)
 				return nil
 			}); err != nil {
-				return nil, "", 0, false, fmt.Errorf("校正等级失败: %w", err)
+				return nil, "", 0, false, 0, fmt.Errorf("校正等级失败: %w", err)
 			}
 			acct.Level = want
 		}
 	}
 
+	// 登录礼包：一次性、登录即发、不参与新手链，发放后落库防止重复领取。
+	var giftXP int64
+	if s.defaults.LoginGiftXP > 0 && !acct.LoginGiftClaimed {
+		if err := s.store.Update(ctx, func(tx store.Tx) error {
+			a, err := tx.Account(ctx, acct.ID)
+			if err != nil {
+				return err
+			}
+			if a.LoginGiftClaimed {
+				return nil
+			}
+			a.LoginGiftClaimed = true
+			a.Exp += s.defaults.LoginGiftXP
+			syncLevel(s.defaults.Levels, a)
+			return nil
+		}); err != nil {
+			return nil, "", 0, false, 0, fmt.Errorf("发放登录礼包失败: %w", err)
+		}
+		acct.LoginGiftClaimed = true
+		acct.Exp += s.defaults.LoginGiftXP
+		syncLevel(s.defaults.Levels, acct)
+		giftXP = s.defaults.LoginGiftXP
+	}
+
 	token := idgen.Token()
 	expiresAt := now.Add(s.sessionTTL)
 	if err := s.sessions.Put(ctx, token, acct.ID, s.sessionTTL); err != nil {
-		return nil, "", 0, false, fmt.Errorf("写入会话失败: %w", err)
+		return nil, "", 0, false, 0, fmt.Errorf("写入会话失败: %w", err)
 	}
-	return acct, token, expiresAt.UnixMilli(), created, nil
+	return acct, token, expiresAt.UnixMilli(), created, giftXP, nil
 }
 
 // Authenticate 校验令牌并返回账号 ID。

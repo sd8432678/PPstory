@@ -52,7 +52,7 @@ func TestNewbieChainPlantStepMustBeReachable(t *testing.T) {
 	bad := []domain.QuestStepDef{
 		{ID: "q1", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 10},
 	}
-	if err := validateNewbieChain(NewbieChain{Enabled: true, Steps: bad}, cfg.Game.Crops, cfg.Game.Levels); err == nil {
+	if err := validateNewbieChain(NewbieChain{Enabled: true, Steps: bad}, cfg.Game.Crops, cfg.Game.Levels, 0); err == nil {
 		t.Fatal("播种步骤解锁等级不可达时应断言失败")
 	}
 
@@ -61,8 +61,20 @@ func TestNewbieChainPlantStepMustBeReachable(t *testing.T) {
 		{ID: "q1", Type: domain.QuestTypeHarvest, Target: 1, XP: 230},
 		{ID: "q2", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 70},
 	}
-	if err := validateNewbieChain(NewbieChain{Enabled: true, Steps: ok}, cfg.Game.Crops, cfg.Game.Levels); err != nil {
+	if err := validateNewbieChain(NewbieChain{Enabled: true, Steps: ok}, cfg.Game.Crops, cfg.Game.Levels, 0); err != nil {
 		t.Fatalf("累计 XP 足够时不应断言失败: %v", err)
+	}
+
+	// 收获类行为步骤同样要覆盖：胡萝卜需 Lv2，前面没有 XP 时断言失败。
+	badHarvest := []domain.QuestStepDef{
+		{ID: "h1", Type: domain.QuestTypeHarvestCount, Target: 3, CropID: "carrot", XP: 10},
+	}
+	if err := validateNewbieChain(NewbieChain{Enabled: true, Steps: badHarvest}, cfg.Game.Crops, cfg.Game.Levels, 0); err == nil {
+		t.Fatal("收获步骤引用的作物未解锁时应断言失败")
+	}
+	// 只靠 60 XP 登录礼包也到不了 Lv2（60 < 200），仍应断言失败。
+	if err := validateNewbieChain(NewbieChain{Enabled: true, Steps: badHarvest}, cfg.Game.Crops, cfg.Game.Levels, 60); err == nil {
+		t.Fatal("60 XP 礼包不足以解锁胡萝卜，应断言失败")
 	}
 
 	// 定稿新手链必须合计 300 XP，前 5 步 230 XP。
@@ -73,7 +85,7 @@ func TestNewbieChainPlantStepMustBeReachable(t *testing.T) {
 			first5 += step.XP
 		}
 	}
-	if len(cfg.Game.NewbieChain.Steps) != 7 || total != 300 || first5 != 230 {
+	if len(cfg.Game.NewbieChain.Steps) != 7 || total != 300 || first5 != 230 || cfg.Game.LoginGiftXP != 60 {
 		t.Fatalf("新手链应为 7 步 / 合计 300 XP / 前 5 步 230 XP，实际 %d 步 / %d / %d",
 			len(cfg.Game.NewbieChain.Steps), total, first5)
 	}

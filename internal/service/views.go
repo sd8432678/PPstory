@@ -131,7 +131,9 @@ type LoginResult struct {
 	Token     string    `json:"token"`
 	ExpiresAt int64     `json:"expires_at"`
 	Created   bool      `json:"created"`
-	Farm      *FarmView `json:"farm"`
+	// GiftXP 本次登录发放的礼包经验，0 表示本次没有发放（已领过）。
+	GiftXP int64     `json:"gift_xp,omitempty"`
+	Farm   *FarmView `json:"farm"`
 }
 
 func toPlayerView(a *domain.Account) PlayerView {

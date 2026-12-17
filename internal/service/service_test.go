@@ -157,7 +157,7 @@ func TestUnlockPlot(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 
-	alice, _, _, _, err := env.auth.Login(ctx, "device-unlock", "Unlocker")
+	alice, _, _, _, _, err := env.auth.Login(ctx, "device-unlock", "Unlocker")
 	if err != nil {
 		t.Fatalf("登录失败: %v", err)
 	}
@@ -230,7 +230,7 @@ func TestLoginRecomputesLevelFromXp(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 
-	alice, _, _, _, err := env.auth.Login(ctx, "device-legacy", "Legacy")
+	alice, _, _, _, _, err := env.auth.Login(ctx, "device-legacy", "Legacy")
 	if err != nil {
 		t.Fatalf("登录失败: %v", err)
 	}
@@ -247,7 +247,7 @@ func TestLoginRecomputesLevelFromXp(t *testing.T) {
 		t.Fatalf("准备旧数据失败: %v", err)
 	}
 
-	reloaded, _, _, _, err := env.auth.Login(ctx, "device-legacy", "Legacy")
+	reloaded, _, _, _, _, err := env.auth.Login(ctx, "device-legacy", "Legacy")
 	if err != nil {
 		t.Fatalf("重新登录失败: %v", err)
 	}
@@ -271,13 +271,13 @@ func TestNewbieChainFlow(t *testing.T) {
 		{ID: "q3", Type: domain.QuestTypeSell, Target: 1, XP: 40},
 		{ID: "q4", Type: domain.QuestTypeOrder, Target: 1, XP: 60},
 		{ID: "q5", Type: domain.QuestTypeHarvestCount, Target: 12, CropID: "wheat", XP: 50},
-		{ID: "q6", Type: domain.QuestTypeReachLevel, Target: 2, XP: 30},
-		{ID: "q7", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 40},
+		{ID: "q6", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 40},
+		{ID: "q7", Type: domain.QuestTypeHarvestCount, Target: 3, CropID: "carrot", XP: 30},
 	}
 	env := newTestEnvWithQuest(t, steps)
 	ctx := context.Background()
 
-	alice, _, _, _, err := env.auth.Login(ctx, "device-quest", "新农")
+	alice, _, _, _, _, err := env.auth.Login(ctx, "device-quest", "新农")
 	if err != nil {
 		t.Fatalf("登录失败: %v", err)
 	}
@@ -306,7 +306,7 @@ func TestNewbieChainFlow(t *testing.T) {
 		}
 		a.Inventory["wheat_seed"] = 40
 		a.Inventory["wheat"] = 12
-		a.Inventory["carrot_seed"] = 2
+		a.Inventory["carrot_seed"] = 5
 		return nil
 	}); err != nil {
 		t.Fatalf("准备仓库失败: %v", err)
@@ -356,25 +356,29 @@ func TestNewbieChainFlow(t *testing.T) {
 		t.Fatalf("前 5 步应至少到 Lv2，实际 Lv%d（exp=%d）", acct.Level, acct.Exp)
 	}
 
-	// 下一次动作（收获）只结算“达到 Lv2”，不会顺带完成第 7 步。
-	if _, err := env.farm.Plant(ctx, alice.ID, 0, "wheat"); err != nil {
-		t.Fatalf("播种失败: %v", err)
-	}
-	env.advance(11 * time.Second)
-	if _, err := env.farm.Harvest(ctx, alice.ID, 0); err != nil {
-		t.Fatalf("收获失败: %v", err)
+	// 第 6 步：播种胡萝卜（行为条件，不再有“达到等级”步骤）。
+	if _, err := env.farm.Plant(ctx, alice.ID, 2, "carrot"); err != nil {
+		t.Fatalf("播种胡萝卜失败: %v", err)
 	}
 	acct, err = env.store.GetAccount(ctx, alice.ID)
 	if err != nil {
 		t.Fatalf("读取账号失败: %v", err)
 	}
 	if acct.QuestStep != 6 {
-		t.Fatalf("达到 Lv2 后 quest_step 应为 6，实际 %d", acct.QuestStep)
+		t.Fatalf("播种胡萝卜后 quest_step 应为 6，实际 %d", acct.QuestStep)
 	}
 
-	// 第 7 步：播种胡萝卜。
-	if _, err := env.farm.Plant(ctx, alice.ID, 2, "carrot"); err != nil {
-		t.Fatalf("播种胡萝卜失败: %v", err)
+	// 第 7 步：收获 3 次胡萝卜。
+	for i := 0; i < 3; i++ {
+		if i > 0 {
+			if _, err := env.farm.Plant(ctx, alice.ID, 2, "carrot"); err != nil {
+				t.Fatalf("第 %d 次补种胡萝卜失败: %v", i, err)
+			}
+		}
+		env.advance(11 * time.Second)
+		if _, err := env.farm.Harvest(ctx, alice.ID, 2); err != nil {
+			t.Fatalf("第 %d 次收获胡萝卜失败: %v", i, err)
+		}
 	}
 	acct, err = env.store.GetAccount(ctx, alice.ID)
 	if err != nil {
@@ -400,13 +404,13 @@ func TestQuestCountsActionsBeforeStepIsCurrent(t *testing.T) {
 		{ID: "q3", Type: domain.QuestTypeSell, Target: 1, XP: 40},
 		{ID: "q4", Type: domain.QuestTypeOrder, Target: 1, XP: 60},
 		{ID: "q5", Type: domain.QuestTypeHarvestCount, Target: 12, CropID: "wheat", XP: 50},
-		{ID: "q6", Type: domain.QuestTypeReachLevel, Target: 2, XP: 30},
-		{ID: "q7", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 40},
+		{ID: "q6", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 40},
+		{ID: "q7", Type: domain.QuestTypeHarvestCount, Target: 3, CropID: "carrot", XP: 30},
 	}
 	env := newTestEnvWithQuest(t, steps)
 	ctx := context.Background()
 
-	alice, _, _, _, err := env.auth.Login(ctx, "device-quest-order", "顺序")
+	alice, _, _, _, _, err := env.auth.Login(ctx, "device-quest-order", "顺序")
 	if err != nil {
 		t.Fatalf("登录失败: %v", err)
 	}
@@ -479,7 +483,7 @@ func TestSeedShop(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 
-	alice, _, _, _, err := env.auth.Login(ctx, "device-shop", "买家")
+	alice, _, _, _, _, err := env.auth.Login(ctx, "device-shop", "买家")
 	if err != nil {
 		t.Fatalf("登录失败: %v", err)
 	}
@@ -544,11 +548,50 @@ func TestSeedShop(t *testing.T) {
 	}
 }
 
+// 登录礼包：一次性、登录即发、不重复领取、不占新手链步骤。
+func TestLoginGiftGrantsOnce(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	giftAuth := NewAuthService(env.store, AccountDefaults{
+		Coins: 100, InitialPlots: 6, MaxPlots: 24,
+		InitialInventory: []domain.ItemQty{{ItemID: "wheat_seed", Qty: 5}},
+		Levels:           testLevels,
+		LoginGiftXP:      60,
+	}, env.orders, env.cache, time.Hour)
+	giftAuth.now = func() time.Time { return env.clock }
+
+	first, _, _, created, gift, err := giftAuth.Login(ctx, "device-gift", "礼包")
+	if err != nil {
+		t.Fatalf("登录失败: %v", err)
+	}
+	if !created || gift != 60 {
+		t.Fatalf("首次登录应发放 60 XP 礼包，created=%v gift=%d", created, gift)
+	}
+	if first.Exp != 60 {
+		t.Fatalf("登录后经验应为 60，实际 %d", first.Exp)
+	}
+	if first.Level != 1 {
+		t.Fatalf("60 XP 仍应是 1 级，实际 %d", first.Level)
+	}
+
+	second, _, _, _, gift2, err := giftAuth.Login(ctx, "device-gift", "礼包")
+	if err != nil {
+		t.Fatalf("二次登录失败: %v", err)
+	}
+	if gift2 != 0 || second.Exp != 60 {
+		t.Fatalf("礼包不应重复发放：gift=%d exp=%d", gift2, second.Exp)
+	}
+	// 礼包不计入新手链进度。
+	if second.QuestStep != 0 {
+		t.Fatalf("登录礼包不应推进新手链，实际 quest_step=%d", second.QuestStep)
+	}
+}
+
 func TestFarmFlowAndSteal(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 
-	alice, _, _, created, err := env.auth.Login(ctx, "device-alice", "Alice")
+	alice, _, _, created, _, err := env.auth.Login(ctx, "device-alice", "Alice")
 	if err != nil {
 		t.Fatalf("Alice 登录失败: %v", err)
 	}
@@ -606,7 +649,7 @@ func TestFarmFlowAndSteal(t *testing.T) {
 		t.Fatalf("经验结算错误: %d", harvested.Player.Exp)
 	}
 
-	bob, _, _, _, err := env.auth.Login(ctx, "device-bob", "Bob")
+	bob, _, _, _, _, err := env.auth.Login(ctx, "device-bob", "Bob")
 	if err != nil {
 		t.Fatalf("Bob 登录失败: %v", err)
 	}
@@ -690,7 +733,7 @@ func TestOrderCompletionIsAtomic(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 
-	alice, _, _, _, err := env.auth.Login(ctx, "device-order", "Alice")
+	alice, _, _, _, _, err := env.auth.Login(ctx, "device-order", "Alice")
 	if err != nil {
 		t.Fatalf("登录失败: %v", err)
 	}
@@ -752,7 +795,7 @@ func TestSellWarehouseItem(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 
-	alice, _, _, _, err := env.auth.Login(ctx, "device-sell", "Seller")
+	alice, _, _, _, _, err := env.auth.Login(ctx, "device-sell", "Seller")
 	if err != nil {
 		t.Fatalf("登录失败: %v", err)
 	}
