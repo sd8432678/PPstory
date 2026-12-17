@@ -25,7 +25,7 @@ func open(player: Dictionary) -> void:
 
 func refresh() -> void:
 	_status.text = "加载中…"
-	_coins.text = "金币 %d" % _coins_value
+	_coins.text = "金币 %s" % Protocol.group_digits(_coins_value)
 	_clear_grid()
 
 	var result: Dictionary = await Net.fetch_seed_shop()
@@ -35,7 +35,7 @@ func refresh() -> void:
 
 	var shop := Protocol.seed_shop(result.get("data", {}))
 	var items: Array = shop.get("items", [])
-	_coins.text = "金币 %d" % _coins_value
+	_coins.text = "金币 %s" % Protocol.group_digits(_coins_value)
 	if items.is_empty():
 		_status.text = "当前等级没有可购买的种子"
 		return
@@ -48,17 +48,17 @@ func _clear_grid() -> void:
 		_grid.remove_child(child)
 		child.queue_free()
 
-## 单格 = 一个木槽：种子名 / 单价与持有 / 数量 + 购买
+## 单格 = 一个木槽：种子名 / 单价与持有 / 数量 + 购买（排版按 typography.md）
 func _make_cell(item: Dictionary) -> Control:
 	var cell := VBoxContainer.new()
-	cell.custom_minimum_size = Vector2(132, 124)
+	cell.custom_minimum_size = Vector2(124, 128)
 	cell.alignment = BoxContainer.ALIGNMENT_CENTER
 	cell.add_theme_constant_override("separation", 2)
 
 	var name_label := Label.new()
 	name_label.text = str(item.get("seed_name", "种子"))
-	name_label.theme_type_variation = &"OnWood"
-	name_label.add_theme_font_size_override("font_size", 16)
+	name_label.theme_type_variation = &"HudNote"
+	name_label.add_theme_font_size_override("font_size", 15)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	cell.add_child(name_label)
@@ -67,40 +67,37 @@ func _make_cell(item: Dictionary) -> Control:
 	if locked:
 		var hint := Label.new()
 		hint.text = "Lv.%d 解锁" % int(item.get("unlock_level", 1))
-		hint.theme_type_variation = &"OnWood"
-		hint.add_theme_font_size_override("font_size", 12)
+		hint.theme_type_variation = &"HudNote"
+		hint.add_theme_font_size_override("font_size", 13)
 		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(hint)
 		return cell
 
 	var info := Label.new()
 	info.text = "%d 金 · 持有 %d" % [int(item.get("price", 0)), int(item.get("owned", 0))]
-	info.theme_type_variation = &"OnWood"
-	info.add_theme_font_size_override("font_size", 12)
+	info.theme_type_variation = &"HudNote"
+	info.add_theme_font_size_override("font_size", 13)
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cell.add_child(info)
-
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 4)
 
 	var qty := SpinBox.new()
 	qty.min_value = 1
 	qty.max_value = 99
 	qty.step = 1
 	qty.value = 1
-	qty.custom_minimum_size = Vector2(52, 26)
+	qty.custom_minimum_size = Vector2(0, 26)
 	qty.get_line_edit().add_theme_font_size_override("font_size", 12)
-	row.add_child(qty)
+	qty.get_line_edit().alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cell.add_child(qty)
 
 	var buy := Button.new()
 	buy.text = "买"
 	buy.theme_type_variation = &"BtnSm"
-	buy.custom_minimum_size = Vector2(52, 32)
+	buy.custom_minimum_size = Vector2(80, 34)
+	buy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	buy.pressed.connect(_on_buy_pressed.bind(item, qty, buy))
-	row.add_child(buy)
+	cell.add_child(buy)
 
-	cell.add_child(row)
 	return cell
 
 func _on_buy_pressed(item: Dictionary, qty: SpinBox, button: Button) -> void:
@@ -124,7 +121,7 @@ func _on_buy_pressed(item: Dictionary, qty: SpinBox, button: Button) -> void:
 	var player: Dictionary = purchase.get("player", {})
 	if not player.is_empty():
 		_coins_value = int(player.get("coins", _coins_value))
-		_coins.text = "金币 %d" % _coins_value
+		_coins.text = "金币 %s" % Protocol.group_digits(_coins_value)
 		purchased.emit(player)
 	await refresh()
 	_status.text = "购买成功：%s ×%d，花费 %d 金币（持有 %d）" % [

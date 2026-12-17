@@ -32,6 +32,18 @@ const ERROR_TEXT := {
 	3002: "地块解锁状态异常，请稍后重试",
 }
 
+## 资源数值千分位（typography.md §5）：12480 -> "12,480"
+static func group_digits(value: int) -> String:
+	var text := str(absi(value))
+	var out := ""
+	var count := 0
+	for i in range(text.length() - 1, -1, -1):
+		out = text[i] + out
+		count += 1
+		if count % 3 == 0 and i > 0:
+			out = "," + out
+	return ("-" if value < 0 else "") + out
+
 static func error_text(code: int, fallback: String = "") -> String:
 	if fallback != "":
 		return fallback

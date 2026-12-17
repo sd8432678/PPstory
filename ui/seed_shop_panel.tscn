@@ -48,33 +48,34 @@ theme_override_styles/panel = SubResource("SB_frame")
 
 [node name="Scroll" type="ScrollContainer" parent="Panel"]
 layout_mode = 0
-offset_left = 70.0
-offset_top = 110.0
-offset_right = 548.0
-offset_bottom = 400.0
+offset_left = 74.0
+offset_top = 108.0
+offset_right = 544.0
+offset_bottom = 402.0
 horizontal_scroll_mode = 0
 vertical_scroll_mode = 3
 
 [node name="SeedGrid" type="GridContainer" parent="Panel/Scroll"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 41
-theme_override_constants/v_separation = 42
+theme_override_constants/h_separation = 49
+theme_override_constants/v_separation = 38
 columns = 3
 
 [node name="Bottom" type="HBoxContainer" parent="Panel"]
 layout_mode = 0
 offset_left = 46.0
-offset_top = 405.0
+offset_top = 404.0
 offset_right = 578.0
-offset_bottom = 437.0
+offset_bottom = 438.0
 theme_override_constants/separation = 8
 
 [node name="ShopStatus" type="Label" parent="Panel/Bottom"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"OnWood"
+size_flags_vertical = 4
+theme_type_variation = &"HudNote"
 theme_override_font_sizes/font_size = 13
 text = "尚未加载"
 text_overrun_behavior = 3
@@ -83,13 +84,14 @@ clip_text = true
 [node name="ShopCoins" type="Label" parent="Panel/Bottom"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"OnWood"
-theme_override_font_sizes/font_size = 14
+size_flags_vertical = 4
+theme_type_variation = &"HudValue"
+theme_override_font_sizes/font_size = 16
 text = "金币 0"
 
 [node name="RefreshBtn" type="Button" parent="Panel/Bottom"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(64, 30)
+custom_minimum_size = Vector2(74, 30)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"BtnSm"
@@ -97,7 +99,7 @@ text = "刷新"
 
 [node name="CloseBtn" type="Button" parent="Panel/Bottom"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(64, 30)
+custom_minimum_size = Vector2(74, 30)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"BtnSm"

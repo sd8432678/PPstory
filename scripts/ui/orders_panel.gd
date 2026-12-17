@@ -66,34 +66,46 @@ func _add_group(title: String, orders: Array, kind: String) -> void:
 	var header := Label.new()
 	header.text = "%s（%d）" % [title, orders.size()]
 	header.custom_minimum_size = Vector2(0, 20)
-	header.add_theme_font_size_override("font_size", 13)
-	header.add_theme_color_override("font_color", Color(0.431373, 0.498039, 0.207843, 1) if kind == GROUP_DELIVER else Color(0.45, 0.38, 0.28, 0.8))
+	header.theme_type_variation = &"PanelSub"
+	header.add_theme_font_size_override("font_size", 15)
+	if kind == GROUP_DELIVER:
+		header.add_theme_color_override("font_color", Color(0.431373, 0.498039, 0.207843, 1))
 	_list.add_child(header)
 	for order_any in orders:
 		_list.add_child(_make_row(order_any, kind))
 
-## 单行高度对齐夹板上的三行装饰线（行距 88，内容 66 居中），左侧留出画好的 34×34 方槽
+## 单行：左侧留出画好的 44×44 方槽，行距 89 对齐夹板三行装饰线
 func _make_row(order: Dictionary, kind: String) -> Control:
 	var row := HBoxContainer.new()
-	row.custom_minimum_size = Vector2(0, 88)
+	row.custom_minimum_size = Vector2(0, 89)
 	row.add_theme_constant_override("separation", 8)
 
 	var gutter := Control.new()
-	gutter.custom_minimum_size = Vector2(34, 0)
+	gutter.custom_minimum_size = Vector2(73, 0)
 	gutter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(gutter)
 
-	var label := Label.new()
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	label.add_theme_font_size_override("font_size", 14)
-	label.text = "需求：%s　奖励 %d 金币" % [str(order.get("requirement_text", "—")), int(order.get("reward_coins", 0))]
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	row.add_child(label)
+	var text_box := VBoxContainer.new()
+	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	text_box.add_theme_constant_override("separation", 4)
+
+	var title := Label.new()
+	title.theme_type_variation = &"RowTitle"
+	title.text = "需求：%s" % str(order.get("requirement_text", "—"))
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	text_box.add_child(title)
+
+	var sub := Label.new()
+	sub.theme_type_variation = &"RowNote"
+	sub.text = "奖励 %d 金币" % int(order.get("reward_coins", 0))
+	text_box.add_child(sub)
+	row.add_child(text_box)
 
 	var order_id := str(order.get("id", ""))
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(88, 60)
+	button.theme_type_variation = &"BtnSm"
+	button.custom_minimum_size = Vector2(80, 36)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	match kind:
 		GROUP_DELIVER:

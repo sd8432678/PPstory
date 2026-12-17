@@ -188,8 +188,8 @@ func _apply_farm(farm: Dictionary) -> void:
 			str(player.get("name", "农夫")),
 			int(player.get("level", 1)),
 		]
-		_gold_label.text = "金币 %d · 地块 %d/%d" % [
-			int(player.get("coins", 0)),
+		_gold_label.text = "金币 %s · 地块 %d/%d" % [
+			Protocol.group_digits(int(player.get("coins", 0))),
 			int(farm.get("plot_count", 0)),
 			Protocol.PLOT_COUNT,
 		]
@@ -324,7 +324,7 @@ func _frame_grid() -> void:
 		return
 	var viewport_size := get_viewport_rect().size
 	var safe_top := 152.0
-	var safe_bottom := 176.0
+	var safe_bottom := 172.0
 	var safe_left := 432.0 if _mode == Mode.MY_FARM else 40.0
 	var available := Vector2(viewport_size.x - safe_left - 60.0, viewport_size.y - safe_top - safe_bottom)
 	var zoom := clampf(minf(available.x / rect.size.x, available.y / rect.size.y), 0.5, 2.4)
@@ -440,6 +440,9 @@ func _make_neighbor_row(neighbor: Dictionary) -> Control:
 	row.add_child(label)
 	var visit := Button.new()
 	visit.text = "去串门"
+	visit.theme_type_variation = &"BtnSm"
+	visit.custom_minimum_size = Vector2(80, 36)
+	visit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	visit.pressed.connect(_on_neighbor_chosen.bind(neighbor))
 	row.add_child(visit)
 	return row
@@ -576,8 +579,8 @@ func _apply_player_labels() -> void:
 		str(_player.get("name", "农夫")),
 		int(_player.get("level", 1)),
 	]
-	_gold_label.text = "金币 %d · 地块 %d/%d" % [
-		int(_player.get("coins", 0)),
+	_gold_label.text = "金币 %s · 地块 %d/%d" % [
+		Protocol.group_digits(int(_player.get("coins", 0))),
 		int(_farm.get("plot_count", _player.get("plot_count", 0))),
 		Protocol.PLOT_COUNT,
 	]
