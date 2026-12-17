@@ -323,9 +323,9 @@ func _frame_grid() -> void:
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return
 	var viewport_size := get_viewport_rect().size
-	var safe_top := 136.0
+	var safe_top := 152.0
 	var safe_bottom := 176.0
-	var safe_left := 336.0 if _mode == Mode.MY_FARM else 40.0
+	var safe_left := 432.0 if _mode == Mode.MY_FARM else 40.0
 	var available := Vector2(viewport_size.x - safe_left - 60.0, viewport_size.y - safe_top - safe_bottom)
 	var zoom := clampf(minf(available.x / rect.size.x, available.y / rect.size.y), 0.5, 2.4)
 	var safe_center := Vector2(safe_left + available.x * 0.5, safe_top + available.y * 0.5)

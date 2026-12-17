@@ -2,8 +2,8 @@
 
 农场游戏客户端工程（Godot 4.5.1 / 2D 等距 / PC Windows 优先）。
 
-当前阶段：**阶段 1（协议 v1，真实服务端联调）+ 美术批次 1 + 种子商店 + 新手引导/背包**——游客登录 → 农场快照（24 格：6 格解锁 / 18 格锁定）→ 锁定地块解锁购买 → 种子商店 → 播种 → 成熟 → 收获 → 背包出售 → 订单交付 → 邻居农场偷菜 → WebSocket 推送 / 断线重连；顶栏展示经验条与新手链当前目标。
-地块与作物已替换为美术批次 1 正式资源；种子商店、新手链与出售对接服务端 0.4.6 线上接口。
+当前阶段：**阶段 1（协议 v1，真实服务端联调）+ 美术批次 1 + 种子商店 + 新手引导/背包 + UI 皮肤 v1**——游客登录 → 农场快照（24 格：6 格解锁 / 18 格锁定）→ 锁定地块解锁购买 → 种子商店 → 播种 → 成熟 → 收获 → 背包出售 → 订单交付 → 邻居农场偷菜 → WebSocket 推送 / 断线重连；顶栏展示经验条与新手链当前目标。
+地块与作物已替换为美术批次 1 正式资源；种子商店、新手链与出售对接服务端 0.4.6 线上接口；HUD、弹窗、商店、背包、订单、引导卡已换 UI 皮肤 v1（`trae/art-batch1`）。
 
 > 真实服务端联调结论与阻塞项见 [docs/integration_issues.md](docs/integration_issues.md)：除“解锁第 7 块”外全部跑通；该步骤被服务端经验/种子经济卡住（新账号无法达到 Lv.3）。
 
@@ -99,6 +99,7 @@ PPstory/
 │  │  ├─ crops/               # 6 作物 × 4 阶段，128×160，底部基线 (64,157)
 │  │  ├─ props/               # 装饰 34 件（批次 1 交付，暂未接入场景）
 │  │  ├─ ui/                  # UI 图标 10 件（暂未接入 HUD）
+│  │  │  └─ skin/             # UI 皮肤 v1：资源条/按钮三态/弹窗/订单/商店/背包/引导卡 + ui_skin.tres + manifest
 │  │  ├─ characters/          # 农夫四向静帧（暂未接入）
 │  │  └─ manifest.json        # 美术交付清单（尺寸/锚点/说明）
 │  └─ tiles/farm_tileset.tres # TileSet isometric，tile_size 144×84，region 176×116
@@ -121,7 +122,8 @@ PPstory/
 │  ├─ orders_panel.tscn
 │  ├─ seed_shop_panel.tscn
 │  ├─ inventory_panel.tscn
-│  └─ theme/ppstory_ui_theme.tres
+│  ├─ theme/ppstory_ui_theme.tres  # 全局主题：按钮三态（皮肤九宫格）、字体、输入框
+│  └─ theme/panel_skin.tres        # 面板主题：按钮三态 + 紧凑按钮 BtnSm + 木面文字 OnWood + 弹窗九宫格 + 进度条
 ├─ tools/mock_server.py       # 本地 mock 服务端（仅离线自测，非正式后端）
 ├─ docs/integration_issues.md # 真实服务端联调问题清单（给服务端）
 └─ docs/verification_*.png    # 实跑验证截图（Godot 忽略该目录）
@@ -139,7 +141,7 @@ PPstory/
   - 帧表在 `scripts/farm/farm_grid.gd` 的 `CROP_STAGES`，覆盖服务端 0.4.1 全部 6 种作物（wheat/carrot/corn/tomato/pumpkin/potato）。
   - 实测基线（0.398 缩放后相对格心）：24 帧收边行全部为 156，偏差 0。
 - **导入参数**：Lossless（`compress/mode=0`）、关闭 mipmap、Fix Alpha Border 开启、`detect_3d/compress_to=0`、Filter 采用清单要求的 Linear（项目默认）。
-- **未接入**：`props`（34 件装饰）、`ui`（10 件图标）、`characters`（四向静帧）；选中高亮改为 `Polygon2D + Line2D` 菱形描边，不依赖占位贴图。
+- **未接入**：`props`（34 件装饰）、`ui` 下的 10 件图标（UI 皮肤 v1 已单独接入，见下节）、`characters`（四向静帧）；选中高亮改为 `Polygon2D + Line2D` 菱形描边，不依赖占位贴图。
 
 ## 验证记录
 
@@ -219,10 +221,46 @@ Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端**实跑（联调�
 
 截图：[24 格拼装](docs/verification_art_01_tiles_24.png)、[6 作物 × 4 阶段](docs/verification_art_02_crop_stages.png)、[实机锁定地块](docs/verification_art_03_farm_locked_tiles.png)、[实机四阶段](docs/verification_art_04_farm_stages_ingame.png)、[阶段自动推进](docs/verification_art_05_farm_stage_progress.png)、[实机成熟](docs/verification_art_06_farm_ripe_ingame.png)、[解锁弹窗](docs/verification_art_07_unlock_dialog.png)。
 
+## UI 皮肤 v1（`trae/art-batch1`）
+
+来源：`trae/art-batch1`（9 张透明底 UI PNG + 1 张谷仓装饰 + `ui_skin.tres` + `ui_skin_manifest.json`），图内无任何文字，所有文案由引擎 Label/Button 排版。
+
+| 用途 | 资源 | 接入方式 |
+| --- | --- | --- |
+| 顶栏 / 状态栏资源条 | `ui_bar.png` 340×72 | 九宫格 96/0/40/0，内容边距 108/4/48/4；两条栏高 76 / 56，仅横向拉伸 |
+| 按钮三态 | `ui_button(_hover/_pressed).png` 240×82 | 全局主题九宫格 40/30/40/30，内容边距 18/6；另有紧凑变体 `BtnSm`（20/14）用于格内小按钮 |
+| 弹窗底 | `ui_modal.png` 700×546 | 九宫格 104/104/104/104（解锁地块、邻居推荐两个弹窗） |
+| 新手引导卡 | `ui_guide.png` 400×356 | 固定尺寸 1:1，正文自 (30,56) 起，避开顶部红绸带 |
+| 订单面板 | `ui_order.png` 480×476 | 固定尺寸 1:1；标题/统计在顶部木沿，行高 88 对齐三行装饰线，左侧留出画好的 34×34 方槽 |
+| 种子商店 | `ui_shop.png` 620×443 | 固定尺寸 1:1；6 格 132×124（列位 70/243/416，行位 110/276），底部木沿放状态、金币、刷新、关闭 |
+| 背包 | `ui_inv.png` 660×430 | 固定尺寸 1:1；12 格 100×90（起点 (100,62)，列距 119.5、行距 109），下方另接 40px 木条工具条 |
+
+- **配色/字号**：木面文字用 `OnWood` 变体（奶白 `#F2E5C4` + 深色描边），羊皮纸/奶油底文字用 `#40311F`；标题 20，正文 15–16，次要信息 11–13；进度条改为 brass `#DFB759` 填充 + 深木底（不再用默认灰白）。
+- **实测偏差（以像素为准）**：`ui_shop` 6 格列心 136/309/480、行心 172/338（manifest 写 145/280/415、152/320）；`ui_order` 三行左方槽 y=144/233/324、行距 89（manifest 写 96/162/228）；`ui_inv` 4 列格心 150/270/389/508（manifest 按 0.14/0.235 递推）。面板均按底图像素定位，不拉伸。
+- **待确认**：需求里“字号描边颜色按验收页第 05 节”的文档不在仓库，也没有随 `trae/art-batch1` 交付；当前按上表假设实现，拿到文档后按表微调。
+- **背包可变格数**：本轮按现有 12 格接固定底图（槽位是画进图里的）；若后续要可变格数，需要美术拆成“底 + 格子”两层，客户端再按格数动态铺格子。
+- **登录页**：沿用旧深色面板（不在本次清单内），按钮已自动套用皮肤三态。
+
+### 皮肤接入验收（Godot 4.5.1 + Xvfb，真实服务端 0.4.6，1280×720）
+
+| 验证项 | 结果 |
+| --- | --- |
+| 顶栏/状态栏：`ui_bar` 九宫格 96/0/40/0，深色文字可读，不再有浅底浅字 | 通过 |
+| 按钮三态：normal / hover / pressed 三张图接入全局主题，紧凑变体用于格内 | 通过（主题引用核对 + 实跑渲染） |
+| 新手引导卡 `ui_guide` 400×356：红绸带不被文字遮挡，进度条 brass 填充 | 通过 |
+| 订单面板 `ui_order`：3 行内容对齐画好的三行装饰线与 34×34 方槽，滚动条隐藏 | 通过 |
+| 种子商店 `ui_shop`：种子格落在 6 个木槽内，木面上文字用奶白描边，底部工具条在木框内 | 通过 |
+| 背包 `ui_inv`：12 格与底图槽位一一重合，产物格「数量 + 卖出」控件不越界 | 通过 |
+| 弹窗底 `ui_modal`：解锁、邻居两个弹窗九宫格 104 边距，内容不压边框 | 通过 |
+
+截图：[换皮前后对比](docs/verification_skin_00_compare.png)、[农场/顶栏/引导卡](docs/verification_skin_01_farm.png)、[订单](docs/verification_skin_02_orders.png)、[种子商店](docs/verification_skin_03_shop.png)、[背包](docs/verification_skin_04_inventory.png)、[解锁弹窗（ui_modal）](docs/verification_skin_05_unlock.png)、[邻居弹窗（ui_modal）](docs/verification_skin_06_neighbor.png)、[产物出售格](docs/verification_skin_07_inventory_sell.png)（该图为布局检查：用 `/catalog` 的产物元数据补一格，未真实出售）。
+
+> Lv.1 账号服务端只下发小麦 1 种种子，所以商店截图里其余 5 个木槽为空；格位与滚动已按 6 格以上验证。
+
 ## 未包含（后续）
 
 - 解锁第 7 块的完整成功链路：等服务端提供种子补给/经验曲线调整或测试账号等级后复测。
 - 服务端 `docs/api.md` 升级到 0.4.x 后的逐字段对齐（作物/等级/`plot_unlocks`/错误码表）。
-- `props`/`ui`/`characters` 接入（批次 1 已交付，尚未接入场景）。
+- `props`/`ui` 图标/`characters` 接入（批次 1 已交付，尚未接入场景；UI 皮肤 v1 已接入）。
 - 按作物选择播种（目前播种按钮固定小麦）、邻居偷菜流水展示。
 - 音频与存档；Android 适配与出包、热更。

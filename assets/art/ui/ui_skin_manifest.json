@@ -1,0 +1,140 @@
+{
+ "name": "ui_skin_stage1",
+ "version": "v1",
+ "resolution": "1280x720 基准（1x）",
+ "font": "文字全部由引擎字体排版，PNG 内无任何文字",
+ "theme": "ui_skin.tres（Button 三态 + Panel 九宫格，资源路径 res://assets/art/...）",
+ "palette": {
+  "wood": "#8A5A38",
+  "wood_light": "#C89A5F",
+  "brass": "#DFB759",
+  "parchment": "#F2E5C4",
+  "outline": "#40311F",
+  "red": "#C0463A",
+  "green": "#6E7F35"
+ },
+ "button_states_note": "三态由同一张底图派生：hover 提亮 7%，pressed 压暗 16% 并叠顶部内阴影，非三张独立画",
+ "items": [
+  {
+   "file": "ui/skin/ui_modal.png",
+   "type": "nine_slice",
+   "size": [
+    700,
+    546
+   ],
+   "slice": [
+    104,
+    104,
+    104,
+    104
+   ],
+   "use": "弹窗/背包/商店的外层底；内容区从 (104,104) 起"
+  },
+  {
+   "file": "ui/skin/ui_order.png",
+   "type": "fixed",
+   "size": [
+    480,
+    476
+   ],
+   "use": "订单面板；3 行槽位（左侧方槽 34x34，位于 y≈96/162/228 行高 66）",
+   "note": "带夹子，不做九宫格，固定尺寸"
+  },
+  {
+   "file": "ui/skin/ui_shop.png",
+   "type": "fixed",
+   "size": [
+    620,
+    443
+   ],
+   "use": "种子商店；6 格槽位：列心 145/280/415，行心 152/320（以 620x443 原图坐标）"
+  },
+  {
+   "file": "ui/skin/ui_inv.png",
+   "type": "fixed",
+   "size": [
+    660,
+    430
+   ],
+   "use": "背包；4 列 x 3 行槽位，格心从 (0.14,0.20) 起按 0.235/0.255 递进"
+  },
+  {
+   "file": "ui/skin/ui_guide.png",
+   "type": "fixed",
+   "size": [
+    400,
+    356
+   ],
+   "use": "新手引导卡；顶部红绸带为固定装饰，正文区从 (28,44) 起"
+  },
+  {
+   "file": "ui/skin/ui_bar.png",
+   "type": "nine_slice",
+   "size": [
+    340,
+    72
+   ],
+   "slice": [
+    96,
+    0,
+    40,
+    0
+   ],
+   "use": "顶栏资源条；左侧圆槽放 96px 徽章，右侧奶油轨道放数字；只横向拉伸"
+  },
+  {
+   "file": "ui/skin/ui_button.png",
+   "type": "nine_slice",
+   "size": [
+    240,
+    82
+   ],
+   "slice": [
+    40,
+    30,
+    40,
+    30
+   ],
+   "state": "normal"
+  },
+  {
+   "file": "ui/skin/ui_button_hover.png",
+   "type": "nine_slice",
+   "size": [
+    240,
+    82
+   ],
+   "slice": [
+    40,
+    30,
+    40,
+    30
+   ],
+   "state": "hover"
+  },
+  {
+   "file": "ui/skin/ui_button_pressed.png",
+   "type": "nine_slice",
+   "size": [
+    240,
+    82
+   ],
+   "slice": [
+    40,
+    30,
+    40,
+    30
+   ],
+   "state": "pressed"
+  },
+  {
+   "file": "buildings/building_barn_01.png",
+   "type": "sprite",
+   "size": [
+    420,
+    378
+   ],
+   "use": "农舍/谷仓，静态装饰；锚点取底边中点，建议占地 3x2 格，落格后微调 y"
+  }
+ ]
+}

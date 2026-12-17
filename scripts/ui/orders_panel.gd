@@ -55,7 +55,7 @@ func refresh() -> void:
 		else:
 			pending.append(order)
 
-	_status.text = "可交付 %d · 筹备中 %d · 已结束 %d" % [deliver.size(), pending.size(), closed.size()]
+	_status.text = "可交 %d · 筹备 %d · 结束 %d" % [deliver.size(), pending.size(), closed.size()]
 	_add_group("可交付", deliver, GROUP_DELIVER)
 	_add_group("筹备中", pending, GROUP_PENDING)
 	_add_group("已交付 / 已过期", closed, GROUP_CLOSED)
@@ -65,27 +65,40 @@ func _add_group(title: String, orders: Array, kind: String) -> void:
 		return
 	var header := Label.new()
 	header.text = "%s（%d）" % [title, orders.size()]
-	header.add_theme_font_size_override("font_size", 15)
-	header.add_theme_color_override("font_color", Color(0.960784, 0.85098, 0.462745, 1) if kind == GROUP_DELIVER else Color(0.78, 0.8, 0.74, 1))
+	header.custom_minimum_size = Vector2(0, 20)
+	header.add_theme_font_size_override("font_size", 13)
+	header.add_theme_color_override("font_color", Color(0.431373, 0.498039, 0.207843, 1) if kind == GROUP_DELIVER else Color(0.45, 0.38, 0.28, 0.8))
 	_list.add_child(header)
 	for order_any in orders:
 		_list.add_child(_make_row(order_any, kind))
 
+## 单行高度对齐夹板上的三行装饰线（行距 88，内容 66 居中），左侧留出画好的 34×34 方槽
 func _make_row(order: Dictionary, kind: String) -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.custom_minimum_size = Vector2(0, 88)
+	row.add_theme_constant_override("separation", 8)
+
+	var gutter := Control.new()
+	gutter.custom_minimum_size = Vector2(34, 0)
+	gutter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(gutter)
 
 	var label := Label.new()
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	label.add_theme_font_size_override("font_size", 14)
 	label.text = "需求：%s　奖励 %d 金币" % [str(order.get("requirement_text", "—")), int(order.get("reward_coins", 0))]
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(label)
 
 	var order_id := str(order.get("id", ""))
 	var button := Button.new()
+	button.custom_minimum_size = Vector2(88, 60)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	match kind:
 		GROUP_DELIVER:
 			button.text = "交付"
-			button.add_theme_color_override("font_color", Color(0.65098, 0.85098, 0.509804, 1))
+			button.add_theme_color_override("font_color", Color(0.329412, 0.431373, 0.156863, 1))
 			button.pressed.connect(_on_submit_pressed.bind(order_id, button))
 		GROUP_PENDING:
 			button.text = "材料不足"
@@ -93,7 +106,7 @@ func _make_row(order: Dictionary, kind: String) -> Control:
 		_:
 			button.text = "已交付" if str(order.get("status", "")) == "completed" else "已过期"
 			button.disabled = true
-			row.modulate = Color(1, 1, 1, 0.5)
+			row.modulate = Color(1, 1, 1, 0.55)
 	row.add_child(button)
 	return row
 

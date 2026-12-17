@@ -1,11 +1,11 @@
 extends Control
 ## 种子商店（服务端 0.4.3）：GET /api/v1/shop/seeds、POST /api/v1/shop/seeds/buy
-## 列表按服务端返回展示；若返回了未解锁项则置灰兜底。购买成功后刷新金币与持有量。
+## UI 皮肤 v1：木柜 6 槽（3 列 × 2 行），槽位按底图像素对齐；文案全部引擎排版。
 
 signal purchased(player: Dictionary)
 ## 购买成功：把最新 player（金币）回传给农场顶栏
 
-@onready var _list: VBoxContainer = %SeedList
+@onready var _grid: GridContainer = %SeedGrid
 @onready var _status: Label = %ShopStatus
 @onready var _coins: Label = %ShopCoins
 
@@ -26,8 +26,7 @@ func open(player: Dictionary) -> void:
 func refresh() -> void:
 	_status.text = "加载中…"
 	_coins.text = "金币 %d" % _coins_value
-	for child in _list.get_children():
-		child.queue_free()
+	_clear_grid()
 
 	var result: Dictionary = await Net.fetch_seed_shop()
 	if not bool(result.get("ok", false)):
@@ -40,46 +39,69 @@ func refresh() -> void:
 	if items.is_empty():
 		_status.text = "当前等级没有可购买的种子"
 		return
-	_status.text = "共 %d 种种子 · 购买后自动刷新金币与持有量" % items.size()
+	_status.text = "共 %d 种种子 · 购买后自动刷新" % items.size()
 	for item_any in items:
-		_list.add_child(_make_row(item_any))
+		_grid.add_child(_make_cell(item_any))
 
-func _make_row(item: Dictionary) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+func _clear_grid() -> void:
+	for child in _grid.get_children():
+		_grid.remove_child(child)
+		child.queue_free()
+
+## 单格 = 一个木槽：种子名 / 单价与持有 / 数量 + 购买
+func _make_cell(item: Dictionary) -> Control:
+	var cell := VBoxContainer.new()
+	cell.custom_minimum_size = Vector2(132, 124)
+	cell.alignment = BoxContainer.ALIGNMENT_CENTER
+	cell.add_theme_constant_override("separation", 2)
+
+	var name_label := Label.new()
+	name_label.text = str(item.get("seed_name", "种子"))
+	name_label.theme_type_variation = &"OnWood"
+	name_label.add_theme_font_size_override("font_size", 16)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	cell.add_child(name_label)
 
 	var locked := int(item.get("unlock_level", 1)) > _player_level
-	var label := Label.new()
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.text = "%s（%s）　单价 %d 金币　持有 %d" % [
-		str(item.get("seed_name", "种子")),
-		str(item.get("crop_name", "-")),
-		int(item.get("price", 0)),
-		int(item.get("owned", 0)),
-	]
-	row.add_child(label)
-
 	if locked:
 		var hint := Label.new()
 		hint.text = "Lv.%d 解锁" % int(item.get("unlock_level", 1))
-		hint.add_theme_color_override("font_color", Color(0.75, 0.75, 0.7, 0.8))
-		row.add_child(hint)
-		row.modulate = Color(1, 1, 1, 0.5)
-		return row
+		hint.theme_type_variation = &"OnWood"
+		hint.add_theme_font_size_override("font_size", 12)
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(hint)
+		return cell
+
+	var info := Label.new()
+	info.text = "%d 金 · 持有 %d" % [int(item.get("price", 0)), int(item.get("owned", 0))]
+	info.theme_type_variation = &"OnWood"
+	info.add_theme_font_size_override("font_size", 12)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cell.add_child(info)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
 
 	var qty := SpinBox.new()
 	qty.min_value = 1
 	qty.max_value = 99
 	qty.step = 1
 	qty.value = 1
-	qty.custom_minimum_size = Vector2(76, 0)
+	qty.custom_minimum_size = Vector2(52, 26)
+	qty.get_line_edit().add_theme_font_size_override("font_size", 12)
 	row.add_child(qty)
 
 	var buy := Button.new()
-	buy.text = "购买"
+	buy.text = "买"
+	buy.theme_type_variation = &"BtnSm"
+	buy.custom_minimum_size = Vector2(52, 32)
 	buy.pressed.connect(_on_buy_pressed.bind(item, qty, buy))
 	row.add_child(buy)
-	return row
+
+	cell.add_child(row)
+	return cell
 
 func _on_buy_pressed(item: Dictionary, qty: SpinBox, button: Button) -> void:
 	if _busy:
