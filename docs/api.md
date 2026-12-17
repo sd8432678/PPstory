@@ -70,6 +70,7 @@
 | GET | `/api/v1/inventory` | 是 | - | 仓库列表 |
 | POST | `/api/v1/farm/plots/{index}/plant` | 是 | 支持 | 播种 `{crop_id}` |
 | POST | `/api/v1/farm/plots/{index}/harvest` | 是 | 支持 | 收获，无请求体 |
+| POST | `/api/v1/farm/plots/{index}/unlock` | 是 | 支持 | 解锁锁定地块，无请求体 |
 | GET | `/api/v1/players` | 是 | - | 邻居列表（临时实现） |
 | GET | `/api/v1/farms/{account_id}` | 是 | - | 拜访他人农场 |
 | POST | `/api/v1/farms/{account_id}/steal` | 是 | 支持 | 偷菜 `{plot_index}` |
@@ -112,7 +113,7 @@
 {
   "code": 0,
   "data": {
-    "player": { "id": "acc_5b45...", "nickname": "Alice", "level": 1, "coins": 200, "exp": 4, "plot_count": 24 },
+    "player": { "id": "acc_5b45...", "nickname": "Alice", "level": 1, "coins": 200, "exp": 4, "plot_count": 6 },
     "plots": [
       {
         "index": 0,
@@ -128,7 +129,8 @@
         "remaining_yield": 4,
         "steal_count": 1
       },
-      { "index": 23, "unlocked": true, "state": "empty", "stolen_qty": 0, "remaining_yield": 0, "steal_count": 0 }
+      { "index": 6, "unlocked": false, "state": "empty", "stolen_qty": 0, "remaining_yield": 0,
+        "steal_count": 0, "required_level": 2, "unlock_cost": 300 }
     ],
     "inventory": [
       { "item_id": "wheat", "name": "小麦", "qty": 8 },
@@ -140,7 +142,8 @@
 ```
 
 `state` 取值：`empty` / `growing` / `ripe`（`ripe` 由 `ripe_at` 推导，服务端不存该状态）。
-农场为 **4×6=24 块**地块，初始全部解锁（`plot_count=24`）；客户端可按 24 列固定网格渲染。
+农场为 **4×6=24 块**总容量，开局解锁 6 块（`index 0..5`，`plot_count=6`），其余 18 块锁定。
+锁定地块额外返回 `required_level`（等级门槛）与 `unlock_cost`（当前解锁价格），客户端直接展示即可。
 `yield_total`、`remaining_yield` 只在自己的农场返回。
 
 ### 4.3 播种
@@ -178,7 +181,28 @@
 产量 = `yield_total - stolen_qty`；收获后地块清空。未成熟返回 `1005`。
 `gained` 为空表示产量已被偷光，但地块仍会清空。
 
-### 4.5 拜访他人农场
+### 4.5 解锁地块
+
+`POST /api/v1/farm/plots/6/unlock`（无请求体，建议带 `Idempotency-Key`）
+
+```json
+{
+  "player": { "id": "acc_...", "level": 2, "coins": 200, "plot_count": 7 },
+  "farm": { "plots": [ { "index": 6, "unlocked": true, "state": "empty" } ] },
+  "cost": 300
+}
+```
+
+解锁规则：
+
+- 地块序号 `k = index + 1`，第 7..24 块可购买；价格 = `300 × 1.5^(k−7)`，四舍五入到 50 的整数倍。
+- 例如：第 7 块 300、第 8 块 450、第 9 块 700、第 24 块 295600。
+- 等级门槛取 `levels` 表：该等级的 `max_plots` 覆盖到 `k` 才允许解锁（第 7/8 块要 2 级，第 9/10 块要 3 级，依此类推）。
+- 不要求按顺序解锁；价格只与地块序号有关。
+- 失败返回：重复解锁 `1005`、等级不足 `1003`、金币不足 `1006`、下标越界 `1004`。
+- 成功后服务端扣金币、`plot_count+1`，返回最新农场；WS 推送 `farm.updated`（`reason=unlock`）。
+
+### 4.6 拜访他人农场
 
 `GET /api/v1/farms/{account_id}`
 
@@ -196,7 +220,7 @@
 
 拜访视图**不返回产量**，只返回 `stealable`（可偷）与 `already_stolen`（本次种植周期内我已偷过），避免客户端做任何产量推断。
 
-### 4.6 偷菜
+### 4.7 偷菜
 
 `POST /api/v1/farms/{account_id}/steal`
 
@@ -224,14 +248,14 @@
 - 不能偷自己 `1003`；未成熟/已偷光 `1005`；冷却中 `1007`；
 - 受害者收获时拿剩余产量，被偷部分不可追回。
 
-### 4.7 偷菜流水
+### 4.8 偷菜流水
 
 `GET /api/v1/steals?role=victim&limit=50`
 
 - `role=victim`（默认）：谁偷了我；`role=thief`：我偷了谁。
 - 返回 `{"items":[StealRecordView...],"total":N}`，按时间倒序。
 
-### 4.8 订单列表
+### 4.9 订单列表
 
 `GET /api/v1/orders`
 
@@ -255,7 +279,7 @@
 
 `status` 包含 `open` / `completed` / `expired`；`can_complete` 由服务端按当前仓库计算，客户端只用于置灰按钮，交付时仍会重新校验。
 
-### 4.9 交付订单
+### 4.10 交付订单
 
 `POST /api/v1/orders/{id}/complete`（无请求体）
 
@@ -270,7 +294,7 @@
 服务端在同一事务内：校验状态与过期 → 校验并扣除需求物品 → 发金币/经验/奖励物品 → 标记完成 → 补齐到配置的待接订单数。
 重复提交返回 `1005`；物品不足返回 `1006`；过期 `1005`。
 
-### 4.10 目录与规则
+### 4.11 目录与规则
 
 `GET /api/v1/catalog`
 
@@ -280,8 +304,12 @@
                "grow_seconds": 20, "yield_min": 3, "yield_max": 5, "unlock_level": 1,
                "order_qty_min": 4, "order_qty_max": 8 } ],
   "items": [ { "id": "wheat_seed", "name": "小麦种子", "type": "seed" } ],
-  "rules": { "steal_cooldown_seconds": 5, "steal_per_visit": 1, "initial_plots": 24,
-             "max_plots": 24, "order_ttl_seconds": 86400, "open_order_count": 3 },
+  "rules": { "steal_cooldown_seconds": 5, "steal_per_visit": 1, "initial_plots": 6,
+             "max_plots": 24, "order_ttl_seconds": 86400, "open_order_count": 3,
+             "plot_unlock_base_price": 300, "plot_unlock_growth": 1.5, "plot_unlock_round": 50,
+             "levels": [ { "level": 1, "exp_required": 0, "max_plots": 6 },
+                         { "level": 2, "exp_required": 10, "max_plots": 8 },
+                         { "level": 10, "exp_required": 320, "max_plots": 24 } ] },
   "server": { "version": "0.1.0-dev" }
 }
 ```

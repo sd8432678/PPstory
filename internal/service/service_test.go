@@ -116,7 +116,11 @@ func TestUnlockPlot(t *testing.T) {
 	_, err = env.farm.UnlockPlot(ctx, alice.ID, 6)
 	requireCode(t, err, protocol.CodeForbidden)
 
-	if _, err := env.store.UpdateAccount(ctx, alice.ID, func(a *domain.Account) error {
+	if err := env.store.Update(ctx, func(tx store.Tx) error {
+		a, err := tx.Account(ctx, alice.ID)
+		if err != nil {
+			return err
+		}
 		a.Level = 2
 		a.Coins = 500
 		return nil
@@ -143,7 +147,11 @@ func TestUnlockPlot(t *testing.T) {
 	_, err = env.farm.UnlockPlot(ctx, alice.ID, 7)
 	requireCode(t, err, protocol.CodeInsufficient)
 
-	if _, err := env.store.UpdateAccount(ctx, alice.ID, func(a *domain.Account) error {
+	if err := env.store.Update(ctx, func(tx store.Tx) error {
+		a, err := tx.Account(ctx, alice.ID)
+		if err != nil {
+			return err
+		}
 		a.Level = 3
 		a.Coins = 1000
 		return nil

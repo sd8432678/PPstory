@@ -17,6 +17,7 @@ import (
 	"github.com/ppstory/server/internal/events"
 	"github.com/ppstory/server/internal/game"
 	"github.com/ppstory/server/internal/service"
+	"github.com/ppstory/server/internal/store"
 	"github.com/ppstory/server/internal/store/memory"
 )
 
@@ -218,11 +219,15 @@ func TestHTTPFlowAndIdempotency(t *testing.T) {
 	}
 
 	// 第 7 块解锁：等级不足 → 提升后解锁 → 幂等重放不重复扣费。
-	status, env = doRequest(t, http.MethodPost, base+"/api/v1/farm/plots/6/unlock", token, "unlock-key-1", nil)
+	status, env = doRequest(t, http.MethodPost, base+"/api/v1/farm/plots/6/unlock", token, "unlock-key-pre", nil)
 	if status != http.StatusForbidden || env.Code != 1003 {
 		t.Fatalf("等级不足解锁应返回 403/1003: status=%d code=%d", status, env.Code)
 	}
-	if _, err := st.UpdateAccount(context.Background(), accountID, func(a *domain.Account) error {
+	if err := st.Update(context.Background(), func(tx store.Tx) error {
+		a, err := tx.Account(context.Background(), accountID)
+		if err != nil {
+			return err
+		}
 		a.Level = 2
 		a.Coins = 500
 		return nil

@@ -24,10 +24,10 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 | id | string | `acc_` + 20 位 hex |
 | device_id | string | 游客设备号，唯一；后续接渠道时另加 `channel + open_id` |
 | nickname | string | 展示名，≤16 字符 |
-| level | int | 等级，MVP 固定 1，作物解锁用 |
+| level | int | 等级，由 `levels` 表按累计经验推导，作物与地块解锁用 |
 | coins | int64 | 金币（软货币） |
 | exp | int64 | 经验；收获 1 点/个，订单 10 点 |
-| plot_count | int | 已解锁地块数，默认 **24（4×6）**；`Plots` 预置到最大地块数 |
+| plot_count | int | 已解锁地块数，默认 **6**（总容量 24）；`Plots` 预置到最大地块数 |
 | created_at / updated_at | int64 | Unix 毫秒 |
 
 ### Plot 地块
@@ -187,11 +187,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ppstory.* TO 'ppstory'@'%';
 
 | 议题 | 现状 | 建议 |
 | --- | --- | --- |
-| 会话存储 | 进程内存 map | 多实例前迁移 Redis；MySQL 不建会话表 |
+| 会话存储 | 已迁移 Redis（`ppstory:session:*`） | 多实例共享，TTL 720h |
 | 好友/拜访关系 | 无，邻居列表临时返回其他玩家 | 新增 `friendships(account_id, friend_id, status, created_at)` |
 | 支付订单 | 未实现 | 独立 `pay_orders` 表，渠道单号唯一，回调幂等发货，不复用游戏订单 |
 | 道具/作物配置 | 配置文件 | 后续可入库并加版本，或接配置中心 |
-| 地块解锁 | 只按配置初始化，无购买 | 需要 `unlock_cost` 与金币扣减事务 |
-| 偷菜冷却 | 进程内 map | 多实例改 Redis（`SET NX PX`） |
+| 地块解锁 | 已实现：6 格初始 + 18 格等级/金币解锁，见 `levels` 表与 0003 迁移 | 价格公式在服务端，配置仅存基准值 |
+| 偷菜冷却 | 已迁移 Redis（`SET NX EX`） | 多实例共享，无需额外表 |
 | 数据归档 | 无 | 偷菜流水按月归档/分区，避免无限增长 |
 | 软删除/合规 | 无 | 账号注销需脱敏 device_id、保留必要流水 |
