@@ -93,6 +93,12 @@ func (c *Catalog) ItemName(id string) string {
 	return id
 }
 
+// Item 查询物品定义。
+func (c *Catalog) Item(id string) (domain.ItemDef, bool) {
+	def, ok := c.items[id]
+	return def, ok
+}
+
 // SealedYield 在播种时封盘产量。使用账号+地块+播种时间作为种子，
 // 保证同一茬无论何时收获、被偷几次，产量口径都一致。
 // yield_min == yield_max 表示确定产量，直接返回该值，不做随机。

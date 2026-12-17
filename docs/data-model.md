@@ -30,6 +30,7 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 | plot_count | int | 已解锁地块数，默认 **6**（总容量 24）；`Plots` 预置到最大地块数 |
 | quest_step | int | 新手链已完成步数，按步发放 XP |
 | quest_counters | json | 新手链计数器（`harvest_count` 类步骤），键为步骤 ID |
+| inventory_items | 表 | 仓库物品与数量；种子通过 `POST /api/v1/shop/seeds/buy` 购买，价格取作物 `seed_price` |
 | created_at / updated_at | int64 | Unix 毫秒 |
 
 ### Plot 地块

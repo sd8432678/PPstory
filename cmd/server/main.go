@@ -128,6 +128,7 @@ func run(configPath string, logger *slog.Logger) error {
 		Auth:             authSvc,
 		Farm:             farmSvc,
 		Orders:           orderSvc,
+		Shop:             service.NewShopService(st, catalog, bus, cfg.Game.Levels),
 		Catalog:          catalog,
 		Game:             cfg.Game,
 		Logger:           logger,

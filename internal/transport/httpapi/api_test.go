@@ -63,6 +63,7 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 
 	router := NewRouter(Deps{
 		Auth: authSvc, Farm: farmSvc, Orders: orderSvc, Catalog: catalog,
+		Shop: service.NewShopService(st, catalog, bus, testLevels),
 		Game: config.Game{
 			StealCooldownSeconds: 5, StealPerVisit: 1, InitialPlots: 6, MaxPlots: 24,
 			OrderTTLSeconds: 3600, OpenOrderCount: 3,
@@ -267,6 +268,35 @@ func TestHTTPFlowAndIdempotency(t *testing.T) {
 		map[string]any{"item_id": "wheat", "qty": 99})
 	if status != http.StatusBadRequest || env.Code != 1006 {
 		t.Fatalf("超库存出售应返回 400/1006: status=%d code=%d", status, env.Code)
+	}
+
+	// 种子商店：列表只含已解锁作物，购买价格由服务端下发。
+	status, env = doRequest(t, http.MethodGet, base+"/api/v1/shop/seeds", token, "", nil)
+	if status != http.StatusOK || env.Code != 0 {
+		t.Fatalf("商店列表失败: status=%d code=%d", status, env.Code)
+	}
+	shopList := decodeData[struct {
+		Items []service.SeedOffer `json:"items"`
+		Total int                 `json:"total"`
+	}](t, env)
+	if shopList.Total != 1 || len(shopList.Items) != 1 || shopList.Items[0].Price != 6 {
+		t.Fatalf("Lv1 商店应只有小麦种子（6 金币）: %+v", shopList)
+	}
+
+	status, env = doRequest(t, http.MethodPost, base+"/api/v1/shop/seeds/buy", token, "shop-key-1",
+		map[string]any{"crop_id": "wheat", "qty": 3})
+	if status != http.StatusOK || env.Code != 0 {
+		t.Fatalf("购买种子失败: status=%d code=%d", status, env.Code)
+	}
+	bought := decodeData[service.ActionResult](t, env)
+	if bought.Bought == nil || bought.Bought.UnitPrice != 6 || bought.Bought.Cost != 18 {
+		t.Fatalf("购买结算异常: %+v", bought.Bought)
+	}
+
+	status, env = doRequest(t, http.MethodPost, base+"/api/v1/shop/seeds/buy", token, "shop-key-2",
+		map[string]any{"crop_id": "wheat", "qty": 0})
+	if status != http.StatusBadRequest || env.Code != 1001 {
+		t.Fatalf("非法数量应返回 400/1001: status=%d code=%d", status, env.Code)
 	}
 
 	// 第 7 块解锁：等级不足 → 提升后解锁 → 幂等重放不重复扣费。

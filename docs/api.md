@@ -69,6 +69,8 @@
 | GET | `/api/v1/farm` | 是 | - | 自己的农场快照 |
 | GET | `/api/v1/inventory` | 是 | - | 仓库列表 |
 | POST | `/api/v1/warehouse/sell` | 是 | 支持 | 出售仓库产物 `{item_id, qty}` |
+| GET | `/api/v1/shop/seeds` | 是 | - | 种子商店（按等级过滤） |
+| POST | `/api/v1/shop/seeds/buy` | 是 | 支持 | 购买种子 `{crop_id, qty}` |
 | POST | `/api/v1/farm/plots/{index}/plant` | 是 | 支持 | 播种 `{crop_id}` |
 | POST | `/api/v1/farm/plots/{index}/harvest` | 是 | 支持 | 收获，无请求体 |
 | POST | `/api/v1/farm/plots/{index}/unlock` | 是 | 支持 | 解锁锁定地块，无请求体 |
@@ -281,6 +283,42 @@
 - 只有作物产物可出售（种子不可出售，返回 `1001`）；`qty <= 0` 返回 `1001`。
 - `qty` 超过仓库数量返回 `1006`，不扣物品。
 - 成功后 WS 推送 `account.updated`。
+
+### 4.8.2 种子商店
+
+`GET /api/v1/shop/seeds`
+
+```json
+{
+  "items": [
+    { "crop_id": "wheat", "crop_name": "小麦", "seed_item_id": "wheat_seed", "seed_name": "小麦种子",
+      "unlock_level": 1, "price": 6, "owned": 30 }
+  ],
+  "total": 1
+}
+```
+
+- 只返回当前等级已解锁作物（`unlock_level <= 玩家等级`）；未解锁的种子不出现，也不可购买。
+- `price` 取服务端作物配置的种子价，客户端不要自己算价格。
+
+`POST /api/v1/shop/seeds/buy`（建议带 `Idempotency-Key`）
+
+```json
+{ "crop_id": "wheat", "qty": 5 }
+```
+
+```json
+{
+  "player": { "id": "acc_...", "coins": 70, "level": 1 },
+  "inventory": [ { "item_id": "wheat_seed", "name": "小麦种子", "qty": 35 } ],
+  "bought": { "crop_id": "wheat", "item_id": "wheat_seed", "name": "小麦种子",
+              "qty": 5, "unit_price": 6, "cost": 30 },
+  "cost": 30
+}
+```
+
+- 扣费 = `qty × 服务端种子价`，成功后加库存并推送 `account.updated`。
+- 失败：数量 ≤ 0 或作物不存在 `1001`、等级不足 `1003`、金币不足 `1006`，均不扣费不加库存。
 
 ### 4.9 订单列表
 

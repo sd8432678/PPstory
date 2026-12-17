@@ -220,6 +220,38 @@ func (a *api) completeOrder(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, result)
 }
 
+// seedShop 种子商店列表：只返回当前等级已解锁的作物种子，价格由服务端下发。
+func (a *api) seedShop(w http.ResponseWriter, r *http.Request) {
+	items, err := a.shopSvc.Seeds(r.Context(), accountIDFrom(r.Context()))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writePage(w, items, len(items))
+}
+
+// buySeeds 买种子：客户端只上报 crop_id 与数量，价格与校验全在服务端。
+func (a *api) buySeeds(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		CropID string `json:"crop_id"`
+		Qty    int    `json:"qty"`
+	}
+	if err := a.decodeJSON(w, r, &req); err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	if req.CropID == "" {
+		writeError(w, a.logger, service.InvalidParam("crop_id 不能为空"))
+		return
+	}
+	result, err := a.shopSvc.BuySeeds(r.Context(), accountIDFrom(r.Context()), req.CropID, req.Qty)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, result)
+}
+
 // newbie 返回新手链进度，客户端只展示，发放由服务端结算。
 func (a *api) newbie(w http.ResponseWriter, r *http.Request) {
 	view, err := a.farm.Newbie(r.Context(), accountIDFrom(r.Context()))

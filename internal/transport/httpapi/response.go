@@ -17,6 +17,7 @@ type api struct {
 	auth     *service.AuthService
 	farm     *service.FarmService
 	orderSvc *service.OrderService
+	shopSvc  *service.ShopService
 	catalog  *game.Catalog
 	gameCfg  gameRules
 	logger   *slog.Logger

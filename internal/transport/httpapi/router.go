@@ -16,6 +16,7 @@ type Deps struct {
 	Auth             *service.AuthService
 	Farm             *service.FarmService
 	Orders           *service.OrderService
+	Shop             *service.ShopService
 	Catalog          *game.Catalog
 	Game             config.Game
 	Logger           *slog.Logger
@@ -32,6 +33,7 @@ func NewRouter(d Deps) http.Handler {
 		auth:     d.Auth,
 		farm:     d.Farm,
 		orderSvc: d.Orders,
+		shopSvc:  d.Shop,
 		catalog:  d.Catalog,
 		gameCfg: gameRules{
 			StealCooldownSeconds: d.Game.StealCooldownSeconds,
@@ -74,6 +76,8 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("GET /api/v1/steals", auth(a.stealRecords))
 	mux.Handle("GET /api/v1/orders", auth(a.ordersHandler))
 	mux.Handle("GET /api/v1/newbie", auth(a.newbie))
+	mux.Handle("GET /api/v1/shop/seeds", auth(a.seedShop))
+	mux.Handle("POST /api/v1/shop/seeds/buy", idemAuth(a.buySeeds))
 	// 写接口：鉴权 + 幂等
 	mux.Handle("POST /api/v1/farm/plots/{index}/plant", idemAuth(a.plant))
 	mux.Handle("POST /api/v1/farm/plots/{index}/unlock", idemAuth(a.unlockPlot))

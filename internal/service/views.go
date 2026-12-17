@@ -122,6 +122,7 @@ type ActionResult struct {
 	Order     *OrderView       `json:"order,omitempty"`
 	Steal     *StealRecordView `json:"steal,omitempty"`
 	Sold      *SoldView        `json:"sold,omitempty"`
+	Bought    *SeedPurchase    `json:"bought,omitempty"`
 	Cost      int64            `json:"cost,omitempty"`
 }
 

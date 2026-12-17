@@ -20,6 +20,7 @@ type testEnv struct {
 	store   *memstore.Store
 	farm    *FarmService
 	orders  *OrderService
+	shop    *ShopService
 	auth    *AuthService
 	catalog *game.Catalog
 	bus     *events.Bus
@@ -91,6 +92,8 @@ func newTestEnvWithQuest(t *testing.T, steps []domain.QuestStepDef) *testEnv {
 		Levels: testLevels, PlotUnlocks: testUnlocks, QuestSteps: steps,
 	}, mc)
 	env.farm.now = now
+	env.shop = NewShopService(st, catalog, bus, testLevels)
+	env.shop.now = now
 	return env
 }
 
@@ -468,6 +471,76 @@ func TestQuestCountsActionsBeforeStepIsCurrent(t *testing.T) {
 	}
 	if acct.QuestStep != 4 {
 		t.Fatalf("交付订单后 q4 应完成，实际 %d", acct.QuestStep)
+	}
+}
+
+// 种子商店：列表按等级过滤，购买校验等级/金币，价格只认服务端配置。
+func TestSeedShop(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+
+	alice, _, _, _, err := env.auth.Login(ctx, "device-shop", "买家")
+	if err != nil {
+		t.Fatalf("登录失败: %v", err)
+	}
+
+	offers, err := env.shop.Seeds(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("查商店失败: %v", err)
+	}
+	if len(offers) != 1 || offers[0].CropID != "wheat" || offers[0].Price != 6 {
+		t.Fatalf("Lv1 只应看到小麦种子（6 金币），实际 %+v", offers)
+	}
+
+	result, err := env.shop.BuySeeds(ctx, alice.ID, "wheat", 2)
+	if err != nil {
+		t.Fatalf("购买失败: %v", err)
+	}
+	if result.Bought == nil || result.Bought.UnitPrice != 6 || result.Bought.Cost != 12 {
+		t.Fatalf("购买结算错误: %+v", result.Bought)
+	}
+	if result.Player.Coins != 88 {
+		t.Fatalf("金币应为 88，实际 %d", result.Player.Coins)
+	}
+	if qty := inventoryQty(result.Inventory, "wheat_seed"); qty != 7 {
+		t.Fatalf("小麦种子应为 7，实际 %d", qty)
+	}
+
+	// 未解锁作物（胡萝卜需 Lv2）
+	if _, err := env.shop.BuySeeds(ctx, alice.ID, "carrot", 1); err == nil {
+		t.Fatal("未解锁作物购买应失败")
+	} else {
+		requireCode(t, err, protocol.CodeForbidden)
+	}
+	// 金币不足
+	if _, err := env.shop.BuySeeds(ctx, alice.ID, "wheat", 100); err == nil {
+		t.Fatal("金币不足应失败")
+	} else {
+		requireCode(t, err, protocol.CodeInsufficient)
+	}
+	// 非法数量与未知作物
+	_, err = env.shop.BuySeeds(ctx, alice.ID, "wheat", 0)
+	requireCode(t, err, protocol.CodeInvalidParam)
+	_, err = env.shop.BuySeeds(ctx, alice.ID, "not_exist", 1)
+	requireCode(t, err, protocol.CodeInvalidParam)
+
+	// 升到 2 级后胡萝卜种子应出现在列表里。
+	if err := env.store.Update(ctx, func(tx store.Tx) error {
+		a, err := tx.Account(ctx, alice.ID)
+		if err != nil {
+			return err
+		}
+		a.Exp = 200
+		return nil
+	}); err != nil {
+		t.Fatalf("准备等级失败: %v", err)
+	}
+	offers, err = env.shop.Seeds(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("查商店失败: %v", err)
+	}
+	if len(offers) != 2 {
+		t.Fatalf("Lv2 应看到 2 种种子，实际 %+v", offers)
 	}
 }
 
