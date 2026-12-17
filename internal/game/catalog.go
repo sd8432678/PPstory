@@ -167,6 +167,28 @@ func OrderQty(def domain.CropDef, level int, scaling float64) int {
 	return qty
 }
 
+// BuildFixedOrder 生成固定产物与数量的订单（新手首单：小麦 ×12）。
+func (c *Catalog) BuildFixedOrder(itemID string, qty int, opts OrderOptions) (OrderDraft, error) {
+	def, ok := c.products[itemID]
+	if !ok {
+		return OrderDraft{}, fmt.Errorf("catalog: 未知产物 %s", itemID)
+	}
+	if qty <= 0 {
+		return OrderDraft{}, fmt.Errorf("catalog: 固定订单数量必须大于 0")
+	}
+	if opts.CoinRate <= 0 {
+		opts.CoinRate = DefaultOrderCoinRate
+	}
+	if opts.ExpRate <= 0 {
+		opts.ExpRate = DefaultOrderExpRate
+	}
+	return OrderDraft{
+		Requirements: []domain.ItemQty{{ItemID: def.YieldItemID, Qty: int64(qty)}},
+		RewardCoins:  roundPercent(int64(qty)*def.SellPrice, opts.CoinRate),
+		RewardExp:    roundPercent(int64(qty)*def.Exp, opts.ExpRate),
+	}, nil
+}
+
 // OrderDraft 订单草稿：需求、金币与经验都在这里一次性算好。
 type OrderDraft struct {
 	Requirements []domain.ItemQty

@@ -77,6 +77,7 @@
 | POST | `/api/v1/farms/{account_id}/steal` | 是 | 支持 | 偷菜 `{plot_index}` |
 | GET | `/api/v1/steals` | 是 | - | 偷菜流水 `role=victim|thief` |
 | GET | `/api/v1/orders` | 是 | - | 订单列表 |
+| GET | `/api/v1/newbie` | 是 | - | 新手链进度 |
 | POST | `/api/v1/orders/{id}/complete` | 是 | 支持 | 交付订单 |
 | GET | `/ws` | token | - | WebSocket 推送 |
 
@@ -307,7 +308,8 @@
 
 订单只在生成时计算一次，`requirements` / `reward_coins` / `reward_exp` 全部由服务端封盘：
 
-- 只会出现玩家当前等级已解锁的作物；
+- 只会出现玩家当前等级已解锁的作物（`rules.order_pool_rules = unlocked_crops_only`）；
+- 第 1 槽固定为新手首单：小麦 ×12，`expires_at = 0` 表示永不刷新，交付后才会补新单；
 - 下单量按等级现算，**不是随机区间**：`Q = round(qty_base × (1 + 0.12 × (Lv−1)))`，再夹到该作物的 `order_qty_min..order_qty_max`（下界是解锁等级时的量，上界是满级 16 的量）；
 - 金币奖励 = `round(Q × 作物售价 × 1.6)`，经验奖励 = `round(Q × 作物单次经验 × 0.6)`；
 - 参考值：土豆 Lv4 `Q=11` → 563 币 / 66 XP；南瓜 Lv12 `Q=9` → 5,040 币 / 302 XP。
@@ -341,6 +343,11 @@
   "rules": { "steal_cooldown_seconds": 5, "steal_per_visit": 1, "initial_plots": 6,
              "max_plots": 24, "order_ttl_seconds": 86400, "open_order_count": 3,
              "max_level": 16,
+             "order_pool_rules": "unlocked_crops_only",
+             "newbie_chain": [
+               { "id": "q1_harvest", "title": "收获一次作物", "type": "harvest", "target": 1, "xp": 30 },
+               { "id": "q7_plant_carrot", "title": "播种胡萝卜", "type": "plant", "target": 1, "crop_id": "carrot", "xp": 40 }
+             ],
              "plot_unlocks": [
                { "index": 7, "unlock_level": 3, "price": 300 },
                { "index": 8, "unlock_level": 3, "price": 450 },
@@ -352,7 +359,7 @@
                { "level": 3, "cumulative_xp": 450, "xp_to_next": 310, "plot_cap": 8 },
                { "level": 16, "cumulative_xp": 21940, "xp_to_next": null, "plot_cap": 24 }
              ] },
-  "server": { "version": "0.5.0" }
+  "server": { "version": "0.4.1" }
 }
 ```
 
@@ -369,6 +376,31 @@
 
 `yield_min == yield_max` 表示确定产量，服务端不做随机。
 判级只使用 `cumulative_xp`；`xp_to_next` 仅供客户端画进度条。
+等级永远按累计 XP 现算，老账号在登录或任意一次读写时都会按新表校正（只升不降已修复）。
+
+### 4.12 新手链
+
+`GET /api/v1/newbie`
+
+```json
+{
+  "enabled": true,
+  "completed_steps": 3,
+  "total_steps": 7,
+  "granted_xp": 100,
+  "total_xp": 300,
+  "steps": [
+    { "id": "q1_harvest", "title": "收获一次作物", "type": "harvest", "target": 1, "xp": 30, "progress": 1, "done": true },
+    { "id": "q5_wheat12", "title": "累计收获 12 次小麦", "type": "harvest_count", "target": 12, "crop_id": "wheat",
+      "xp": 70, "progress": 5, "done": false }
+  ]
+}
+```
+
+- 7 步按顺序推进，每步完成即实发 XP，合计 300 XP；前 5 步 230 XP，足以越过 Lv2（200 XP）。
+- 步骤类型：`harvest` / `plant` / `sell` / `order` / `reach_level` / `harvest_count`。
+- 发放全部在服务端动作事务内完成（收获、播种、出售、交付订单触发），客户端只展示进度，不上报完成。
+- 初始种子：小麦 30、胡萝卜 10。
 
 ## 5. WebSocket 协议
 

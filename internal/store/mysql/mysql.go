@@ -6,6 +6,7 @@ package mysql
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -305,21 +306,31 @@ func (t *txn) AddStealRecord(ctx context.Context, rec *domain.StealRecord) error
 	return nil
 }
 
-const accountColumns = `id, device_id, nickname, level, coins, exp, plot_count, created_at, updated_at`
+const accountColumns = `id, device_id, nickname, level, coins, exp, plot_count, quest_step, quest_counters, created_at, updated_at`
 
 func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*domain.Account, error) {
 	query := `SELECT ` + accountColumns + ` FROM accounts WHERE id = ?`
 	if forUpdate {
 		query += ` FOR UPDATE`
 	}
-	a := &domain.Account{Inventory: make(map[string]int64)}
+	a := &domain.Account{Inventory: make(map[string]int64), QuestCounters: make(map[string]int64)}
+	var counters []byte
 	err := tx.QueryRowContext(ctx, query, id).Scan(
-		&a.ID, &a.DeviceID, &a.Nickname, &a.Level, &a.Coins, &a.Exp, &a.PlotCount, &a.CreatedAt, &a.UpdatedAt)
+		&a.ID, &a.DeviceID, &a.Nickname, &a.Level, &a.Coins, &a.Exp, &a.PlotCount,
+		&a.QuestStep, &counters, &a.CreatedAt, &a.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, store.ErrNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("mysql: 读取账号失败: %w", err)
+	}
+	if len(counters) > 0 {
+		if err := json.Unmarshal(counters, &a.QuestCounters); err != nil {
+			return nil, fmt.Errorf("mysql: 解析新手链计数器失败: %w", err)
+		}
+		if a.QuestCounters == nil {
+			a.QuestCounters = make(map[string]int64)
+		}
 	}
 
 	rows, err := tx.QueryContext(ctx,
@@ -419,12 +430,23 @@ func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*d
 
 func saveAccount(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
 	a.UpdatedAt = time.Now().UnixMilli()
+	counters := []byte("{}")
+	if len(a.QuestCounters) > 0 {
+		raw, err := json.Marshal(a.QuestCounters)
+		if err != nil {
+			return fmt.Errorf("mysql: 序列化新手链计数器失败: %w", err)
+		}
+		counters = raw
+	}
 	_, err := tx.ExecContext(ctx,
-		`INSERT INTO accounts (id, device_id, nickname, level, coins, exp, plot_count, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO accounts (id, device_id, nickname, level, coins, exp, plot_count, quest_step, quest_counters,
+		                       created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON DUPLICATE KEY UPDATE nickname = VALUES(nickname), level = VALUES(level), coins = VALUES(coins),
-		   exp = VALUES(exp), plot_count = VALUES(plot_count), updated_at = VALUES(updated_at)`,
-		a.ID, a.DeviceID, a.Nickname, a.Level, a.Coins, a.Exp, a.PlotCount, a.CreatedAt, a.UpdatedAt)
+		   exp = VALUES(exp), plot_count = VALUES(plot_count), quest_step = VALUES(quest_step),
+		   quest_counters = VALUES(quest_counters), updated_at = VALUES(updated_at)`,
+		a.ID, a.DeviceID, a.Nickname, a.Level, a.Coins, a.Exp, a.PlotCount, a.QuestStep, counters,
+		a.CreatedAt, a.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("mysql: 保存账号失败: %w", err)
 	}

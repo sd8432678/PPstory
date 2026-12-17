@@ -3,6 +3,8 @@ package config
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/ppstory/server/internal/domain"
 )
 
 // 启动断言：等级表、地块表与免费地块数不一致时必须拒绝启动。
@@ -35,6 +37,45 @@ func TestConfigAssertionsRejectBadData(t *testing.T) {
 	cfg.Game.PlotUnlocks = cfg.Game.PlotUnlocks[:17]
 	if err := validatePlotUnlocks(cfg.Game.PlotUnlocks, cfg.Game.Levels, cfg.Game.InitialPlots, cfg.Game.MaxPlots); err == nil {
 		t.Fatal("可购买地块不是 18 块时应断言失败")
+	}
+}
+
+// 新手链断言：播种步骤的作物解锁等级不能高于前面步骤累计 XP 所能达到的等级。
+func TestNewbieChainPlantStepMustBeReachable(t *testing.T) {
+	t.Setenv("PPSTORY_MYSQL_DSN", "ppstory:test@tcp(127.0.0.1:3306)/ppstory")
+	cfg, err := Load(filepath.Join("..", "..", "config", "config.json"))
+	if err != nil {
+		t.Fatalf("加载基准配置失败: %v", err)
+	}
+
+	// 第一步就要求播种胡萝卜（需 Lv2），前面没有 XP，应当断言失败。
+	bad := []domain.QuestStepDef{
+		{ID: "q1", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 10},
+	}
+	if err := validateNewbieChain(NewbieChain{Enabled: true, Steps: bad}, cfg.Game.Crops, cfg.Game.Levels); err == nil {
+		t.Fatal("播种步骤解锁等级不可达时应断言失败")
+	}
+
+	// 先给足 200 XP 再要求播种胡萝卜就合法。
+	ok := []domain.QuestStepDef{
+		{ID: "q1", Type: domain.QuestTypeHarvest, Target: 1, XP: 230},
+		{ID: "q2", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 70},
+	}
+	if err := validateNewbieChain(NewbieChain{Enabled: true, Steps: ok}, cfg.Game.Crops, cfg.Game.Levels); err != nil {
+		t.Fatalf("累计 XP 足够时不应断言失败: %v", err)
+	}
+
+	// 定稿新手链必须合计 300 XP，前 5 步 230 XP。
+	var total, first5 int64
+	for i, step := range cfg.Game.NewbieChain.Steps {
+		total += step.XP
+		if i < 5 {
+			first5 += step.XP
+		}
+	}
+	if len(cfg.Game.NewbieChain.Steps) != 7 || total != 300 || first5 != 230 {
+		t.Fatalf("新手链应为 7 步 / 合计 300 XP / 前 5 步 230 XP，实际 %d 步 / %d / %d",
+			len(cfg.Game.NewbieChain.Steps), total, first5)
 	}
 }
 

@@ -20,6 +20,7 @@ type FarmOptions struct {
 	StealPerVisit int
 	Levels        []domain.LevelDef
 	PlotUnlocks   []domain.PlotUnlockDef
+	QuestSteps    []domain.QuestStepDef
 }
 
 // FarmService 农场核心逻辑：种植、收获、拜访、偷菜。
@@ -31,6 +32,7 @@ type FarmService struct {
 	opts     FarmOptions
 	cooldown cache.CooldownStore
 	unlocks  map[int]domain.PlotUnlockDef
+	quest    *QuestTracker
 	now      func() time.Time
 }
 
@@ -46,6 +48,7 @@ func NewFarmService(st store.Store, catalog *game.Catalog, bus *events.Bus, opts
 		opts:     opts,
 		cooldown: cooldown,
 		unlocks:  makePlotUnlockMap(opts.PlotUnlocks),
+		quest:    NewQuestTracker(opts.QuestSteps, opts.Levels),
 		now:      time.Now,
 	}
 }
@@ -132,6 +135,7 @@ func (s *FarmService) Plant(ctx context.Context, accountID string, plotIndex int
 		plot.YieldTotal = game.SealedYield(fmt.Sprintf("%s|%d|%d|%s", accountID, plotIndex, nowMs, def.ID), def)
 		plot.StolenQty = 0
 		plot.StealCount = 0
+		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypePlant, CropID: def.ID})
 		acct.UpdatedAt = nowMs
 		farm = *s.buildFarm(acct, nowMs)
 		return nil
@@ -182,6 +186,7 @@ func (s *FarmService) Harvest(ctx context.Context, accountID string, plotIndex i
 			gained = append(gained, InventoryItem{ItemID: def.YieldItemID, Name: def.Name, Qty: int64(qty)})
 		}
 		*plot = domain.Plot{Index: plot.Index, Unlocked: plot.Unlocked, State: domain.PlotStateEmpty}
+		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypeHarvest, CropID: def.ID})
 		acct.UpdatedAt = nowMs
 		farm = *s.buildFarm(acct, nowMs)
 		return nil
@@ -280,6 +285,7 @@ func (s *FarmService) Sell(ctx context.Context, accountID, itemID string, qty in
 		}
 		coins := int64(qty) * def.SellPrice
 		acct.Coins += coins
+		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypeSell, CropID: def.ID})
 		acct.UpdatedAt = nowMs
 		sold = SoldView{
 			ItemID:    itemID,

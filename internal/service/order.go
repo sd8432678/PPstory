@@ -22,6 +22,10 @@ type OrderOptions struct {
 	CoinRate     float64
 	ExpRate      float64
 	Levels       []domain.LevelDef
+	QuestSteps   []domain.QuestStepDef
+	// FirstItemID / FirstQty 新手首单固定内容（小麦 ×12），为空表示不生成固定首单。
+	FirstItemID string
+	FirstQty    int
 }
 
 // OrderService 订单生成与结算。所有校验与扣减都在服务端事务内完成。
@@ -30,6 +34,7 @@ type OrderService struct {
 	catalog *game.Catalog
 	bus     *events.Bus
 	opts    OrderOptions
+	quest   *QuestTracker
 	now     func() time.Time
 }
 
@@ -41,7 +46,11 @@ func NewOrderService(st store.Store, catalog *game.Catalog, bus *events.Bus, opt
 	if opts.TTL <= 0 {
 		opts.TTL = 24 * time.Hour
 	}
-	return &OrderService{store: st, catalog: catalog, bus: bus, opts: opts, now: time.Now}
+	return &OrderService{
+		store: st, catalog: catalog, bus: bus, opts: opts,
+		quest: NewQuestTracker(opts.QuestSteps, opts.Levels),
+		now:   time.Now,
+	}
 }
 
 // OpenCount 返回保持的待接订单数量。
@@ -70,6 +79,41 @@ func (s *OrderService) NewOrder(accountID string, level int, now time.Time) (dom
 		CreatedAt:    nowMs,
 		ExpiresAt:    nowMs + s.opts.TTL.Milliseconds(),
 	}, nil
+}
+
+// NewFixedOrder 生成新手首单：固定作物 × 固定数量，expires_at=0 表示不刷新。
+func (s *OrderService) NewFixedOrder(accountID, itemID string, qty int, now time.Time) (domain.Order, error) {
+	draft, err := s.catalog.BuildFixedOrder(itemID, qty, game.OrderOptions{
+		CoinRate: s.opts.CoinRate,
+		ExpRate:  s.opts.ExpRate,
+	})
+	if err != nil {
+		return domain.Order{}, err
+	}
+	return domain.Order{
+		ID:           idgen.New("ord"),
+		AccountID:    accountID,
+		Status:       domain.OrderStatusOpen,
+		Requirements: draft.Requirements,
+		RewardCoins:  draft.RewardCoins,
+		RewardExp:    draft.RewardExp,
+		CreatedAt:    now.UnixMilli(),
+		ExpiresAt:    0, // 永不刷新：新手链“完成 1 单”完成前一直保留
+	}, nil
+}
+
+// NewFirstOrder 按配置生成新手首单；未配置固定首单时 ok=false。
+func (s *OrderService) NewFirstOrder(accountID string, now time.Time) (domain.Order, bool, error) {
+	if s.opts.FirstItemID == "" || s.opts.FirstQty <= 0 {
+		return domain.Order{}, false, nil
+	}
+	o, err := s.NewFixedOrder(accountID, s.opts.FirstItemID, s.opts.FirstQty, now)
+	return o, true, err
+}
+
+// orderExpired 判断订单是否过期；expires_at=0 视为不过期（新手首单）。
+func orderExpired(o domain.Order, nowMs int64) bool {
+	return o.ExpiresAt > 0 && nowMs >= o.ExpiresAt
 }
 
 // List 返回账号当前订单（含过期状态推导），不改库。
@@ -110,7 +154,7 @@ func (s *OrderService) Complete(ctx context.Context, accountID, orderID string) 
 		if order.Status != domain.OrderStatusOpen {
 			return Conflict("订单已结束，无法重复提交")
 		}
-		if nowMs >= order.ExpiresAt {
+		if orderExpired(*order, nowMs) {
 			return Conflict("订单已过期")
 		}
 		// 先校验后扣减，避免部分扣除。
@@ -134,6 +178,7 @@ func (s *OrderService) Complete(ctx context.Context, accountID, orderID string) 
 		order.CompletedAt = nowMs
 
 		syncLevel(s.opts.Levels, acct)
+		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypeOrder})
 		if err := s.refill(acct, now); err != nil {
 			return err
 		}
@@ -163,7 +208,7 @@ func (s *OrderService) refill(acct *domain.Account, now time.Time) error {
 	open := 0
 	for i := range acct.Orders {
 		o := &acct.Orders[i]
-		if o.Status == domain.OrderStatusOpen && nowMs >= o.ExpiresAt {
+		if o.Status == domain.OrderStatusOpen && orderExpired(*o, nowMs) {
 			o.Status = domain.OrderStatusExpired
 		}
 		if o.Status == domain.OrderStatusOpen {
@@ -183,7 +228,7 @@ func (s *OrderService) refill(acct *domain.Account, now time.Time) error {
 
 func toOrderView(o domain.Order, catalog *game.Catalog, inventory map[string]int64, nowMs int64) OrderView {
 	status := o.Status
-	if status == domain.OrderStatusOpen && nowMs >= o.ExpiresAt {
+	if status == domain.OrderStatusOpen && orderExpired(o, nowMs) {
 		status = domain.OrderStatusExpired
 	}
 	can := status == domain.OrderStatusOpen

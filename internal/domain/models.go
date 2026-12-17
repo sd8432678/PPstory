@@ -60,6 +60,28 @@ type CropDef struct {
 	OrderQtyMax int    `json:"order_qty_max"`
 }
 
+// QuestStepDef 新手链单步配置。步骤按顺序推进，前一步未完成不会推进下一步。
+// Type 取值：harvest（收获）/ plant（播种）/ sell（出售）/ order（完成订单）/
+// reach_level（达到等级）/ harvest_count（累计收获某作物次数）。
+type QuestStepDef struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Type   string `json:"type"`
+	Target int    `json:"target,omitempty"`  // 次数或等级
+	CropID string `json:"crop_id,omitempty"` // 限定作物，空表示任意
+	XP     int64  `json:"xp"`                // 完成该步实发的经验
+}
+
+// 新手链步骤类型。
+const (
+	QuestTypeHarvest      = "harvest"
+	QuestTypePlant        = "plant"
+	QuestTypeSell         = "sell"
+	QuestTypeOrder        = "order"
+	QuestTypeReachLevel   = "reach_level"
+	QuestTypeHarvestCount = "harvest_count"
+)
+
 // ItemDef 道具/货币以外的物品定义。
 type ItemDef struct {
 	ID   string `json:"id"`
@@ -97,7 +119,7 @@ type Order struct {
 	RewardExp    int64     `json:"reward_exp"`
 	RewardItems  []ItemQty `json:"reward_items"`
 	CreatedAt    int64     `json:"created_at"`
-	ExpiresAt    int64     `json:"expires_at"`
+	ExpiresAt    int64     `json:"expires_at"` // 0 表示永不刷新（新手首单）
 	CompletedAt  int64     `json:"completed_at,omitempty"`
 }
 
@@ -113,8 +135,12 @@ type Account struct {
 	Plots     []Plot
 	Inventory map[string]int64
 	Orders    []Order
-	CreatedAt int64
-	UpdatedAt int64
+	// QuestStep 已完成的新手链步数，0 表示一步未完成。
+	QuestStep int
+	// QuestCounters 新手链计数器（harvest_count 步骤用），键为步骤 ID。
+	QuestCounters map[string]int64
+	CreatedAt     int64
+	UpdatedAt     int64
 }
 
 // StealRecord 偷菜流水。thief_id + cycle_key 唯一，保证同一地块同一茬只能偷一次。
@@ -149,6 +175,10 @@ func CloneAccount(a *Account) *Account {
 	c.Inventory = make(map[string]int64, len(a.Inventory))
 	for k, v := range a.Inventory {
 		c.Inventory[k] = v
+	}
+	c.QuestCounters = make(map[string]int64, len(a.QuestCounters))
+	for k, v := range a.QuestCounters {
+		c.QuestCounters[k] = v
 	}
 	c.Orders = make([]Order, 0, len(a.Orders))
 	for _, o := range a.Orders {

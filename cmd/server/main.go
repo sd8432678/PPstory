@@ -104,6 +104,9 @@ func run(configPath string, logger *slog.Logger) error {
 		CoinRate:     cfg.Game.OrderRewardCoinRate,
 		ExpRate:      cfg.Game.OrderRewardExpRate,
 		Levels:       cfg.Game.Levels,
+		QuestSteps:   cfg.Game.NewbieChain.Steps,
+		FirstItemID:  cfg.Game.OrderFirstItemID,
+		FirstQty:     cfg.Game.OrderFirstLockedQty,
 	})
 	authSvc := service.NewAuthService(st, service.AccountDefaults{
 		Coins:            cfg.Game.InitialCoins,
@@ -117,6 +120,7 @@ func run(configPath string, logger *slog.Logger) error {
 		StealPerVisit: cfg.Game.StealPerVisit,
 		Levels:        cfg.Game.Levels,
 		PlotUnlocks:   cfg.Game.PlotUnlocks,
+		QuestSteps:    cfg.Game.NewbieChain.Steps,
 	}, cooldown)
 
 	hub := ws.NewHub(logger, cfg.HTTP.WebSocketPushQueueSize, cfg.HTTP.AllowedOrigins, presence, instanceID)

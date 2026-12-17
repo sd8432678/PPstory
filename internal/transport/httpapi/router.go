@@ -43,6 +43,8 @@ func NewRouter(d Deps) http.Handler {
 			PlotUnlocks:          d.Game.PlotUnlocks,
 			MaxLevel:             len(d.Game.Levels),
 			Levels:               d.Game.Levels,
+			OrderPoolRules:       d.Game.OrderPoolRules,
+			NewbieChain:          d.Game.NewbieChain.Steps,
 		},
 		logger:  d.Logger,
 		maxBody: d.MaxBodyBytes,
@@ -71,6 +73,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("GET /api/v1/farms/{account_id}", auth(a.visitFarm))
 	mux.Handle("GET /api/v1/steals", auth(a.stealRecords))
 	mux.Handle("GET /api/v1/orders", auth(a.ordersHandler))
+	mux.Handle("GET /api/v1/newbie", auth(a.newbie))
 	// 写接口：鉴权 + 幂等
 	mux.Handle("POST /api/v1/farm/plots/{index}/plant", idemAuth(a.plant))
 	mux.Handle("POST /api/v1/farm/plots/{index}/unlock", idemAuth(a.unlockPlot))

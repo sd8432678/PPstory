@@ -22,19 +22,31 @@ type testEnv struct {
 	orders  *OrderService
 	auth    *AuthService
 	catalog *game.Catalog
+	bus     *events.Bus
+	cache   *memory.Cache
 }
 
 func newTestEnv(t *testing.T) *testEnv {
+	return newTestEnvWithQuest(t, nil)
+}
+
+func newTestEnvWithQuest(t *testing.T, steps []domain.QuestStepDef) *testEnv {
 	t.Helper()
 	catalog, err := game.NewCatalog(
 		[]domain.CropDef{{
 			ID: "wheat", Name: "小麦", SeedItemID: "wheat_seed", YieldItemID: "wheat",
 			GrowSeconds: 10, YieldMin: 4, YieldMax: 4, SeedPrice: 6, SellPrice: 3, Exp: 1,
 			UnlockLevel: 1, OrderQtyMin: 4, OrderQtyMax: 11,
+		}, {
+			ID: "carrot", Name: "胡萝卜", SeedItemID: "carrot_seed", YieldItemID: "carrot",
+			GrowSeconds: 10, YieldMin: 4, YieldMax: 4, SeedPrice: 24, SellPrice: 12, Exp: 5,
+			UnlockLevel: 2, OrderQtyMin: 3, OrderQtyMax: 8,
 		}},
 		[]domain.ItemDef{
 			{ID: "wheat_seed", Name: "小麦种子", Type: "seed"},
 			{ID: "wheat", Name: "小麦", Type: "product"},
+			{ID: "carrot_seed", Name: "胡萝卜种子", Type: "seed"},
+			{ID: "carrot", Name: "胡萝卜", Type: "product"},
 		},
 	)
 	if err != nil {
@@ -48,6 +60,8 @@ func newTestEnv(t *testing.T) *testEnv {
 		clock:   time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		store:   st,
 		catalog: catalog,
+		bus:     bus,
+		cache:   mc,
 	}
 	now := func() time.Time { return env.clock }
 	mc.SetClock(now)
@@ -55,8 +69,12 @@ func newTestEnv(t *testing.T) *testEnv {
 	env.orders = NewOrderService(st, catalog, bus, OrderOptions{
 		OpenCount: 3, TTL: time.Hour,
 		QuantityMode: game.OrderQtyModeLevelScaled, LevelScaling: 0.12, CoinRate: 1.6, ExpRate: 0.6,
-		Levels: testLevels,
+		Levels: testLevels, QuestSteps: steps,
+		FirstItemID: "wheat", FirstQty: 12,
 	})
+	if steps == nil {
+		env.orders.opts.FirstItemID = ""
+	}
 	env.orders.now = now
 	env.auth = NewAuthService(st, AccountDefaults{
 		Coins:        100,
@@ -70,7 +88,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	env.auth.now = now
 	env.farm = NewFarmService(st, catalog, bus, FarmOptions{
 		StealCooldown: 5 * time.Second, StealPerVisit: 1,
-		Levels: testLevels, PlotUnlocks: testUnlocks,
+		Levels: testLevels, PlotUnlocks: testUnlocks, QuestSteps: steps,
 	}, mc)
 	env.farm.now = now
 	return env
@@ -239,6 +257,118 @@ func TestLoginRecomputesLevelFromXp(t *testing.T) {
 	}
 	if stored.Level != 1 {
 		t.Fatalf("校正后的等级应落库为 1，实际 %d", stored.Level)
+	}
+}
+
+// 新手链：7 步按步实发合计 300 XP，且前 5 步能把玩家送到 Lv2。
+func TestNewbieChainFlow(t *testing.T) {
+	steps := []domain.QuestStepDef{
+		{ID: "q1", Type: domain.QuestTypeHarvest, Target: 1, XP: 30},
+		{ID: "q2", Type: domain.QuestTypePlant, Target: 1, XP: 30},
+		{ID: "q3", Type: domain.QuestTypeSell, Target: 1, XP: 40},
+		{ID: "q4", Type: domain.QuestTypeOrder, Target: 1, XP: 60},
+		{ID: "q5", Type: domain.QuestTypeHarvestCount, Target: 12, CropID: "wheat", XP: 70},
+		{ID: "q6", Type: domain.QuestTypeReachLevel, Target: 2, XP: 30},
+		{ID: "q7", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 40},
+	}
+	env := newTestEnvWithQuest(t, steps)
+	ctx := context.Background()
+
+	alice, _, _, _, err := env.auth.Login(ctx, "device-quest", "新农")
+	if err != nil {
+		t.Fatalf("登录失败: %v", err)
+	}
+	// 首单固定小麦 ×12 且不过期。
+	first := alice.Orders[0]
+	if len(first.Requirements) != 1 || first.Requirements[0].ItemID != "wheat" || first.Requirements[0].Qty != 12 {
+		t.Fatalf("新手首单应为小麦 ×12，实际 %+v", first.Requirements)
+	}
+	if first.ExpiresAt != 0 {
+		t.Fatalf("新手首单不应过期刷新，expires_at=%d", first.ExpiresAt)
+	}
+	env.advance(48 * time.Hour)
+	orders, err := env.orders.List(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("订单列表失败: %v", err)
+	}
+	if orders[0].Status != domain.OrderStatusOpen {
+		t.Fatalf("新手首单 48 小时后仍应可交付，实际 %s", orders[0].Status)
+	}
+
+	// 准备种子与首单所需产物。
+	if err := env.store.Update(ctx, func(tx store.Tx) error {
+		a, err := tx.Account(ctx, alice.ID)
+		if err != nil {
+			return err
+		}
+		a.Inventory["wheat_seed"] = 40
+		a.Inventory["wheat"] = 12
+		a.Inventory["carrot_seed"] = 2
+		return nil
+	}); err != nil {
+		t.Fatalf("准备仓库失败: %v", err)
+	}
+
+	// 第 1 步：收获一次。
+	if _, err := env.farm.Plant(ctx, alice.ID, 0, "wheat"); err != nil {
+		t.Fatalf("播种失败: %v", err)
+	}
+	env.advance(11 * time.Second)
+	if _, err := env.farm.Harvest(ctx, alice.ID, 0); err != nil {
+		t.Fatalf("收获失败: %v", err)
+	}
+	// 第 2 步：播种。
+	if _, err := env.farm.Plant(ctx, alice.ID, 1, "wheat"); err != nil {
+		t.Fatalf("播种失败: %v", err)
+	}
+	// 第 3 步：出售。
+	if _, err := env.farm.Sell(ctx, alice.ID, "wheat", 1); err != nil {
+		t.Fatalf("出售失败: %v", err)
+	}
+	// 第 4 步：完成首单。
+	if _, err := env.orders.Complete(ctx, alice.ID, first.ID); err != nil {
+		t.Fatalf("交付订单失败: %v", err)
+	}
+
+	// 第 5 步：累计收获 12 次小麦（第 1 步已收获 1 次，这里在第 0 块地再收 11 次）。
+	for i := 0; i < 11; i++ {
+		if _, err := env.farm.Plant(ctx, alice.ID, 0, "wheat"); err != nil {
+			t.Fatalf("第 %d 次补种失败: %v", i, err)
+		}
+		env.advance(11 * time.Second)
+		if _, err := env.farm.Harvest(ctx, alice.ID, 0); err != nil {
+			t.Fatalf("第 %d 次收获失败: %v", i, err)
+		}
+	}
+
+	acct, err := env.store.GetAccount(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("读取账号失败: %v", err)
+	}
+	if acct.QuestStep != 6 {
+		t.Fatalf("完成前 6 步后 quest_step 应为 6，实际 %d", acct.QuestStep)
+	}
+	if acct.Level < 2 {
+		t.Fatalf("前 5 步应至少到 Lv2，实际 Lv%d（exp=%d）", acct.Level, acct.Exp)
+	}
+
+	// 第 7 步：播种胡萝卜。
+	if _, err := env.farm.Plant(ctx, alice.ID, 2, "carrot"); err != nil {
+		t.Fatalf("播种胡萝卜失败: %v", err)
+	}
+	acct, err = env.store.GetAccount(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("读取账号失败: %v", err)
+	}
+	if acct.QuestStep != len(steps) {
+		t.Fatalf("新手链应全部完成，实际 %d/%d", acct.QuestStep, len(steps))
+	}
+	view, err := env.farm.Newbie(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("查询新手链失败: %v", err)
+	}
+	if view.GrantedXP != 300 || view.TotalXP != 300 {
+		t.Fatalf("新手链总经验应为 300，实际 granted=%d total=%d", view.GrantedXP, view.TotalXP)
 	}
 }
 

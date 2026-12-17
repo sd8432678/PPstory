@@ -82,7 +82,15 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 				a.Inventory[item.ItemID] += item.Qty
 			}
 		}
-		for i := 0; i < s.orders.OpenCount(); i++ {
+		// 第 1 槽固定新手首单（小麦 ×12，不刷新），其余按等级随机。
+		created := 0
+		if first, ok, fErr := s.orders.NewFirstOrder(a.ID, now); fErr != nil {
+			return fmt.Errorf("初始化新手首单失败: %w", fErr)
+		} else if ok {
+			a.Orders = append(a.Orders, first)
+			created++
+		}
+		for ; created < s.orders.OpenCount(); created++ {
 			order, oErr := s.orders.NewOrder(a.ID, a.Level, now)
 			if oErr != nil {
 				return fmt.Errorf("初始化订单失败: %w", oErr)

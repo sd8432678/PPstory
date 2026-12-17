@@ -28,6 +28,8 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 | coins | int64 | 金币（软货币） |
 | exp | int64 | 经验；收获按作物 `exp` 单次结算（小麦 1 / 胡萝卜 5 / 土豆 10 / 玉米 24 / 番茄 36 / 南瓜 56），订单按封盘值发 |
 | plot_count | int | 已解锁地块数，默认 **6**（总容量 24）；`Plots` 预置到最大地块数 |
+| quest_step | int | 新手链已完成步数，按步发放 XP |
+| quest_counters | json | 新手链计数器（`harvest_count` 类步骤），键为步骤 ID |
 | created_at / updated_at | int64 | Unix 毫秒 |
 
 ### Plot 地块
@@ -55,7 +57,7 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 | reward_exp | 经验奖励（生成时封盘 = `round(Q × 作物经验 × 0.6)`） |
 | requirements | 需求物品列表（拆表） |
 | reward_items | 额外奖励物品（拆表，MVP 为空） |
-| created_at / expires_at / completed_at | 毫秒时间戳 |
+| created_at / expires_at / completed_at | 毫秒时间戳；`expires_at = 0` 表示永不刷新（新手首单小麦 ×12） |
 
 ### StealRecord 偷菜记录
 

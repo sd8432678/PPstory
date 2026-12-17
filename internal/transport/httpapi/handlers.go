@@ -220,6 +220,16 @@ func (a *api) completeOrder(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, result)
 }
 
+// newbie 返回新手链进度，客户端只展示，发放由服务端结算。
+func (a *api) newbie(w http.ResponseWriter, r *http.Request) {
+	view, err := a.farm.Newbie(r.Context(), accountIDFrom(r.Context()))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, view)
+}
+
 func (a *api) decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	r.Body = http.MaxBytesReader(w, r.Body, a.maxBody)
 	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
