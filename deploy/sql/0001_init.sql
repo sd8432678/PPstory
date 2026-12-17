@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     level       INT          NOT NULL DEFAULT 1,
     coins       BIGINT       NOT NULL DEFAULT 0,
     exp         BIGINT       NOT NULL DEFAULT 0,
-    plot_count  INT          NOT NULL DEFAULT 24,
+    plot_count  INT          NOT NULL DEFAULT 6,
     created_at  BIGINT       NOT NULL,
     updated_at  BIGINT       NOT NULL,
     PRIMARY KEY (id),
@@ -77,6 +77,28 @@ CREATE TABLE IF NOT EXISTS order_items (
     KEY idx_order_items_item (item_id),
     CONSTRAINT fk_order_items_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单条目';
+
+-- 等级表。max_plots 为该等级累计可解锁的地块总数；数值需与 config 的 game.levels 保持一致。
+CREATE TABLE IF NOT EXISTS levels (
+    level         INT         NOT NULL,
+    exp_required  BIGINT      NOT NULL,
+    max_plots     INT         NOT NULL,
+    updated_at    BIGINT      NOT NULL,
+    PRIMARY KEY (level)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='等级与地块解锁上限';
+
+INSERT INTO levels (level, exp_required, max_plots, updated_at) VALUES
+    (1, 0, 6, UNIX_TIMESTAMP() * 1000),
+    (2, 10, 8, UNIX_TIMESTAMP() * 1000),
+    (3, 25, 10, UNIX_TIMESTAMP() * 1000),
+    (4, 45, 12, UNIX_TIMESTAMP() * 1000),
+    (5, 70, 14, UNIX_TIMESTAMP() * 1000),
+    (6, 100, 16, UNIX_TIMESTAMP() * 1000),
+    (7, 140, 18, UNIX_TIMESTAMP() * 1000),
+    (8, 190, 20, UNIX_TIMESTAMP() * 1000),
+    (9, 250, 22, UNIX_TIMESTAMP() * 1000),
+    (10, 320, 24, UNIX_TIMESTAMP() * 1000)
+ON DUPLICATE KEY UPDATE exp_required = VALUES(exp_required), max_plots = VALUES(max_plots), updated_at = VALUES(updated_at);
 
 -- 偷菜流水。(thief_id, cycle_key) 唯一，是防重复结算的最后一道闸门：
 -- 同一小偷对同一地块同一茬只能成功一次，并发下靠唯一索引兜底。

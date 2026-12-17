@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -25,7 +26,7 @@ type envelope struct {
 	Data json.RawMessage `json:"data"`
 }
 
-func newTestAPI(t *testing.T) *httptest.Server {
+func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 	t.Helper()
 	catalog, err := game.NewCatalog(
 		[]domain.CropDef{{
@@ -45,19 +46,23 @@ func newTestAPI(t *testing.T) *httptest.Server {
 	bus := events.NewBus()
 	orderSvc := service.NewOrderService(st, catalog, bus, service.OrderOptions{
 		OpenCount: 3, TTL: time.Hour, QtyMin: 1, QtyMax: 2,
-		RewardCoinsMin: 50, RewardCoinsMax: 50, RewardExp: 10,
+		RewardCoinsMin: 50, RewardCoinsMax: 50, RewardExp: 10, Levels: testLevels,
 	})
 	authSvc := service.NewAuthService(st, service.AccountDefaults{
-		Coins: 100, InitialPlots: 24, MaxPlots: 24,
+		Coins: 100, InitialPlots: 6, MaxPlots: 24,
 		InitialInventory: []domain.ItemQty{{ItemID: "wheat_seed", Qty: 5}},
 	}, orderSvc, mc, time.Hour)
-	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{StealCooldown: 5 * time.Second, StealPerVisit: 1}, mc)
+	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
+		StealCooldown: 5 * time.Second, StealPerVisit: 1,
+		Levels: testLevels, PlotUnlockBasePrice: 300, PlotUnlockGrowth: 1.5, PlotUnlockRound: 50,
+	}, mc)
 
 	router := NewRouter(Deps{
 		Auth: authSvc, Farm: farmSvc, Orders: orderSvc, Catalog: catalog,
 		Game: config.Game{
-			StealCooldownSeconds: 5, StealPerVisit: 1, InitialPlots: 24, MaxPlots: 24,
+			StealCooldownSeconds: 5, StealPerVisit: 1, InitialPlots: 6, MaxPlots: 24,
 			OrderTTLSeconds: 3600, OpenOrderCount: 3,
+			PlotUnlockBasePrice: 300, PlotUnlockGrowth: 1.5, PlotUnlockRound: 50, Levels: testLevels,
 		},
 		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Version:        "test",
@@ -67,7 +72,20 @@ func newTestAPI(t *testing.T) *httptest.Server {
 	})
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, st
+}
+
+var testLevels = []domain.LevelDef{
+	{Level: 1, ExpRequired: 0, MaxPlots: 6},
+	{Level: 2, ExpRequired: 10, MaxPlots: 8},
+	{Level: 3, ExpRequired: 25, MaxPlots: 10},
+	{Level: 4, ExpRequired: 45, MaxPlots: 12},
+	{Level: 5, ExpRequired: 70, MaxPlots: 14},
+	{Level: 6, ExpRequired: 100, MaxPlots: 16},
+	{Level: 7, ExpRequired: 140, MaxPlots: 18},
+	{Level: 8, ExpRequired: 190, MaxPlots: 20},
+	{Level: 9, ExpRequired: 250, MaxPlots: 22},
+	{Level: 10, ExpRequired: 320, MaxPlots: 24},
 }
 
 func doRequest(t *testing.T, method, url, token, idemKey string, body any) (int, envelope) {
@@ -125,7 +143,7 @@ type loginData struct {
 }
 
 func TestHTTPFlowAndIdempotency(t *testing.T) {
-	srv := newTestAPI(t)
+	srv, st := newTestAPI(t)
 	base := srv.URL
 
 	status, env := doRequest(t, http.MethodPost, base+"/api/v1/auth/guest", "", "", map[string]string{
@@ -140,6 +158,15 @@ func TestHTTPFlowAndIdempotency(t *testing.T) {
 	}
 	if len(login.Farm.Plots) != 24 || login.Farm.Player.Coins != 100 {
 		t.Fatalf("初始农场异常: plots=%d coins=%d", len(login.Farm.Plots), login.Farm.Player.Coins)
+	}
+	unlocked := 0
+	for _, plot := range login.Farm.Plots {
+		if plot.Unlocked {
+			unlocked++
+		}
+	}
+	if unlocked != 6 {
+		t.Fatalf("初始应解锁 6 块，实际 %d", unlocked)
 	}
 	token := login.Token
 	accountID := login.Farm.Player.ID
@@ -188,6 +215,36 @@ func TestHTTPFlowAndIdempotency(t *testing.T) {
 	status, env = doRequest(t, http.MethodPost, base+"/api/v1/farm/plots/0/harvest", token, "", nil)
 	if status != http.StatusConflict || env.Code != 1005 {
 		t.Fatalf("空地块收获应返回 409/1005: status=%d code=%d", status, env.Code)
+	}
+
+	// 第 7 块解锁：等级不足 → 提升后解锁 → 幂等重放不重复扣费。
+	status, env = doRequest(t, http.MethodPost, base+"/api/v1/farm/plots/6/unlock", token, "unlock-key-1", nil)
+	if status != http.StatusForbidden || env.Code != 1003 {
+		t.Fatalf("等级不足解锁应返回 403/1003: status=%d code=%d", status, env.Code)
+	}
+	if _, err := st.UpdateAccount(context.Background(), accountID, func(a *domain.Account) error {
+		a.Level = 2
+		a.Coins = 500
+		return nil
+	}); err != nil {
+		t.Fatalf("准备账号失败: %v", err)
+	}
+	status, env = doRequest(t, http.MethodPost, base+"/api/v1/farm/plots/6/unlock", token, "unlock-key-1", nil)
+	if status != http.StatusOK || env.Code != 0 {
+		t.Fatalf("解锁失败: status=%d code=%d msg=%s", status, env.Code, env.Msg)
+	}
+	unlockedResult := decodeData[service.ActionResult](t, env)
+	if unlockedResult.Cost != 300 || unlockedResult.Player.Coins != 200 || unlockedResult.Player.PlotCount != 7 {
+		t.Fatalf("解锁结算异常: %+v", unlockedResult)
+	}
+	_, replayUnlock := doRequest(t, http.MethodPost, base+"/api/v1/farm/plots/6/unlock", token, "unlock-key-1", nil)
+	if !bytes.Equal(env.Data, replayUnlock.Data) {
+		t.Fatal("解锁幂等重放结果不一致")
+	}
+	_, profileEnv := doRequest(t, http.MethodGet, base+"/api/v1/profile", token, "", nil)
+	profile := decodeData[service.PlayerView](t, profileEnv)
+	if profile.Coins != 200 {
+		t.Fatalf("幂等重放导致重复扣费: coins=%d", profile.Coins)
 	}
 
 	// 不能偷自己。

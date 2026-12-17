@@ -24,6 +24,14 @@ const (
 	OrderItemReward  = "reward"
 )
 
+// LevelDef 等级配置：exp_required 为达到该等级的累计经验，max_plots 为该等级可解锁的地块总数。
+// 数值由策划的 levels 表维护，服务端启动时从配置加载。
+type LevelDef struct {
+	Level       int   `json:"level"`
+	ExpRequired int64 `json:"exp_required"`
+	MaxPlots    int   `json:"max_plots"`
+}
+
 // CropDef 作物配置。由配置中心/配置文件下发，不入库。
 type CropDef struct {
 	ID          string `json:"id"`

@@ -55,22 +55,26 @@ type Storage struct {
 
 // Game 玩法与经济配置。作物定义放配置而非数据库，便于灰度调参。
 type Game struct {
-	InitialCoins         int64            `json:"initial_coins"`
-	InitialPlots         int              `json:"initial_plots"`
-	MaxPlots             int              `json:"max_plots"`
-	InitialInventory     []domain.ItemQty `json:"initial_inventory"`
-	StealCooldownSeconds int              `json:"steal_cooldown_seconds"`
-	StealPerVisit        int              `json:"steal_per_visit"`
-	OpenOrderCount       int              `json:"open_order_count"`
-	OrderTTLSeconds      int              `json:"order_ttl_seconds"`
-	OrderQtyMin          int              `json:"order_qty_min"`
-	OrderQtyMax          int              `json:"order_qty_max"`
-	OrderRewardCoinsMin  int64            `json:"order_reward_coins_min"`
-	OrderRewardCoinsMax  int64            `json:"order_reward_coins_max"`
-	OrderRewardExp       int64            `json:"order_reward_exp"`
-	SessionTTLHours      int              `json:"session_ttl_hours"`
-	Crops                []domain.CropDef `json:"crops"`
-	Items                []domain.ItemDef `json:"items"`
+	InitialCoins         int64             `json:"initial_coins"`
+	InitialPlots         int               `json:"initial_plots"`
+	MaxPlots             int               `json:"max_plots"`
+	InitialInventory     []domain.ItemQty  `json:"initial_inventory"`
+	StealCooldownSeconds int               `json:"steal_cooldown_seconds"`
+	StealPerVisit        int               `json:"steal_per_visit"`
+	OpenOrderCount       int               `json:"open_order_count"`
+	OrderTTLSeconds      int               `json:"order_ttl_seconds"`
+	OrderQtyMin          int               `json:"order_qty_min"`
+	OrderQtyMax          int               `json:"order_qty_max"`
+	OrderRewardCoinsMin  int64             `json:"order_reward_coins_min"`
+	OrderRewardCoinsMax  int64             `json:"order_reward_coins_max"`
+	OrderRewardExp       int64             `json:"order_reward_exp"`
+	SessionTTLHours      int               `json:"session_ttl_hours"`
+	PlotUnlockBasePrice  int64             `json:"plot_unlock_base_price"`
+	PlotUnlockGrowth     float64           `json:"plot_unlock_growth"`
+	PlotUnlockRound      float64           `json:"plot_unlock_round"`
+	Levels               []domain.LevelDef `json:"levels"`
+	Crops                []domain.CropDef  `json:"crops"`
+	Items                []domain.ItemDef  `json:"items"`
 }
 
 // Load 读取配置文件并应用环境变量覆盖。
@@ -156,6 +160,18 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Game.StealPerVisit <= 0 {
 		c.Game.StealPerVisit = 1
+	}
+	if c.Game.PlotUnlockBasePrice <= 0 {
+		c.Game.PlotUnlockBasePrice = 300
+	}
+	if c.Game.PlotUnlockGrowth <= 1 {
+		c.Game.PlotUnlockGrowth = 1.5
+	}
+	if c.Game.PlotUnlockRound <= 0 {
+		c.Game.PlotUnlockRound = 50
+	}
+	if len(c.Game.Levels) == 0 {
+		c.Game.Levels = defaultLevels(c.Game.InitialPlots, c.Game.MaxPlots)
 	}
 	if c.Game.StealCooldownSeconds <= 0 {
 		c.Game.StealCooldownSeconds = 5
@@ -247,6 +263,55 @@ func (c *Config) Validate() error {
 	}
 	if c.Game.InitialPlots > c.Game.MaxPlots {
 		return errors.New("game.initial_plots 不能大于 game.max_plots")
+	}
+	if err := validateLevels(c.Game.Levels, c.Game.InitialPlots, c.Game.MaxPlots); err != nil {
+		return err
+	}
+	return nil
+}
+
+// defaultLevels 在未配置 levels 时生成 10 级占位表，容量从 initial 均匀增长到 max。
+func defaultLevels(initial, maxPlots int) []domain.LevelDef {
+	exp := []int64{0, 10, 25, 45, 70, 100, 140, 190, 250, 320}
+	levels := make([]domain.LevelDef, 0, len(exp))
+	for i := range exp {
+		plots := initial
+		if len(exp) > 1 && maxPlots > initial {
+			plots = initial + (maxPlots-initial)*i/(len(exp)-1)
+		}
+		levels = append(levels, domain.LevelDef{Level: i + 1, ExpRequired: exp[i], MaxPlots: plots})
+	}
+	if len(levels) > 0 {
+		levels[len(levels)-1].MaxPlots = maxPlots
+	}
+	return levels
+}
+
+func validateLevels(levels []domain.LevelDef, initial, maxPlots int) error {
+	if len(levels) == 0 {
+		return errors.New("game.levels 不能为空")
+	}
+	prevPlots := 0
+	for i, lv := range levels {
+		if lv.Level != i+1 {
+			return fmt.Errorf("game.levels 等级必须从 1 连续递增，第 %d 行是 %d", i+1, lv.Level)
+		}
+		if lv.ExpRequired < 0 {
+			return fmt.Errorf("level %d 的 exp_required 不能为负", lv.Level)
+		}
+		if i > 0 && lv.ExpRequired < levels[i-1].ExpRequired {
+			return fmt.Errorf("level %d 的 exp_required 必须单调不减", lv.Level)
+		}
+		if lv.MaxPlots < prevPlots || lv.MaxPlots > maxPlots {
+			return fmt.Errorf("level %d 的 max_plots 必须在 %d..%d 内且单调不减", lv.Level, prevPlots, maxPlots)
+		}
+		prevPlots = lv.MaxPlots
+	}
+	if levels[0].MaxPlots != initial {
+		return fmt.Errorf("level 1 的 max_plots(%d) 必须等于 initial_plots(%d)", levels[0].MaxPlots, initial)
+	}
+	if levels[len(levels)-1].MaxPlots != maxPlots {
+		return fmt.Errorf("最高等级的 max_plots(%d) 必须等于 max_plots(%d)", levels[len(levels)-1].MaxPlots, maxPlots)
 	}
 	return nil
 }

@@ -106,6 +106,20 @@ func (a *api) plant(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, result)
 }
 
+func (a *api) unlockPlot(w http.ResponseWriter, r *http.Request) {
+	index, err := pathInt(r, "index")
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	result, err := a.farm.UnlockPlot(r.Context(), accountIDFrom(r.Context()), index)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, result)
+}
+
 func (a *api) harvest(w http.ResponseWriter, r *http.Request) {
 	index, err := pathInt(r, "index")
 	if err != nil {

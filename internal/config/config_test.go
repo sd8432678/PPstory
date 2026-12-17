@@ -15,8 +15,14 @@ func TestExampleConfigsUse24Plots(t *testing.T) {
 			if err != nil {
 				t.Fatalf("加载 %s 失败: %v", name, err)
 			}
-			if cfg.Game.InitialPlots != 24 || cfg.Game.MaxPlots != 24 {
-				t.Fatalf("%s 地块配置应为 24/24，实际 %d/%d", name, cfg.Game.InitialPlots, cfg.Game.MaxPlots)
+			if cfg.Game.InitialPlots != 6 || cfg.Game.MaxPlots != 24 {
+				t.Fatalf("%s 地块配置应为 6/24，实际 %d/%d", name, cfg.Game.InitialPlots, cfg.Game.MaxPlots)
+			}
+			if len(cfg.Game.Levels) == 0 || cfg.Game.Levels[0].MaxPlots != 6 || cfg.Game.Levels[len(cfg.Game.Levels)-1].MaxPlots != 24 {
+				t.Fatalf("%s levels 未覆盖 6..24: %+v", name, cfg.Game.Levels)
+			}
+			if cfg.Game.PlotUnlockBasePrice != 300 || cfg.Game.PlotUnlockGrowth != 1.5 || cfg.Game.PlotUnlockRound != 50 {
+				t.Fatalf("%s 解锁价格配置异常: %d/%.2f/%.2f", name, cfg.Game.PlotUnlockBasePrice, cfg.Game.PlotUnlockGrowth, cfg.Game.PlotUnlockRound)
 			}
 		})
 	}

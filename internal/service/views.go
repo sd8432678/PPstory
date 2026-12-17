@@ -38,6 +38,8 @@ type OwnerPlotView struct {
 	StolenQty      int    `json:"stolen_qty"`
 	RemainingYield int    `json:"remaining_yield"`
 	StealCount     int    `json:"steal_count"`
+	RequiredLevel  int    `json:"required_level,omitempty"`
+	UnlockCost     int64  `json:"unlock_cost,omitempty"`
 }
 
 // VisitPlotView 拜访他人农场的地块视图。隐藏产量细节，只暴露是否可偷，
@@ -110,6 +112,7 @@ type ActionResult struct {
 	Gained    []InventoryItem  `json:"gained,omitempty"`
 	Order     *OrderView       `json:"order,omitempty"`
 	Steal     *StealRecordView `json:"steal,omitempty"`
+	Cost      int64            `json:"cost,omitempty"`
 }
 
 // LoginResult 游客登录结果。

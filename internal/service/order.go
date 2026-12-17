@@ -23,6 +23,7 @@ type OrderOptions struct {
 	RewardCoinsMin int64
 	RewardCoinsMax int64
 	RewardExp      int64
+	Levels         []domain.LevelDef
 }
 
 // OrderService 订单生成与结算。所有校验与扣减都在服务端事务内完成。
@@ -122,6 +123,9 @@ func (s *OrderService) Complete(ctx context.Context, accountID, orderID string) 
 		}
 		acct.Coins += order.RewardCoins
 		acct.Exp += s.opts.RewardExp
+		if lv := game.LevelForExp(s.opts.Levels, acct.Exp); lv > acct.Level {
+			acct.Level = lv
+		}
 		gained := make([]InventoryItem, 0, len(order.RewardItems)+1)
 		for _, reward := range order.RewardItems {
 			acct.Inventory[reward.ItemID] += reward.Qty

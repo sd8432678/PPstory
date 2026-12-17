@@ -16,8 +16,12 @@ import (
 
 // FarmOptions 农场玩法参数。
 type FarmOptions struct {
-	StealCooldown time.Duration
-	StealPerVisit int
+	StealCooldown       time.Duration
+	StealPerVisit       int
+	Levels              []domain.LevelDef
+	PlotUnlockBasePrice int64
+	PlotUnlockGrowth    float64
+	PlotUnlockRound     float64
 }
 
 // FarmService 农场核心逻辑：种植、收获、拜访、偷菜。
@@ -35,6 +39,15 @@ type FarmService struct {
 func NewFarmService(st store.Store, catalog *game.Catalog, bus *events.Bus, opts FarmOptions, cooldown cache.CooldownStore) *FarmService {
 	if opts.StealPerVisit <= 0 {
 		opts.StealPerVisit = 1
+	}
+	if opts.PlotUnlockBasePrice <= 0 {
+		opts.PlotUnlockBasePrice = 300
+	}
+	if opts.PlotUnlockGrowth <= 1 {
+		opts.PlotUnlockGrowth = 1.5
+	}
+	if opts.PlotUnlockRound <= 0 {
+		opts.PlotUnlockRound = 50
 	}
 	return &FarmService{
 		store:    st,
@@ -163,6 +176,9 @@ func (s *FarmService) Harvest(ctx context.Context, accountID string, plotIndex i
 		if qty > 0 {
 			acct.Inventory[def.YieldItemID] += int64(qty)
 			acct.Exp += int64(qty)
+			if lv := game.LevelForExp(s.opts.Levels, acct.Exp); lv > acct.Level {
+				acct.Level = lv
+			}
 			gained = append(gained, InventoryItem{ItemID: def.YieldItemID, Name: def.Name, Qty: int64(qty)})
 		}
 		*plot = domain.Plot{Index: plot.Index, Unlocked: plot.Unlocked, State: domain.PlotStateEmpty}
@@ -176,6 +192,60 @@ func (s *FarmService) Harvest(ctx context.Context, accountID string, plotIndex i
 	s.publishFarm(accountID, "harvest", farm.Plots)
 	s.bus.Publish(accountID, EventAccountUpdated, AccountUpdatedData{Player: farm.Player, Inventory: farm.Inventory})
 	return &ActionResult{Player: farm.Player, Farm: &farm, Gained: gained}, nil
+}
+
+// UnlockPlot 解锁地块：校验等级与金币，扣费后返回最新农场。
+// 价格由 game.PlotUnlockPrice 按地块序号计算，服务端为唯一权威。
+func (s *FarmService) UnlockPlot(ctx context.Context, accountID string, plotIndex int) (*ActionResult, error) {
+	nowMs := s.now().UnixMilli()
+	var cost int64
+	var farm FarmView
+	err := s.store.Update(ctx, func(tx store.Tx) error {
+		acct, err := tx.Account(ctx, accountID)
+		if err != nil {
+			return mapStoreErr(err)
+		}
+		if plotIndex < 0 || plotIndex >= len(acct.Plots) {
+			return NotFound("地块不存在")
+		}
+		plot := &acct.Plots[plotIndex]
+		if plot.Unlocked {
+			return Conflict("地块已解锁")
+		}
+		required, ok := game.RequiredLevel(plotIndex, s.opts.Levels)
+		if !ok {
+			return Internal(fmt.Errorf("levels 未覆盖地块 %d", plotIndex+1))
+		}
+		if acct.Level < required {
+			return Forbidden("需要达到 %d 级才能解锁该地块", required)
+		}
+		cost = s.unlockCost(plotIndex)
+		if cost <= 0 {
+			return Internal(fmt.Errorf("地块 %d 解锁价格配置异常", plotIndex+1))
+		}
+		if acct.Coins < cost {
+			return Insufficient("金币不足，解锁需要 %d 金币", cost)
+		}
+		acct.Coins -= cost
+		plot.Unlocked = true
+		if plot.State == "" {
+			plot.State = domain.PlotStateEmpty
+		}
+		acct.PlotCount++
+		if acct.PlotCount > len(acct.Plots) {
+			acct.PlotCount = len(acct.Plots)
+		}
+		acct.UpdatedAt = nowMs
+		farm = *s.buildFarm(acct, nowMs)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	s.publishFarm(accountID, "unlock", farm.Plots)
+	s.bus.Publish(accountID, EventAccountUpdated, AccountUpdatedData{Player: farm.Player, Inventory: farm.Inventory})
+	return &ActionResult{Player: farm.Player, Farm: &farm, Cost: cost}, nil
 }
 
 // Visit 拜访他人农场。只暴露“是否可偷”，不返回产量细节。
@@ -303,7 +373,7 @@ func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotI
 			return err
 		}
 		thiefFarm = *s.buildFarm(thief, nowMs)
-		victimPlots = buildOwnerPlots(victim, nowMs, s.catalog)
+		victimPlots = s.buildOwnerPlots(victim, nowMs)
 		gained = []InventoryItem{{ItemID: def.YieldItemID, Name: def.Name, Qty: int64(qty)}}
 		return nil
 	})
@@ -369,13 +439,13 @@ func (s *FarmService) acquireStealSlot(ctx context.Context, accountID string) er
 func (s *FarmService) buildFarm(acct *domain.Account, nowMs int64) *FarmView {
 	return &FarmView{
 		Player:     toPlayerView(acct),
-		Plots:      buildOwnerPlots(acct, nowMs, s.catalog),
+		Plots:      s.buildOwnerPlots(acct, nowMs),
 		Inventory:  toInventoryView(acct, s.catalog),
 		ServerTime: nowMs,
 	}
 }
 
-func buildOwnerPlots(acct *domain.Account, nowMs int64, catalog *game.Catalog) []OwnerPlotView {
+func (s *FarmService) buildOwnerPlots(acct *domain.Account, nowMs int64) []OwnerPlotView {
 	out := make([]OwnerPlotView, 0, len(acct.Plots))
 	for i := range acct.Plots {
 		plot := acct.Plots[i]
@@ -387,8 +457,12 @@ func buildOwnerPlots(acct *domain.Account, nowMs int64, catalog *game.Catalog) [
 			StolenQty:  plot.StolenQty,
 			StealCount: plot.StealCount,
 		}
+		if !plot.Unlocked {
+			item.RequiredLevel, _ = game.RequiredLevel(plot.Index, s.opts.Levels)
+			item.UnlockCost = s.unlockCost(plot.Index)
+		}
 		if state != domain.PlotStateEmpty {
-			if def, ok := catalog.Crop(plot.CropID); ok {
+			if def, ok := s.catalog.Crop(plot.CropID); ok {
 				item.CropID = def.ID
 				item.CropName = def.Name
 			}
@@ -403,6 +477,10 @@ func buildOwnerPlots(acct *domain.Account, nowMs int64, catalog *game.Catalog) [
 		out = append(out, item)
 	}
 	return out
+}
+
+func (s *FarmService) unlockCost(plotIndex int) int64 {
+	return game.PlotUnlockPrice(plotIndex, s.opts.PlotUnlockBasePrice, s.opts.PlotUnlockGrowth, s.opts.PlotUnlockRound)
 }
 
 func (s *FarmService) publishFarm(accountID, reason string, plots []OwnerPlotView) {

@@ -54,20 +54,37 @@ func newTestEnv(t *testing.T) *testEnv {
 	env.orders = NewOrderService(st, catalog, bus, OrderOptions{
 		OpenCount: 3, TTL: time.Hour, QtyMin: 1, QtyMax: 2,
 		RewardCoinsMin: 50, RewardCoinsMax: 50, RewardExp: 10,
+		Levels: testLevels,
 	})
 	env.orders.now = now
 	env.auth = NewAuthService(st, AccountDefaults{
 		Coins:        100,
-		InitialPlots: 24,
+		InitialPlots: 6,
 		MaxPlots:     24,
 		InitialInventory: []domain.ItemQty{
 			{ItemID: "wheat_seed", Qty: 5},
 		},
 	}, env.orders, mc, time.Hour)
 	env.auth.now = now
-	env.farm = NewFarmService(st, catalog, bus, FarmOptions{StealCooldown: 5 * time.Second, StealPerVisit: 1}, mc)
+	env.farm = NewFarmService(st, catalog, bus, FarmOptions{
+		StealCooldown: 5 * time.Second, StealPerVisit: 1,
+		Levels: testLevels, PlotUnlockBasePrice: 300, PlotUnlockGrowth: 1.5, PlotUnlockRound: 50,
+	}, mc)
 	env.farm.now = now
 	return env
+}
+
+var testLevels = []domain.LevelDef{
+	{Level: 1, ExpRequired: 0, MaxPlots: 6},
+	{Level: 2, ExpRequired: 10, MaxPlots: 8},
+	{Level: 3, ExpRequired: 25, MaxPlots: 10},
+	{Level: 4, ExpRequired: 45, MaxPlots: 12},
+	{Level: 5, ExpRequired: 70, MaxPlots: 14},
+	{Level: 6, ExpRequired: 100, MaxPlots: 16},
+	{Level: 7, ExpRequired: 140, MaxPlots: 18},
+	{Level: 8, ExpRequired: 190, MaxPlots: 20},
+	{Level: 9, ExpRequired: 250, MaxPlots: 22},
+	{Level: 10, ExpRequired: 320, MaxPlots: 24},
 }
 
 func (e *testEnv) advance(d time.Duration) { e.clock = e.clock.Add(d) }
@@ -86,6 +103,66 @@ func requireCode(t *testing.T, err error, want int) {
 	}
 }
 
+func TestUnlockPlot(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+
+	alice, _, _, _, err := env.auth.Login(ctx, "device-unlock", "Unlocker")
+	if err != nil {
+		t.Fatalf("登录失败: %v", err)
+	}
+
+	// 等级 1 只能解锁前 6 块，第 7 块要求等级 2。
+	_, err = env.farm.UnlockPlot(ctx, alice.ID, 6)
+	requireCode(t, err, protocol.CodeForbidden)
+
+	if _, err := env.store.UpdateAccount(ctx, alice.ID, func(a *domain.Account) error {
+		a.Level = 2
+		a.Coins = 500
+		return nil
+	}); err != nil {
+		t.Fatalf("准备账号失败: %v", err)
+	}
+
+	// 第 7 块价格 300×1.5^0=300。
+	result, err := env.farm.UnlockPlot(ctx, alice.ID, 6)
+	if err != nil {
+		t.Fatalf("解锁第 7 块失败: %v", err)
+	}
+	if result.Cost != 300 || result.Player.Coins != 200 || result.Player.PlotCount != 7 {
+		t.Fatalf("解锁结算异常: cost=%d coins=%d plots=%d", result.Cost, result.Player.Coins, result.Player.PlotCount)
+	}
+	if result.Farm == nil || !result.Farm.Plots[6].Unlocked {
+		t.Fatal("返回的农场未包含已解锁地块")
+	}
+
+	_, err = env.farm.UnlockPlot(ctx, alice.ID, 6)
+	requireCode(t, err, protocol.CodeConflict)
+
+	// 第 8 块价格 300×1.5=450，剩余 200 金币不足。
+	_, err = env.farm.UnlockPlot(ctx, alice.ID, 7)
+	requireCode(t, err, protocol.CodeInsufficient)
+
+	if _, err := env.store.UpdateAccount(ctx, alice.ID, func(a *domain.Account) error {
+		a.Level = 3
+		a.Coins = 1000
+		return nil
+	}); err != nil {
+		t.Fatalf("准备账号失败: %v", err)
+	}
+	result, err = env.farm.UnlockPlot(ctx, alice.ID, 7)
+	if err != nil {
+		t.Fatalf("解锁第 8 块失败: %v", err)
+	}
+	if result.Cost != 450 || result.Player.Coins != 550 {
+		t.Fatalf("第 8 块结算异常: cost=%d coins=%d", result.Cost, result.Player.Coins)
+	}
+
+	// 第 9 块价格 675→700，550 金币不足。
+	_, err = env.farm.UnlockPlot(ctx, alice.ID, 8)
+	requireCode(t, err, protocol.CodeInsufficient)
+}
+
 func TestFarmFlowAndSteal(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
@@ -97,8 +174,17 @@ func TestFarmFlowAndSteal(t *testing.T) {
 	if !created {
 		t.Fatal("首次登录应创建账号")
 	}
-	if alice.Coins != 100 || alice.PlotCount != 24 || len(alice.Plots) != 24 {
+	if alice.Coins != 100 || alice.PlotCount != 6 || len(alice.Plots) != 24 {
 		t.Fatalf("初始账号数据不符合预期: coins=%d plots=%d/%d", alice.Coins, alice.PlotCount, len(alice.Plots))
+	}
+	unlocked := 0
+	for _, p := range alice.Plots {
+		if p.Unlocked {
+			unlocked++
+		}
+	}
+	if unlocked != 6 {
+		t.Fatalf("初始应解锁 6 块，实际 %d", unlocked)
 	}
 	if alice.Inventory["wheat_seed"] != 5 {
 		t.Fatalf("初始种子数量错误: %d", alice.Inventory["wheat_seed"])
