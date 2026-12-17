@@ -122,7 +122,7 @@ CONSTRAINT fk_inventory_account FOREIGN KEY (account_id) REFERENCES accounts(id)
 ```
 
 - 只存正数；读取过滤 `qty > 0`。
-- 逐物品 upsert，单账号物品量小（<100），不需要批量优化。
+- 保存时按“全量覆盖”落库：同一事务内先 `DELETE FROM inventory_items WHERE account_id=?` 再写入当前快照。只做 upsert 的话，出售把物品卖到 0 后内存删了键、DB 旧行仍在，下次读取会把卖掉的产物还原（0.4.6 修复的 P0）。
 
 ### orders
 

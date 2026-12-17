@@ -466,7 +466,16 @@ func saveAccount(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
 		}
 	}
 
+	// 仓库按“全量覆盖”落库：先清空该账号的仓库行再写入当前快照。
+	// 只做 upsert 的话，出售把某个物品卖到 0 后内存里删了键，DB 里旧行仍在，
+	// 下次读取会把卖掉的产物“还原”回来（线上 P0）。
+	if _, err := tx.ExecContext(ctx, `DELETE FROM inventory_items WHERE account_id = ?`, a.ID); err != nil {
+		return fmt.Errorf("mysql: 清理仓库失败: %w", err)
+	}
 	for itemID, qty := range a.Inventory {
+		if qty <= 0 {
+			continue
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO inventory_items (account_id, item_id, qty, updated_at)
 			 VALUES (?, ?, ?, ?)
