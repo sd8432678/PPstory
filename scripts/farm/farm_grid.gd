@@ -2,14 +2,62 @@ class_name FarmGrid
 extends Node2D
 ## 等距农田网格：TileSet 等距形状，格子 144×84（半格 72×42），4 列 × 6 行共 24 格。
 ## 只负责渲染地块/锁定态/作物与选中态，不发请求、不处理业务规则。
+## 美术：批次 1（assets/art/tiles、assets/art/crops），地块 176×116（含 16px 透明外扩），
+## 菱形在贴图内居中，故 TileSet 不需要额外 texture_origin 偏移。
 
 signal plot_selected(cell: Vector2i)
 
 const SOURCE_ID := 0
-const ATLAS_COORDS := Vector2i(0, 0)
-const CROP_SEEDLING: Texture2D = preload("res://assets/art/placeholder/crop_seedling_PLACEHOLDER.svg")
-const CROP_MATURE: Texture2D = preload("res://assets/art/placeholder/crop_mature_PLACEHOLDER.svg")
-const LOCKED_TILE: Texture2D = preload("res://assets/art/placeholder/locked_iso_PLACEHOLDER.svg")
+## 图集列：0/1=耕地 plow，2/3=干燥 dry，4/5=草地 grass，6/7=湿润 wet
+const ATLAS_PLOW_A := Vector2i(0, 0)
+const ATLAS_PLOW_B := Vector2i(1, 0)
+const ATLAS_GRASS_A := Vector2i(4, 0)
+const ATLAS_GRASS_B := Vector2i(5, 0)
+
+## 作物帧：128×160，底部基线 (64,157)，交付统一缩放 0.398
+const CROP_SCALE := 0.398
+const CROP_OFFSET := Vector2(-64.0, -157.0)
+const CROP_STAGE_COUNT := 4
+const CROP_STAGES := {
+	"wheat": [
+		preload("res://assets/art/crops/crop_wheat_s1.png"),
+		preload("res://assets/art/crops/crop_wheat_s2.png"),
+		preload("res://assets/art/crops/crop_wheat_s3.png"),
+		preload("res://assets/art/crops/crop_wheat_s4.png"),
+	],
+	"carrot": [
+		preload("res://assets/art/crops/crop_carrot_s1.png"),
+		preload("res://assets/art/crops/crop_carrot_s2.png"),
+		preload("res://assets/art/crops/crop_carrot_s3.png"),
+		preload("res://assets/art/crops/crop_carrot_s4.png"),
+	],
+	"corn": [
+		preload("res://assets/art/crops/crop_corn_s1.png"),
+		preload("res://assets/art/crops/crop_corn_s2.png"),
+		preload("res://assets/art/crops/crop_corn_s3.png"),
+		preload("res://assets/art/crops/crop_corn_s4.png"),
+	],
+	"tomato": [
+		preload("res://assets/art/crops/crop_tomato_s1.png"),
+		preload("res://assets/art/crops/crop_tomato_s2.png"),
+		preload("res://assets/art/crops/crop_tomato_s3.png"),
+		preload("res://assets/art/crops/crop_tomato_s4.png"),
+	],
+	"pumpkin": [
+		preload("res://assets/art/crops/crop_pumpkin_s1.png"),
+		preload("res://assets/art/crops/crop_pumpkin_s2.png"),
+		preload("res://assets/art/crops/crop_pumpkin_s3.png"),
+		preload("res://assets/art/crops/crop_pumpkin_s4.png"),
+	],
+	"cabbage": [
+		preload("res://assets/art/crops/crop_cabbage_s1.png"),
+		preload("res://assets/art/crops/crop_cabbage_s2.png"),
+		preload("res://assets/art/crops/crop_cabbage_s3.png"),
+		preload("res://assets/art/crops/crop_cabbage_s4.png"),
+	],
+}
+## 服务端有、批次 1 未交付的作物（potato）先用小麦帧兜底，待美术补图后替换
+const CROP_FALLBACK := "wheat"
 
 @export var columns: int = 4
 @export var rows: int = 6
@@ -17,11 +65,12 @@ const LOCKED_TILE: Texture2D = preload("res://assets/art/placeholder/locked_iso_
 @onready var soil: TileMapLayer = $Soil
 @onready var locked_layer: Node2D = $Locked
 @onready var crops: Node2D = $Crops
-@onready var highlight: Sprite2D = $Highlight
+@onready var highlight: Node2D = $Highlight
 
 var _plots: Array = []          # index -> plot view（Protocol.plot 结构）
 var _by_cell: Dictionary = {}   # Vector2i -> plot view
 var _selected := Vector2i(-1, -1)
+var _stage_key: String = ""     # 作物帧签名，避免每帧重建
 
 func _ready() -> void:
 	highlight.visible = false
@@ -38,8 +87,31 @@ func render_farm(farm: Dictionary) -> void:
 		var plot: Dictionary = plot_any
 		_by_cell[Vector2i(int(plot.get("x", 0)), int(plot.get("y", 0)))] = plot
 	_rebuild_tiles()
-	_rebuild_overlays()
+	_rebuild_locked()
+	_build_crops()
+	_stage_key = _crop_signature()
 	_sync_highlight()
+
+## 每秒调用：生长阶段变化时只重建作物层（不重建地块与锁定标记）
+func refresh_crops() -> void:
+	var key := _crop_signature()
+	if key == _stage_key:
+		return
+	_stage_key = key
+	for child in crops.get_children():
+		child.queue_free()
+	_build_crops()
+
+func _crop_signature() -> String:
+	var parts := PackedStringArray()
+	for plot_any in _plots:
+		if typeof(plot_any) != TYPE_DICTIONARY:
+			continue
+		var plot: Dictionary = plot_any
+		if not bool(plot.get("unlocked", true)) or _display_state(plot) == "empty":
+			continue
+		parts.append("%d:%s:%d" % [int(plot.get("index", 0)), str(plot.get("crop_id", "")), _stage_of(plot)])
+	return "|".join(parts)
 
 func selected_cell() -> Vector2i:
 	return _selected
@@ -81,28 +153,76 @@ func _rebuild_tiles() -> void:
 	soil.clear()
 	for y in rows:
 		for x in columns:
-			soil.set_cell(Vector2i(x, y), SOURCE_ID, ATLAS_COORDS)
+			var cell := Vector2i(x, y)
+			var plot := get_plot(cell)
+			if not plot.is_empty() and not bool(plot.get("unlocked", true)):
+				soil.set_cell(cell, SOURCE_ID, ATLAS_GRASS_A if (x + y) % 2 == 0 else ATLAS_GRASS_B)
+			else:
+				soil.set_cell(cell, SOURCE_ID, ATLAS_PLOW_A if (x + y) % 2 == 0 else ATLAS_PLOW_B)
 
-func _rebuild_overlays() -> void:
+func _rebuild_locked() -> void:
 	for child in locked_layer.get_children():
 		child.queue_free()
-	for child in crops.get_children():
-		child.queue_free()
+	for cell in _by_cell:
+		if not bool(_by_cell[cell].get("unlocked", true)):
+			_add_locked_marker(cell)
 
+func _build_crops() -> void:
 	for cell in _by_cell:
 		var plot: Dictionary = _by_cell[cell]
 		if not bool(plot.get("unlocked", true)):
-			var lock_sprite := Sprite2D.new()
-			lock_sprite.texture = LOCKED_TILE
-			lock_sprite.position = soil.map_to_local(cell)
-			locked_layer.add_child(lock_sprite)
 			continue
-		if str(plot.get("state", "empty")) == "empty":
+		if _display_state(plot) == "empty":
 			continue
-		var crop_sprite := Sprite2D.new()
-		crop_sprite.texture = CROP_MATURE if str(plot.get("state", "")) == "ripe" else CROP_SEEDLING
-		crop_sprite.position = soil.map_to_local(cell) + Vector2(0.0, -6.0)
-		crops.add_child(crop_sprite)
+		var stage := _stage_of(plot)
+		var frames: Array = CROP_STAGES.get(str(plot.get("crop_id", "")), CROP_STAGES[CROP_FALLBACK])
+		var sprite := Sprite2D.new()
+		sprite.texture = frames[clampi(stage - 1, 0, CROP_STAGE_COUNT - 1)]
+		sprite.centered = false
+		sprite.offset = CROP_OFFSET
+		sprite.scale = Vector2.ONE * CROP_SCALE
+		sprite.position = soil.map_to_local(cell)
+		crops.add_child(sprite)
+
+## 锁定地块：草地贴图 + 半透明压暗 + “锁”字标记（批次 1 无锁图标）
+func _add_locked_marker(cell: Vector2i) -> void:
+	var center := soil.map_to_local(cell)
+	var dim := Polygon2D.new()
+	dim.polygon = PackedVector2Array([
+		center + Vector2(0, -42), center + Vector2(72, 0),
+		center + Vector2(0, 42), center + Vector2(-72, 0),
+	])
+	dim.color = Color(0.03, 0.06, 0.04, 0.35)
+	locked_layer.add_child(dim)
+
+	var label := Label.new()
+	label.text = "锁"
+	label.position = center + Vector2(-9, -18)
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	label.add_theme_constant_override("outline_size", 4)
+	locked_layer.add_child(label)
+
+## 服务端只给 growing + ripe_at，这里按校时后的时间推导显示状态
+func _display_state(plot: Dictionary) -> String:
+	var state := str(plot.get("state", "empty"))
+	if state == "growing":
+		var ripe_at := int(plot.get("ripe_at", 0))
+		if ripe_at > 0 and Net.server_now_ms() >= ripe_at:
+			return "ripe"
+	return state
+
+## 生长阶段 1..4：按 planted_at → ripe_at 的进度切帧；拜访视图缺 planted_at 时用第 2 帧
+func _stage_of(plot: Dictionary) -> int:
+	if _display_state(plot) == "ripe":
+		return CROP_STAGE_COUNT
+	var planted_at := int(plot.get("planted_at", 0))
+	var ripe_at := int(plot.get("ripe_at", 0))
+	if planted_at > 0 and ripe_at > planted_at:
+		var progress := clampf(float(Net.server_now_ms() - planted_at) / float(ripe_at - planted_at), 0.0, 1.0)
+		return clampi(int(ceilf(progress * CROP_STAGE_COUNT)), 1, CROP_STAGE_COUNT)
+	return 2
 
 func _sync_highlight() -> void:
 	if _by_cell.has(_selected):

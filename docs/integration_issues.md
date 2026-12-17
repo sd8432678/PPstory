@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 联调时间 | 2026-12-17 |
-| 服务端 | `http://150.158.110.58:8080`，`/healthz` → `version 0.4.0`，`/api/v1/catalog` → `server.version 0.4.0` |
+| 服务端 | `http://150.158.110.58:8080`，`/healthz` 联调期间由 `0.4.0` 升级到 `0.4.1`，`/api/v1/catalog` → `server.version 0.4.1` |
 | 客户端 | Godot 4.5.1 stable，分支 `trae/agent-ff5bcaf7bc3c985e` |
 | 协议依据 | 仓库分支 `trae/agent-6c14666572681060` 的 `docs/api.md`（**v0.3.0**，365 行） |
 | 结论 | 登录 / 农场 / 播种 / 成熟 / 收获 / 订单 / 偷菜 / WS 推送 / 断线重连全部实测通过；**解锁第 7 块被服务端进度卡住，未跑通** |
@@ -69,6 +69,25 @@
 ## P2-2 WS 401 与 token 生命周期
 
 token 失效时 `/ws` 返回 401；客户端已改为“未登录不建连、重连时按当前 token 重算地址”。另：文档写服务端 25s ping、60s 无 pong 断开，实测连接稳定；客户端 20s 应用层 ping + 50s 无 pong 主动重连，重连后退避 1s 起、上限 30s，重连成功先拉 `/farm`、`/orders`，已实测通过。
+
+## P2-3 服务端 0.4.1 作物配置变更未同步文档
+
+联调期间服务端从 0.4.0 升到 0.4.1，`/catalog` 数值变化（实测）：
+
+| 作物 | 生长秒数 | 解锁等级 | 产量 |
+| --- | --- | --- | --- |
+| wheat | 120 | 1 | 3 |
+| carrot | 900 | 2 | 4 |
+| potato | 3600 | 4 | 5 |
+| corn | 14400 | 6 | 6 |
+| tomato | 28800 | 9 | 8 |
+| pumpkin | 57600 | 12 | 8 |
+
+`docs/api.md`（0.3.0）仍写 wheat 20s、carrot 45s 等旧值。客户端只用 `ripe_at` / `remain_seconds` 倒计时，不硬编码生长时间，因此不受影响；但数值验收需要文档同步。
+
+## P2-4 美术与服务端作物清单不一致
+
+美术批次 1 交付 6 种作物：`wheat/carrot/corn/tomato/pumpkin/cabbage`；服务端 0.4.1 的作物是 `wheat/carrot/corn/tomato/potato/pumpkin`。即**有 `potato` 无美术、有 `cabbage` 无服务端配置**。客户端当前对 `potato` 用小麦帧兜底并已在 ReadMe 标注，需要美术补 `potato` 四阶段（或服务端确认删除 potato）。
 
 ## 实测通过项（供服务端对照）
 

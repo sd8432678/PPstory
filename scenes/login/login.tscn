@@ -53,7 +53,7 @@ text = "服务端地址"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(420, 0)
 layout_mode = 2
-placeholder_text = "http://127.0.0.1:8080"
+placeholder_text = "http://150.158.110.58:8080"
 
 [node name="NickLabel" type="Label" parent="Center/Panel/Margin/VBox"]
 layout_mode = 2
@@ -86,5 +86,5 @@ autowrap_mode = 3
 [node name="Note" type="Label" parent="Center/Panel/Margin/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
-text = "占位资源提示：贴图、图标、UI 均为 PLACEHOLDER，非正式美术。"
+text = "美术：地块与作物已接入批次 1 正式资源；UI 图标与角色帧待后续批次。"
 autowrap_mode = 3

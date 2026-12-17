@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="PPstory"
-config/description="农场游戏客户端（2D 等距 / PC Windows 优先）。阶段 1：登录 → 农场 → 播种 → 收获。所有美术与 UI 均为占位资源（PLACEHOLDER）。"
+config/description="农场游戏客户端（2D 等距 / PC Windows 优先）。阶段 1：登录 → 农场 → 播种 → 收获。地块与作物使用美术批次 1 资源，UI 图标/角色待后续批次。"
 run/main_scene="res://scenes/login/login.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 config/icon="res://icon.svg"
@@ -37,4 +37,5 @@ network/request_timeout=10.0
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0
 environment/defaults/default_clear_color=Color(0.129412, 0.168627, 0.109804, 1)

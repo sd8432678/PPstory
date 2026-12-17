@@ -87,6 +87,8 @@ func _process(delta: float) -> void:
 		_last_tick_second = second
 		if _mark_ripened_plots():
 			_grid.render_farm(_farm)
+		else:
+			_grid.refresh_crops()
 		_update_action_bar()
 
 	if _refresh_pending and not _busy:

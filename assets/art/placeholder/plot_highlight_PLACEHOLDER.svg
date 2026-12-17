@@ -1,7 +1,0 @@
-<svg width="144" height="84" viewBox="0 0 144 84" xmlns="http://www.w3.org/2000/svg">
-  <!-- PLACEHOLDER：等距地块选中边框 144×84，非正式美术资源 -->
-  <path d="M72 2 L141 42 L72 82 L3 42 Z" fill="#ffe08a" fill-opacity="0.10" stroke="#ffe08a" stroke-width="4" stroke-linejoin="round"/>
-  <path d="M72 12 L131 42 L72 72 L13 42 Z" fill="none" stroke="#ffe08a" stroke-width="1.5" opacity="0.55"/>
-  <!-- 洋红角标：占位资源标识，接入正式美术时删除 -->
-  <path d="M144 0v16L128 0Z" fill="#ff00d4" opacity="0.85"/>
-</svg>

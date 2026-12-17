@@ -2,8 +2,8 @@
 
 农场游戏客户端工程（Godot 4.5.1 / 2D 等距 / PC Windows 优先）。
 
-当前阶段：**阶段 1（协议 v1，真实服务端联调）**——游客登录 → 农场快照（24 格：6 格解锁 / 18 格锁定）→ 锁定地块解锁购买 → 播种 → 成熟 → 收获 → 订单交付 → 邻居农场偷菜 → WebSocket 推送 / 断线重连。
-所有美术与 UI 仍为占位资源，标注 `PLACEHOLDER`。
+当前阶段：**阶段 1（协议 v1，真实服务端联调）+ 美术批次 1**——游客登录 → 农场快照（24 格：6 格解锁 / 18 格锁定）→ 锁定地块解锁购买 → 播种 → 成熟 → 收获 → 订单交付 → 邻居农场偷菜 → WebSocket 推送 / 断线重连。
+地块与作物已替换为美术批次 1 正式资源；UI 图标与角色帧待后续批次接入。
 
 > 真实服务端联调结论与阻塞项见 [docs/integration_issues.md](docs/integration_issues.md)：除“解锁第 7 块”外全部跑通；该步骤被服务端经验/种子经济卡住（新账号无法达到 Lv.3）。
 
@@ -86,13 +86,15 @@ PPstory/
 ├─ project.godot              # 主场景、窗口、ppstory 网络配置、Net/Ws 自动加载
 ├─ export_presets.cfg         # Windows Desktop 导出预设
 ├─ assets/
-│  ├─ art/placeholder/        # 占位美术（PLACEHOLDER 标注 + PLACEHOLDER.txt）
-│  │  ├─ soil_iso_PLACEHOLDER.svg       # 解锁地块 144×84
-│  │  ├─ locked_iso_PLACEHOLDER.svg     # 锁定地块 144×84（灰色 + 锁）
-│  │  ├─ plot_highlight_PLACEHOLDER.svg # 选中描边 144×84
-│  │  ├─ crop_seedling_PLACEHOLDER.svg  # 幼苗 48×56
-│  │  └─ crop_mature_PLACEHOLDER.svg    # 成熟作物 56×64
-│  └─ tiles/farm_tileset_PLACEHOLDER.tres  # TileSet isometric，tile_size 144×84
+│  ├─ art/
+│  │  ├─ tiles/               # 地块 176×116（144×84 菱形 + 16px 透明外扩）
+│  │  │  └─ tiles_atlas.png   # 8 格图集：plow/dry/grass/wet × 2 变体
+│  │  ├─ crops/               # 6 作物 × 4 阶段，128×160，底部基线 (64,157)
+│  │  ├─ props/               # 装饰 34 件（批次 1 交付，暂未接入场景）
+│  │  ├─ ui/                  # UI 图标 10 件（暂未接入 HUD）
+│  │  ├─ characters/          # 农夫四向静帧（暂未接入）
+│  │  └─ manifest.json        # 美术交付清单（尺寸/锚点/说明）
+│  └─ tiles/farm_tileset.tres # TileSet isometric，tile_size 144×84，region 176×116
 ├─ scenes/
 │  ├─ login/login.tscn        # 游客登录页
 │  └─ farm/
@@ -114,16 +116,22 @@ PPstory/
 └─ docs/verification_*.png    # 实跑验证截图（Godot 忽略该目录）
 ```
 
-## 美术规格与占位资源
+## 美术资源（批次 1）
 
-- 等距 2D：格子 **144×84**，半格 **72×42**，TileSet `tile_shape = isometric`；24 格固定网格。
-- 锁定地块使用独立占位贴图（灰底 + 锁图标），与解锁地块形态一致，仅外观区分。
-- 占位识别：目录名、`_PLACEHOLDER` 文件名、洋红小三角、HUD/登录页文案、`PLACEHOLDER.txt`。
-- 替换正式美术：保持同名同尺寸（或同步改 TileSet `tile_size`），去掉 `_PLACEHOLDER` 后缀与洋红角标。
+来源：分支 `trae/art-batch1`（commit `69541ba`，80 张 PNG + `manifest.json`）。
+
+- **地块**：源图 176×116 = 144×84 菱形 + 四周 16px 透明外扩；菱形在贴图内居中，因此 TileSet 的 `texture_origin` 保持 `(0,0)`（交付说明里的“+16”指外扩像素，不是偏移量；已用格心洋红点验证对齐）。
+- **TileSet**：`assets/tiles/farm_tileset.tres`，`tile_shape = isometric`、`tile_size = 144×84`、`texture_region_size = 176×116`；8 格图集 `tiles_atlas.png`（plow/dry/grass/wet × a/b）。
+  - 已解锁：`plow`（a/b 按格交替）；锁定：`grass`（a/b 交替）+ 半透明压暗 + “锁”字标记。
+- **作物**：128×160，底部基线 `(64,157)`；`Sprite2D.centered = false`、`offset = (-64,-157)`、`scale = 0.398`，落点为地块菱形中心。
+  - 四阶段按 `planted_at → ripe_at` 进度切帧（1..4），成熟固定第 4 帧；拜访他人农场缺 `planted_at` 时用第 2 帧。
+  - 帧表在 `scripts/farm/farm_grid.gd` 的 `CROP_STAGES`，服务端 0.4.1 的 `potato` 暂无美术（批次 1 交付的是 `cabbage`），先用小麦帧兜底并标注。
+- **导入参数**：Lossless（`compress/mode=0`）、关闭 mipmap、关闭 Fix Alpha Border、`detect_3d/compress_to=0`、全局默认纹理过滤 Nearest。
+- **未接入**：`props`（34 件装饰）、`ui`（10 件图标）、`characters`（四向静帧）；选中高亮改为 `Polygon2D + Line2D` 菱形描边，不依赖占位贴图。
 
 ## 验证记录
 
-Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端 0.4.0**实跑：
+Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端**实跑（联调期间服务端从 0.4.0 升到 0.4.1，作物时长改为 wheat 120s 等；客户端只依赖 `ripe_at`，无需改代码）：
 
 - 主流程 **33 项断言全部通过**（登录 → 6/18 → 锁定弹窗 → 播种 → 成熟 → 收获 6 块 → 订单交付 2 单 → 偷菜 → WS 推送）；
 - 断线重连专项 **10 项断言全部通过**（强制断开 → 自动重连 → 重连后全量刷新 → 校时偏差 0ms）；
@@ -135,7 +143,7 @@ Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端 0.4.0**实跑：
 | 24 格中 6 格解锁 / 18 格锁定带锁标记 | 通过 |
 | 点击锁定地块弹出真实条件（第 7 块 Lv.3 / 300 金币） | 通过 |
 | 等级不足时确认按钮置灰并提示原因 | 通过 |
-| 播种 → 倒计时（server_time，剩 16 秒）→ 成熟 → 收获 6/6 | 通过 |
+| 播种 → 倒计时（server_time）→ 成熟 → 收获 6/6 | 通过 |
 | 订单交付 2 单：金币 200 → 347 | 通过 |
 | 邻居农场偷菜：获得小麦 ×1 | 通过 |
 | WS 已连接，收到 `farm.updated` / `account.updated` / `orders.updated` | 通过 |
@@ -144,12 +152,25 @@ Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端 0.4.0**实跑：
 
 截图：[农场 6/18 锁定](docs/verification_real_01_farm_locked.png)、[解锁弹窗](docs/verification_real_02_unlock_dialog.png)、[播种倒计时](docs/verification_real_03_planted_countdown.png)、[成熟](docs/verification_real_04_ripe.png)、[收获](docs/verification_real_05_harvested.png)、[订单](docs/verification_real_06_orders.png)、[订单交付](docs/verification_real_07_order_delivered.png)、[解锁被等级阻塞](docs/verification_real_08_unlock_blocked_by_level.png)、[偷菜](docs/verification_real_09_steal.png)、[WS 推送](docs/verification_real_10_ws_events.png)、[断线重连](docs/verification_real_11_ws_reconnect.png)。
 
-> 历史 mock 截图：`docs/verification_01..06_*.png`（仅存档，结论以真实服务端截图为准）。
+> 以上 `verification_real_*` 截图拍摄于占位美术阶段，仅作流程存档；当前美术见下方批次 1 验收图。
+
+### 美术批次 1 验收
+
+| 验证项 | 结果 |
+| --- | --- |
+| 24 格拼装：4×6、6 格耕地 + 18 格草地锁定，无透明缝隙/错位 | 通过（含 2× 放大接缝检查） |
+| TileSet：region 176×116、tile 144×84、菱形居中，`texture_origin=(0,0)` 对齐 | 通过 |
+| 6 种作物 × 4 阶段同基线（底边 (64,157)、scale 0.398） | 通过 |
+| 实机（真实服务端）：6 块小麦同屏出现阶段 4/3/3/2/1/1 | 通过 |
+| 无网络写操作时作物阶段自动推进（1→2，每秒按 `ripe_at` 刷新） | 通过 |
+| 锁定地块：草地 + 压暗 + “锁”字标记；点击弹出真实解锁条件 | 通过 |
+
+截图：[24 格拼装](docs/verification_art_01_tiles_24.png)、[6 作物 × 4 阶段](docs/verification_art_02_crop_stages.png)、[实机锁定地块](docs/verification_art_03_farm_locked_tiles.png)、[实机四阶段](docs/verification_art_04_farm_stages_ingame.png)、[阶段自动推进](docs/verification_art_05_farm_stage_progress.png)、[实机成熟](docs/verification_art_06_farm_ripe_ingame.png)、[解锁弹窗](docs/verification_art_07_unlock_dialog.png)。
 
 ## 未包含（后续）
 
 - 解锁第 7 块的完整成功链路：等服务端提供种子补给/经验曲线调整或测试账号等级后复测。
-- 服务端 `docs/api.md` 升级到 0.4.0 后的逐字段对齐（作物、等级、`plot_unlocks`、错误码表）。
-- 完整作物/仓库/出售、成长时间表、等级经验展示。
-- 正式 UI 与美术资源、音频、存档。
+- 服务端 `docs/api.md` 升级到 0.4.x 后的逐字段对齐（作物/等级/`plot_unlocks`/错误码表）。
+- `potato` 作物美术（批次 1 交付的是 `cabbage`）、`props`/`ui`/`characters` 接入。
+- 完整仓库/出售、等级经验展示、音频与存档。
 - Android 适配与出包、热更。
