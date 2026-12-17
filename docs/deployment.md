@@ -2,7 +2,8 @@
 
 - 服务器：`150.158.110.58`（OpenCloudOS 9.6）
 - 部署方式：systemd（非容器）
-- 版本：服务端 `0.4.0`，MySQL `8.4.13`，Redis `7.2.15`
+- 版本：线上 `0.4.0`；代码 `0.4.1` 待部署（SSH 22 端口当前不可达，见第 7 节）
+- MySQL `8.4.13`，Redis `7.2.15`
 - 部署时间：2026-12-17（CST）
 
 ## 1. 目录与文件
@@ -107,3 +108,16 @@ systemctl start ppstory-server
 - 倒计时用响应里的 `server_time` 校准，结算以服务端返回为准。
 - 当前作物生长时间为联调值（20/45/90/180 秒），上线前需调整。
 - WebSocket 断线后指数退避重连，重连成功先拉一次 `/farm` 与 `/orders` 校准。
+
+## 7. 0.4.1 待部署（当前阻塞）
+
+代码已提交（commit `f6bc786`，分支 `trae/agent-6c14666572681060`），单测全绿，二进制已按 `0.4.1` 构建。
+**当前 SSH `150.158.110.58:22` 从自动部署环境连接超时**（8080 正常返回 0.4.0），因此以下步骤尚未执行：
+
+1. 备份：`mysqldump --single-transaction --routines ppstory > /root/ppstory-deploy/backups/ppstory_before_0.4.1_$(date +%F_%H%M).sql`，并 `cp -p /opt/ppstory/bin/ppstory-server{,.prev}`。
+2. 迁移（按序）：`0006_order_reward_exp.sql`、`0007_recalc_account_level.sql`、`0008_newbie_chain.sql`。
+3. 替换二进制（`-ldflags "-X main.version=0.4.1"`）→ `systemctl restart ppstory-server`。
+4. 核对：`curl 127.0.0.1:8080/healthz` 应为 `0.4.1`；`journalctl -u ppstory-server -n 50` 无断言失败。
+5. 清理测试账号：`device_id LIKE 'e2e_8iim11uh_%'`，先删 `steal_records` 再删 `accounts`，复核残留 0。
+
+SSH 恢复后按上述顺序执行即可；断言失败会直接拒绝启动，不会带错误配置上线。
