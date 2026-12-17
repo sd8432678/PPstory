@@ -95,14 +95,14 @@ Redis 7.2 已接入，配置见 `redis` 段（`addr` 为空时退回内存实现
 | 偷菜冷却 | `ppstory:cd:steal:<account_id>` | `SET NX EX 5s`，多实例共享 |
 | 幂等结果 | `ppstory:idem:<account>:<pathHash>:<key>` | JSON 结果，10min |
 | 幂等处理锁 | `ppstory:idem:lock:...` | `SET NX EX 30s`，防并发重复结算 |
-| 在线状态 | `ppstory:presence:online` | ZSet，member=`account|instance`，score=过期时间，TTL 90s |
+| 在线状态 | `ppstory:online:<account>|<instance>` | string，TTL 90s，心跳续期，计数用 SCAN |
 | 事件通道 | `ppstory:events` | Pub/Sub，跨实例推送 |
 
 行为约定：
 
 1. 幂等：先查结果，命中直接重放；未命中用 SETNX 抢锁，后到请求最多等待 5s；5xx 释放锁允许重试。
 2. Redis 不可用时**失败关闭**：登录、写接口返回错误，不降级为无幂等/无冷却，以免重复结算。
-3. 在线状态以心跳（25s ping）续期，连接断开即 ZREM；多实例按 `account|instance` 去重。
+3. 在线状态以心跳（25s ping）续期，连接断开即删除；多实例按 `account|instance` 去重。
 4. WebSocket 事件同时本地分发与 Redis 发布，Origin 相同的消息忽略，避免重复推送。
 5. 后续如需排行榜、农场热缓存，可继续用 ZSet/string 扩展，键前缀统一 `ppstory:`。
 

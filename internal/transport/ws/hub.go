@@ -210,6 +210,10 @@ func (h *Hub) markOnline(accountID string) {
 	defer cancel()
 	if err := h.presence.Online(ctx, accountID, h.instanceID, presenceTTL); err != nil {
 		h.logger.Warn("写入在线状态失败", "account_id", accountID, "error", err)
+		return
+	}
+	if n, err := h.presence.Count(ctx); err == nil {
+		h.logger.Info("在线人数更新", "account_id", accountID, "online", n)
 	}
 }
 

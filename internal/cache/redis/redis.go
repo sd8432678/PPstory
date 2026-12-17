@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
@@ -138,25 +137,35 @@ func (c *Cache) Release(ctx context.Context, key string) error {
 }
 
 // --- 在线状态 ---
+// 每个连接一条带 TTL 的 string 键，按账号+实例区分，天然支持多实例与自动过期。
 
-const onlineKey = "online"
+const onlineKind = "online"
+
+func (c *Cache) onlineKey(accountID, instanceID string) string {
+	return c.key(onlineKind, accountID+"|"+instanceID)
+}
 
 func (c *Cache) Online(ctx context.Context, accountID, instanceID string, ttl time.Duration) error {
-	member := accountID + "|" + instanceID
-	score := float64(time.Now().Add(ttl).UnixMilli())
-	return c.client.ZAdd(ctx, c.key("presence", onlineKey), goredis.Z{Score: score, Member: member}).Err()
+	return c.client.Set(ctx, c.onlineKey(accountID, instanceID), "1", ttl).Err()
 }
 
 func (c *Cache) Offline(ctx context.Context, accountID, instanceID string) error {
-	member := accountID + "|" + instanceID
-	return c.client.ZRem(ctx, c.key("presence", onlineKey), member).Err()
+	return c.client.Del(ctx, c.onlineKey(accountID, instanceID)).Err()
 }
 
 func (c *Cache) Count(ctx context.Context) (int64, error) {
-	zkey := c.key("presence", onlineKey)
-	// 清理过期成员后再统计。
-	if err := c.client.ZRemRangeByScore(ctx, zkey, "-inf", strconv.FormatInt(time.Now().UnixMilli(), 10)).Err(); err != nil {
-		return 0, err
+	pattern := c.prefix + ":" + onlineKind + ":*"
+	var cursor uint64
+	var count int64
+	for {
+		keys, next, err := c.client.Scan(ctx, cursor, pattern, 200).Result()
+		if err != nil {
+			return 0, err
+		}
+		count += int64(len(keys))
+		cursor = next
+		if cursor == 0 {
+			return count, nil
+		}
 	}
-	return c.client.ZCard(ctx, zkey).Result()
 }

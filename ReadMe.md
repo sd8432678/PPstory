@@ -41,6 +41,7 @@ export PPSTORY_MYSQL_DSN='ppstory:ppstory@tcp(127.0.0.1:3306)/ppstory?charset=ut
 - [接口与协议初稿](docs/api.md)：HTTP/WebSocket 取舍、接口清单、错误码、Godot 接入建议
 - [数据模型初稿](docs/data-model.md)：核心结构、结算不变量、MySQL 表与索引
 - [云服务器 MySQL/Redis 部署记录](docs/server-provision.md)：盘点、安装、验证、凭据路径与回滚
+- [服务部署与客户端联调](docs/deployment.md)：systemd、日志、备份回滚、API Base 与注意事项
 - 建表脚本：[deploy/sql/0001_init.sql](deploy/sql/0001_init.sql)
 
 ## 验证状态
@@ -53,6 +54,8 @@ export PPSTORY_MYSQL_DSN='ppstory:ppstory@tcp(127.0.0.1:3306)/ppstory?charset=ut
 | 实际启动 + curl 全链路 | 通过（登录/种植/收获/偷菜/订单/记录/邻居） |
 | WebSocket | 通过（hello / ping-pong / farm.updated / steal.received） |
 | MySQL 仓储实机验证 | 通过：150.158.110.58 上 MySQL 8.4.13 完成建表、注册/播种/收获/订单落库验证 |
+| Redis 7.2 实机验证 | 通过：会话、幂等、偷菜冷却、在线状态与跨实例事件均已接入 |
+| systemd 部署 | 通过：服务 active+enabled，8080 可访问，日志 `journalctl -u ppstory-server` |
 
 真实 MySQL 联调前需要确认实例、账号权限与备份策略。
 
