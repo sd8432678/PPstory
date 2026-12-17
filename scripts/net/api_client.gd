@@ -23,6 +23,8 @@ const PATH_LOGOUT := "/api/v1/auth/logout"
 const PATH_FARM := "/api/v1/farm"
 const PATH_ORDERS := "/api/v1/orders"
 const PATH_CATALOG := "/api/v1/catalog"
+const PATH_SEED_SHOP := "/api/v1/shop/seeds"
+const PATH_SEED_BUY := "/api/v1/shop/seeds/buy"
 
 var base_url: String = DEFAULT_BASE_URL
 var request_timeout: float = 10.0
@@ -119,6 +121,14 @@ func steal(account_id: String, plot_index: int) -> Dictionary:
 
 func fetch_catalog() -> Dictionary:
 	return await _request(HTTPClient.METHOD_GET, PATH_CATALOG)
+
+## 种子商店（0.4.3）：服务端按等级过滤，返回 price / owned
+func fetch_seed_shop() -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, PATH_SEED_SHOP)
+
+## 购买种子：{crop_id, qty}，写请求自动带幂等键
+func buy_seeds(crop_id: String, qty: int) -> Dictionary:
+	return await _request(HTTPClient.METHOD_POST, PATH_SEED_BUY, {"crop_id": crop_id, "qty": qty})
 
 # ---------------------------------------------------------------- 内部实现
 

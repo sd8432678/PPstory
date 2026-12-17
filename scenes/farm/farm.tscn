@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/farm/farm_scene.gd" id="1_scene"]
 [ext_resource type="PackedScene" path="res://scenes/farm/farm_grid.tscn" id="2_grid"]
 [ext_resource type="Theme" path="res://ui/theme/ppstory_ui_theme.tres" id="3_theme"]
 [ext_resource type="PackedScene" path="res://ui/orders_panel.tscn" id="4_orders"]
+[ext_resource type="PackedScene" path="res://ui/seed_shop_panel.tscn" id="5_shop"]
 
 [node name="Farm" type="Node2D"]
 script = ExtResource("1_scene")
@@ -73,6 +74,11 @@ text = "刷新农场"
 unique_name_in_owner = true
 layout_mode = 2
 text = "订单"
+
+[node name="ShopBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "种子商店"
 
 [node name="NeighborBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
@@ -291,4 +297,7 @@ layout_mode = 2
 text = "取消"
 
 [node name="OrdersPanel" parent="HUD/Root" instance=ExtResource("4_orders")]
+unique_name_in_owner = true
+
+[node name="SeedShopPanel" parent="HUD/Root" instance=ExtResource("5_shop")]
 unique_name_in_owner = true

@@ -18,6 +18,7 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _hint_label: Label = %HintLabel
 @onready var _toast_label: Label = %Toast
 @onready var _orders_panel: Control = %OrdersPanel
+@onready var _shop_panel: Control = %SeedShopPanel
 @onready var _neighbor_panel: PanelContainer = %NeighborPanel
 @onready var _neighbor_edit: LineEdit = %NeighborEdit
 @onready var _plant_button: Button = %PlantBtn
@@ -49,6 +50,7 @@ func _ready() -> void:
 	_grid.plot_selected.connect(_on_plot_selected)
 	%RefreshBtn.pressed.connect(_on_refresh_pressed)
 	%OrdersBtn.pressed.connect(_on_orders_pressed)
+	%ShopBtn.pressed.connect(_on_shop_pressed)
 	%NeighborBtn.pressed.connect(_on_neighbor_pressed)
 	%LogoutBtn.pressed.connect(_on_logout_pressed)
 	%LoadNeighborBtn.pressed.connect(_on_load_neighbor_pressed)
@@ -60,6 +62,7 @@ func _ready() -> void:
 	_steal_button.pressed.connect(_on_steal_pressed)
 	_back_button.pressed.connect(_on_back_pressed)
 	_orders_panel.order_delivered.connect(_on_order_delivered)
+	_shop_panel.purchased.connect(_merge_player)
 
 	_toast_label.visible = false
 	_neighbor_panel.visible = false
@@ -245,6 +248,10 @@ func _on_orders_pressed() -> void:
 	_orders_panel.visible = true
 	await _orders_panel.refresh()
 
+func _on_shop_pressed() -> void:
+	var view: Dictionary = _player if not _player.is_empty() else Net.player
+	await _shop_panel.open(view)
+
 func _on_neighbor_pressed() -> void:
 	_neighbor_panel.visible = true
 	_neighbor_edit.grab_focus()
@@ -358,19 +365,20 @@ func _on_ws_event(type: String, data: Dictionary) -> void:
 func _queue_refresh() -> void:
 	_refresh_pending = true
 
-## account.updated 只带 player/inventory，直接合并到顶栏，避免多余请求
+## account.updated / 种子购买只带 player，直接合并到顶栏（邻居视图只更新数据）
 func _merge_player(player_data: Variant) -> void:
 	if typeof(player_data) != TYPE_DICTIONARY:
 		return
 	var raw: Dictionary = player_data
-	if _mode != Mode.MY_FARM:
+	if raw.is_empty():
 		return
 	for key in ["coins", "level", "exp", "plot_count"]:
 		if raw.has(key):
 			_player[key] = raw[key]
 	if raw.has("nickname"):
 		_player["name"] = raw["nickname"]
-	_apply_player_labels()
+	if _mode == Mode.MY_FARM:
+		_apply_player_labels()
 
 func _apply_player_labels() -> void:
 	_player_label.text = "%s · Lv.%d（%s）" % [

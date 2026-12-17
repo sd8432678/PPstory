@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 联调时间 | 2026-12-17 |
-| 服务端 | `http://150.158.110.58:8080`，`/healthz` 联调期间由 `0.4.0` 升级到 `0.4.1`，`/api/v1/catalog` → `server.version 0.4.1` |
+| 服务端 | `http://150.158.110.58:8080`，`/healthz` 联调期间由 `0.4.0` 升级到 `0.4.1` 再到 `0.4.3`（新增种子商店），`/api/v1/catalog` → `server.version 0.4.3` |
 | 客户端 | Godot 4.5.1 stable，分支 `trae/agent-ff5bcaf7bc3c985e` |
 | 协议依据 | 仓库分支 `trae/agent-6c14666572681060` 的 `docs/api.md`（**v0.3.0**，365 行） |
 | 结论 | 登录 / 农场 / 播种 / 成熟 / 收获 / 订单 / 偷菜 / WS 推送 / 断线重连全部实测通过；**解锁第 7 块被服务端进度卡住，未跑通** |
@@ -65,6 +65,16 @@
 - `account.updated`：`{player, inventory}`；
 - `orders.updated`：`{orders}`；
 - `steal.received`：本轮未构造“被偷”场景（偷菜成功一侧已验证），字段 `{record, plots}` 待服务端确认（文档 5 节有写，实测未覆盖）。
+
+## P2-5 服务端 0.4.3 商店接口未写入 `docs/api.md`
+
+0.4.3 新增的种子商店接口目前只在客户端实测确认，文档（0.3.0）中没有：
+
+- `GET /api/v1/shop/seeds` → `{items:[{crop_id,crop_name,seed_item_id,seed_name,unlock_level,price,owned}], total}`，服务端已按玩家等级过滤；
+- `POST /api/v1/shop/seeds/buy`，body `{crop_id, qty}`，需 `Idempotency-Key`，返回 `{player, inventory, bought:{crop_id,item_id,qty,unit_price,cost}}`；
+- 错误：`1001`（缺 crop_id / qty≤0）、`1003`（等级不足，msg 会带所需等级）、`1006`（金币不足）。
+
+注意 `1006` 在文档里写作“种子或物品不足”，实测同时用于 **金币不足**；建议在文档中补一句说明，或拆分独立码，便于客户端区分文案。
 
 ## P2-2 WS 401 与 token 生命周期
 

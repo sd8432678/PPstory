@@ -2,8 +2,8 @@
 
 农场游戏客户端工程（Godot 4.5.1 / 2D 等距 / PC Windows 优先）。
 
-当前阶段：**阶段 1（协议 v1，真实服务端联调）+ 美术批次 1**——游客登录 → 农场快照（24 格：6 格解锁 / 18 格锁定）→ 锁定地块解锁购买 → 播种 → 成熟 → 收获 → 订单交付 → 邻居农场偷菜 → WebSocket 推送 / 断线重连。
-地块与作物已替换为美术批次 1 正式资源；UI 图标与角色帧待后续批次接入。
+当前阶段：**阶段 1（协议 v1，真实服务端联调）+ 美术批次 1 + 种子商店**——游客登录 → 农场快照（24 格：6 格解锁 / 18 格锁定）→ 锁定地块解锁购买 → 种子商店 → 播种 → 成熟 → 收获 → 订单交付 → 邻居农场偷菜 → WebSocket 推送 / 断线重连。
+地块与作物已替换为美术批次 1 正式资源；种子商店对接服务端 0.4.3 线上接口。
 
 > 真实服务端联调结论与阻塞项见 [docs/integration_issues.md](docs/integration_issues.md)：除“解锁第 7 块”外全部跑通；该步骤被服务端经验/种子经济卡住（新账号无法达到 Lv.3）。
 
@@ -50,9 +50,11 @@ WebSocket 地址由 `api_client.gd` 的 `ws_url()` 从同一 Base URL 推导（`
    - 等级或金币不足时按钮置灰并提示原因；
    - 购买成功自动刷新农场与金币，服务端会推送 `farm.updated(reason=unlock)`。
 4. 点击已解锁空地 →「播种（小麦）」；生长中显示按 `server_time` 校准的剩余秒数；成熟后 →「收获」。
-5. 顶栏「订单」→ 查看需求与奖励，`can_complete` 为真才可「交付」；交付后金币/仓库即时刷新。
-6. 顶栏「邻居农场」→ 输入邻居账号 ID → 选中成熟地块 →「偷菜」→「返回我的农场」。
-7. 顶栏显示 `WS 已连接 / 重连中`；断线自动重连（1/2/4…上限 30s），重连成功先拉 `/farm`、`/orders` 全量校准。
+5. 顶栏「种子商店」→ 显示当前等级可购买的种子（名称 / 单价 / 持有量），选择数量后「购买」；
+   成功即时刷新面板金币、持有量与顶栏金币；等级不足的种子服务端不下发（客户端保留置灰兜底），金币不足按 1006 提示差额。
+6. 顶栏「订单」→ 查看需求与奖励，`can_complete` 为真才可「交付」；交付后金币/仓库即时刷新。
+7. 顶栏「邻居农场」→ 输入邻居账号 ID → 选中成熟地块 →「偷菜」→「返回我的农场」。
+8. 顶栏显示 `WS 已连接 / 重连中`；断线自动重连（1/2/4…上限 30s），重连成功先拉 `/farm`、`/orders` 全量校准。
 
 ## 协议与网络层
 
@@ -62,6 +64,8 @@ WebSocket 地址由 `api_client.gd` 的 `ws_url()` 从同一 Base URL 推导（`
 - 鉴权 `Authorization: Bearer <token>`；写请求自动带 `Idempotency-Key`；
 - 地块按 `index`（0–23），`index` ↔ `(x,y)` 按 4 列换算；`state` 取 `empty/growing/ripe`；
 - 玩家字段 `nickname/level/coins/exp/plot_count`；订单 `requirements/reward_coins/can_complete`；
+- 种子商店（0.4.3）：`GET /api/v1/shop/seeds`（按等级过滤，含 `seed_name/price/owned`）、
+  `POST /api/v1/shop/seeds/buy`（`{crop_id, qty}`，幂等，返回 `{player, inventory, bought}`；1003 等级不足 / 1006 金币不足 / 1001 参数错误）；
 - 锁定地块字段 `required_level` / `unlock_cost`（旧名 `unlock_level` / `unlock_coins` 仅作 fallback）；
 - 错误码按文档映射为中文提示（1001–1007、1500），1002 自动回登录页；
 - **倒计时**：`ripe_at - Net.server_now_ms()`，每个 HTTP/WS 响应都用 `server_time` 校准本地偏差，不用本地时间判定成熟；
@@ -98,18 +102,20 @@ PPstory/
 ├─ scenes/
 │  ├─ login/login.tscn        # 游客登录页
 │  └─ farm/
-│     ├─ farm.tscn            # 农场：网格 + 顶栏（含 WS 状态）+ 操作栏 + 解锁/订单/邻居面板
+│     ├─ farm.tscn            # 农场：网格 + 顶栏（含 WS 状态）+ 操作栏 + 解锁/订单/商店/邻居面板
 │     └─ farm_grid.tscn       # 网格：Soil(TileMapLayer) + Locked + Crops + Highlight
 ├─ scripts/
 │  ├─ net/api_client.gd       # HTTP 层（Net）：端点、token、幂等键、重试、server_time 校时
 │  ├─ net/ws_client.gd        # WebSocket（Ws）：心跳、事件分发、指数退避重连
 │  ├─ net/protocol.gd         # 协议适配层：v1 字段归一化、错误码文案
 │  ├─ login/login_screen.gd   # 游客登录流程
-│  ├─ farm/farm_scene.gd      # 农场流程：快照/解锁/播种/收获/订单/偷菜/推送刷新
-│  ├─ farm/farm_grid.gd       # 等距网格渲染（含锁定态）、选中、取景包围盒
-│  └─ ui/orders_panel.gd      # 订单列表与交付
+│  ├─ farm/farm_scene.gd      # 农场流程：快照/解锁/播种/收获/订单/商店/推送刷新
+│  ├─ farm/farm_grid.gd       # 等距网格渲染（含锁定态/作物四阶段）、选中、取景包围盒
+│  ├─ ui/orders_panel.gd      # 订单列表与交付
+│  └─ ui/seed_shop_panel.gd   # 种子商店：列表/数量/购买/错误码文案
 ├─ ui/
 │  ├─ orders_panel.tscn
+│  ├─ seed_shop_panel.tscn
 │  └─ theme/ppstory_ui_theme.tres
 ├─ tools/mock_server.py       # 本地 mock 服务端（仅离线自测，非正式后端）
 ├─ docs/integration_issues.md # 真实服务端联调问题清单（给服务端）
@@ -132,7 +138,7 @@ PPstory/
 
 ## 验证记录
 
-Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端**实跑（联调期间服务端从 0.4.0 升到 0.4.1，作物时长改为 wheat 120s 等；客户端只依赖 `ripe_at`，无需改代码）：
+Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端**实跑（联调期间服务端 0.4.0 → 0.4.1 → 0.4.3：作物时长调整、新增种子商店；客户端倒计时只依赖 `ripe_at`，无需改代码）：
 
 - 主流程 **33 项断言全部通过**（登录 → 6/18 → 锁定弹窗 → 播种 → 成熟 → 收获 6 块 → 订单交付 2 单 → 偷菜 → WS 推送）；
 - 断线重连专项 **10 项断言全部通过**（强制断开 → 自动重连 → 重连后全量刷新 → 校时偏差 0ms）；
@@ -155,6 +161,18 @@ Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端**实跑（联调�
 
 > 以上 `verification_real_*` 截图拍摄于占位美术阶段，仅作流程存档；当前美术见下方批次 1 验收图。
 
+### 种子商店验收（服务端 0.4.3）
+
+| 验证项 | 结果 |
+| --- | --- |
+| `GET /api/v1/shop/seeds` 列表：名称 / 单价 / 持有量，按等级过滤（Lv.1 仅小麦） | 通过 |
+| 购买 2 份：金币 200 → 188，持有 30 → 32，面板与顶栏同步 | 通过 |
+| 数量 99 金币不足：按 1006 提示“还差 406 金币（单价 6 × 99）” | 通过 |
+| 等级不足（直接购买胡萝卜）：服务端 1003，文案“等级不足：该种子需要 Lv2 解锁” | 通过 |
+| 参数错误（qty=0 / 缺 crop_id）：服务端 1001，文案按 1001 提示 | 通过 |
+
+截图：[商店列表](docs/verification_shop_01_list.png)、[购买成功](docs/verification_shop_02_bought.png)、[金币不足](docs/verification_shop_03_coins_error.png)、[等级不足](docs/verification_shop_04_level_error.png)。
+
 ### 美术批次 1 验收
 
 | 验证项 | 结果 |
@@ -173,5 +191,5 @@ Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端**实跑（联调�
 - 解锁第 7 块的完整成功链路：等服务端提供种子补给/经验曲线调整或测试账号等级后复测。
 - 服务端 `docs/api.md` 升级到 0.4.x 后的逐字段对齐（作物/等级/`plot_unlocks`/错误码表）。
 - `props`/`ui`/`characters` 接入（批次 1 已交付，尚未接入场景）。
-- 完整仓库/出售、等级经验展示、音频与存档。
-- Android 适配与出包、热更。
+- 仓库/出售、按作物选择播种（目前播种按钮固定小麦）、等级经验展示。
+- 音频与存档；Android 适配与出包、热更。

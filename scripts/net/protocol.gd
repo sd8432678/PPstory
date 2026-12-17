@@ -168,3 +168,38 @@ static func orders(data: Dictionary) -> Array:
 			if typeof(item_any) == TYPE_DICTIONARY:
 				result.append(order(item_any))
 	return result
+
+## 种子商店（0.4.3）：服务端已按等级过滤，客户端仍保留 unlock_level 以便置灰兜底
+static func seed_shop(data: Dictionary) -> Dictionary:
+	var items: Array = []
+	var raw_items: Variant = data.get("items", [])
+	if typeof(raw_items) == TYPE_ARRAY:
+		for item_any in raw_items:
+			if typeof(item_any) != TYPE_DICTIONARY:
+				continue
+			var item: Dictionary = item_any
+			items.append({
+				"crop_id": str(item.get("crop_id", "")),
+				"crop_name": str(item.get("crop_name", item.get("crop_id", ""))),
+				"seed_item_id": str(item.get("seed_item_id", "")),
+				"seed_name": str(item.get("seed_name", "")),
+				"unlock_level": int(item.get("unlock_level", 1)),
+				"price": int(item.get("price", 0)),
+				"owned": int(item.get("owned", 0)),
+			})
+	return {
+		"items": items,
+		"total": int(data.get("total", items.size())),
+	}
+
+## 购买结果：{player, inventory, bought}；bought 为 {crop_id, item_id, qty, unit_price, cost}
+static func seed_purchase(data: Dictionary) -> Dictionary:
+	var bought: Dictionary = data.get("bought", {}) if typeof(data.get("bought", {})) == TYPE_DICTIONARY else {}
+	return {
+		"player": player(data),
+		"inventory": data.get("inventory", []),
+		"crop_id": str(bought.get("crop_id", "")),
+		"qty": int(bought.get("qty", 0)),
+		"unit_price": int(bought.get("unit_price", 0)),
+		"cost": int(bought.get("cost", 0)),
+	}
