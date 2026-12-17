@@ -32,6 +32,7 @@ func _on_login_pressed() -> void:
 		return
 
 	_status_label.text = "登录成功，进入农场"
+	Ws.connect_ws()
 	get_tree().change_scene_to_file(FARM_SCENE)
 
 func _set_busy(value: bool) -> void:

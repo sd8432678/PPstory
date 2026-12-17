@@ -13,6 +13,7 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _camera: Camera2D = $Camera2D
 @onready var _player_label: Label = %PlayerLabel
 @onready var _gold_label: Label = %GoldLabel
+@onready var _ws_label: Label = %WsLabel
 @onready var _selection_label: Label = %SelectionLabel
 @onready var _hint_label: Label = %HintLabel
 @onready var _toast_label: Label = %Toast
@@ -37,9 +38,14 @@ var _toast_left: float = 0.0
 var _unlock_index: int = -1
 var _unlock_level: int = 1
 var _unlock_coins: int = 0
+var _refresh_pending: bool = false
+var _last_tick_second: int = -1
 
 func _ready() -> void:
 	Net.unauthorized.connect(_on_unauthorized)
+	Ws.connected.connect(_on_ws_connected)
+	Ws.disconnected.connect(_on_ws_disconnected)
+	Ws.ws_event.connect(_on_ws_event)
 	_grid.plot_selected.connect(_on_plot_selected)
 	%RefreshBtn.pressed.connect(_on_refresh_pressed)
 	%OrdersBtn.pressed.connect(_on_orders_pressed)
@@ -53,15 +59,18 @@ func _ready() -> void:
 	_harvest_button.pressed.connect(_on_harvest_pressed)
 	_steal_button.pressed.connect(_on_steal_pressed)
 	_back_button.pressed.connect(_on_back_pressed)
+	_orders_panel.order_delivered.connect(_on_order_delivered)
 
 	_toast_label.visible = false
 	_neighbor_panel.visible = false
 	_unlock_panel.visible = false
+	_ws_label.text = Ws.status_text()
 	_update_action_bar()
 
 	if not Net.is_logged_in():
 		_go_login()
 		return
+	Ws.ensure_connected()
 	await _enter_my_farm()
 
 func _process(delta: float) -> void:
@@ -69,6 +78,52 @@ func _process(delta: float) -> void:
 		_toast_left -= delta
 		if _toast_left <= 0.0:
 			_toast_label.visible = false
+
+	_ws_label.text = Ws.status_text()
+
+	# 倒计时只用 server_time 校准后的时间；每秒推进一次成熟判定与文案
+	var second := int(Net.server_now_ms() / 1000)
+	if second != _last_tick_second:
+		_last_tick_second = second
+		if _mark_ripened_plots():
+			_grid.render_farm(_farm)
+		_update_action_bar()
+
+	if _refresh_pending and not _busy:
+		_refresh_pending = false
+		await _load_farm(_neighbor_id if _mode == Mode.NEIGHBOR else "")
+
+## 把 ripe_at 已到的生长中地块切到 ripe（服务端状态由 ripe_at 推导）
+func _mark_ripened_plots() -> bool:
+	var changed := false
+	var now := Net.server_now_ms()
+	for plot_any in _farm.get("plots", []):
+		if typeof(plot_any) != TYPE_DICTIONARY:
+			continue
+		var plot: Dictionary = plot_any
+		if str(plot.get("state", "")) != "growing":
+			continue
+		var ripe_at := int(plot.get("ripe_at", 0))
+		if ripe_at > 0 and now >= ripe_at:
+			plot["state"] = "ripe"
+			changed = true
+	return changed
+
+## 地块显示状态：服务端可能只给 growing + ripe_at，客户端按校时后的时间推导
+func _plot_state(plot: Dictionary) -> String:
+	var state := str(plot.get("state", "empty"))
+	if state == "growing":
+		var ripe_at := int(plot.get("ripe_at", 0))
+		if ripe_at > 0 and Net.server_now_ms() >= ripe_at:
+			return "ripe"
+	return state
+
+## 剩余秒数：优先 ripe_at 与 server_time 的差值；缺字段时退回服务端 remain_seconds
+func _remain_seconds(plot: Dictionary) -> int:
+	var ripe_at := int(plot.get("ripe_at", 0))
+	if ripe_at <= 0:
+		return maxi(int(plot.get("remain_seconds", 0)), 0)
+	return maxi(int(ceil((ripe_at - Net.server_now_ms()) / 1000.0)), 0)
 
 # ---------------------------------------------------------------- 流程
 
@@ -78,6 +133,7 @@ func _enter_my_farm() -> void:
 	await _load_farm("")
 
 func _load_farm(target_id: String) -> void:
+	_refresh_pending = false
 	_set_busy(true)
 	var result: Dictionary
 	if target_id == "":
@@ -106,7 +162,11 @@ func _apply_farm(farm: Dictionary) -> void:
 			int(player.get("level", 1)),
 			str(player.get("id", "-")),
 		]
-		_gold_label.text = "金币 %d" % int(player.get("coins", 0))
+		_gold_label.text = "金币 %d · 地块 %d/%d" % [
+			int(player.get("coins", 0)),
+			int(farm.get("plot_count", 0)),
+			Protocol.PLOT_COUNT,
+		]
 	else:
 		_player_label.text = "邻居 · %s · Lv.%d" % [str(player.get("name", "邻居")), int(player.get("level", 1))]
 		_gold_label.text = "金币 —"
@@ -140,8 +200,8 @@ func _on_plot_selected(_cell: Vector2i) -> void:
 
 func _open_unlock_dialog(plot: Dictionary) -> void:
 	_unlock_index = int(plot.get("index", -1))
-	_unlock_level = int(plot.get("unlock_level", 1))
-	_unlock_coins = int(plot.get("unlock_coins", 0))
+	_unlock_level = int(plot.get("required_level", 1))
+	_unlock_coins = int(plot.get("unlock_cost", 0))
 	_unlock_info.text = "地块 #%d · 需要等级 Lv.%d · 花费 %d 金币" % [_unlock_index + 1, _unlock_level, _unlock_coins]
 
 	var level_now := int(_player.get("level", 1))
@@ -163,12 +223,16 @@ func _on_unlock_confirm_pressed() -> void:
 		return
 	_set_busy(true)
 	var result: Dictionary = await Net.unlock_plot(index)
-	_set_busy(false)
 	if not bool(result.get("ok", false)):
+		_set_busy(false)
+		# 服务端会返回具体原因：1003 等级不足 / 1006 金币不足 / 1005 重复解锁 / 1004 越界
 		_toast("解锁失败：" + str(result.get("msg", "")))
+		await _load_farm("")
 		return
+	var data: Dictionary = result.get("data", {})
+	var cost := int(data.get("cost", _unlock_coins))
 	await _load_farm("")
-	_toast("地块 #%d 已解锁" % (index + 1))
+	_toast("地块 #%d 已解锁（花费 %d 金币）" % [index + 1, cost])
 
 # ---------------------------------------------------------------- 交互
 
@@ -204,7 +268,7 @@ func _on_back_pressed() -> void:
 
 func _on_plant_pressed() -> void:
 	var plot := _selected_plot()
-	if plot.is_empty() or not bool(plot.get("unlocked", true)) or str(plot.get("state", "")) != "empty":
+	if plot.is_empty() or not bool(plot.get("unlocked", true)) or _plot_state(plot) != "empty":
 		return
 	_set_busy(true)
 	var result: Dictionary = await Net.plant(int(plot.get("index", 0)), DEFAULT_CROP_ID)
@@ -212,7 +276,7 @@ func _on_plant_pressed() -> void:
 
 func _on_harvest_pressed() -> void:
 	var plot := _selected_plot()
-	if plot.is_empty() or str(plot.get("state", "")) != "ripe":
+	if plot.is_empty() or _plot_state(plot) != "ripe":
 		return
 	_set_busy(true)
 	var result: Dictionary = await Net.harvest(int(plot.get("index", 0)))
@@ -220,7 +284,7 @@ func _on_harvest_pressed() -> void:
 
 func _on_steal_pressed() -> void:
 	var plot := _selected_plot()
-	if plot.is_empty() or str(plot.get("state", "")) != "ripe":
+	if plot.is_empty() or _plot_state(plot) != "ripe":
 		return
 	_set_busy(true)
 	var result: Dictionary = await Net.steal(_neighbor_id, int(plot.get("index", 0)))
@@ -234,16 +298,91 @@ func _handle_write_result(result: Dictionary, success_message: String) -> void:
 	await _load_farm(_neighbor_id if _mode == Mode.NEIGHBOR else "")
 	_toast(success_message)
 
+func _on_order_delivered() -> void:
+	# 交付后金币/仓库变化：拉一次自己的农场（邻居视图下不打断当前画面）
+	if _mode == Mode.MY_FARM:
+		await _load_farm("")
+		var player: Dictionary = _farm.get("player", {})
+		_toast("订单已交付 · 金币 %d" % int(player.get("coins", 0)))
+
 func _on_logout_pressed() -> void:
+	Ws.disconnect_ws()
 	await Net.logout()
 	_go_login()
 
 func _on_unauthorized() -> void:
+	Ws.disconnect_ws()
 	_toast("登录状态失效，请重新登录")
 	_go_login()
 
 func _go_login() -> void:
 	get_tree().change_scene_to_file(LOGIN_SCENE)
+
+# ---------------------------------------------------------------- WebSocket 推送
+
+func _on_ws_connected(reconnected: bool) -> void:
+	_ws_label.text = Ws.status_text()
+	if not reconnected:
+		return
+	# 推送队列可能丢弃事件，重连成功必须按文档做全量校准
+	_toast("连接已恢复，正在同步…")
+	if _mode == Mode.MY_FARM:
+		_queue_refresh()
+	if _orders_panel.visible:
+		await _orders_panel.refresh()
+
+func _on_ws_disconnected() -> void:
+	_ws_label.text = Ws.status_text()
+
+func _on_ws_event(type: String, data: Dictionary) -> void:
+	match type:
+		"farm.updated":
+			var reason := str(data.get("reason", ""))
+			if _mode == Mode.MY_FARM and not _busy:
+				_queue_refresh()
+			elif reason != "":
+				push_warning("收到农场推送（邻居视图暂不刷新）：%s" % reason)
+		"steal.received":
+			var record: Dictionary = data.get("record", {}) if typeof(data.get("record", {})) == TYPE_DICTIONARY else {}
+			_toast("%s 偷了你 %d 份作物" % [
+				str(record.get("thief_nickname", "邻居")), int(record.get("qty", 0)),
+			])
+			if _mode == Mode.MY_FARM:
+				_queue_refresh()
+		"account.updated":
+			_merge_player(data.get("player", {}))
+		"orders.updated":
+			if _orders_panel.visible:
+				await _orders_panel.refresh()
+
+func _queue_refresh() -> void:
+	_refresh_pending = true
+
+## account.updated 只带 player/inventory，直接合并到顶栏，避免多余请求
+func _merge_player(player_data: Variant) -> void:
+	if typeof(player_data) != TYPE_DICTIONARY:
+		return
+	var raw: Dictionary = player_data
+	if _mode != Mode.MY_FARM:
+		return
+	for key in ["coins", "level", "exp", "plot_count"]:
+		if raw.has(key):
+			_player[key] = raw[key]
+	if raw.has("nickname"):
+		_player["name"] = raw["nickname"]
+	_apply_player_labels()
+
+func _apply_player_labels() -> void:
+	_player_label.text = "%s · Lv.%d（%s）" % [
+		str(_player.get("name", "农夫")),
+		int(_player.get("level", 1)),
+		str(_player.get("id", "-")),
+	]
+	_gold_label.text = "金币 %d · 地块 %d/%d" % [
+		int(_player.get("coins", 0)),
+		int(_farm.get("plot_count", _player.get("plot_count", 0))),
+		Protocol.PLOT_COUNT,
+	]
 
 # ---------------------------------------------------------------- UI 状态
 
@@ -255,7 +394,7 @@ func _update_action_bar() -> void:
 	var plot := _grid.get_plot(cell)
 	var has_plot := not plot.is_empty()
 	var locked := has_plot and not bool(plot.get("unlocked", true))
-	var state := str(plot.get("state", "empty")) if has_plot else "empty"
+	var state := _plot_state(plot) if has_plot else "empty"
 	var index := int(plot.get("index", -1))
 	var in_neighbor := _mode == Mode.NEIGHBOR
 
@@ -263,7 +402,7 @@ func _update_action_bar() -> void:
 		_selection_label.text = "未选中地块（点击地块查看）"
 	elif locked:
 		_selection_label.text = "地块 #%d · 未解锁（Lv.%d / %d 金币）" % [
-			index + 1, int(plot.get("unlock_level", 1)), int(plot.get("unlock_coins", 0)),
+			index + 1, int(plot.get("required_level", 1)), int(plot.get("unlock_cost", 0)),
 		]
 	elif state == "empty":
 		_selection_label.text = "地块 #%d · 空地" % (index + 1)
@@ -272,8 +411,8 @@ func _update_action_bar() -> void:
 		var stage_text := "生长中"
 		if state == "ripe":
 			stage_text = "已成熟"
-		elif int(plot.get("remain_seconds", 0)) > 0:
-			stage_text = "生长中 · 剩 %d 秒" % int(plot.get("remain_seconds", 0))
+		else:
+			stage_text = "生长中 · 剩 %d 秒" % _remain_seconds(plot)
 		_selection_label.text = "地块 #%d · %s · %s" % [index + 1, crop_name, stage_text]
 
 	_plant_button.visible = not in_neighbor

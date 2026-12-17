@@ -1,6 +1,9 @@
 extends Control
 ## 订单面板：读取 v1 订单列表并交付（需求文案与可交付状态由 Protocol 归一化）。
 
+signal order_delivered
+## 交付成功：由农场场景刷新金币/仓库
+
 @onready var _list: VBoxContainer = %OrderList
 @onready var _status: Label = %OrderStatus
 
@@ -50,4 +53,5 @@ func _on_submit_pressed(order_id: String, button: Button) -> void:
 		button.disabled = false
 		return
 	_status.text = "订单已交付"
+	order_delivered.emit()
 	await refresh()

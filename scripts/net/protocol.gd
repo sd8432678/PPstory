@@ -6,11 +6,9 @@ extends RefCounted
 ## 服务端字段调整时只改这里，场景与 UI 不感知。
 ##
 ## 已按 v1 约定的部分：路径前缀 /api/v1、信封 {code,msg,data,server_time}、
-## 地块按 index、state 取 empty/growing/ripe、player 字段 nickname/coins/level。
-## 尚未在 v1 文档中的部分（标注 ASSUMED，待服务端确认后只改本文件）：
-##   - 锁定地块用 plot.unlocked 表示；
-##   - 锁定地块附带 unlock_level / unlock_coins 作为解锁条件；
-##   - 解锁接口 POST /api/v1/farm/plots/{index}/unlock，返回 {player, farm}。
+## 地块按 index、state 取 empty/growing/ripe、player 字段 nickname/coins/level、
+## 锁定地块字段 required_level / unlock_cost（真实服务端 0.3.0 实测一致）。
+## 旧名 unlock_level / unlock_coins 保留为 fallback，兼容早期 mock 数据。
 
 const FARM_WIDTH := 4
 const FARM_HEIGHT := 6
@@ -26,6 +24,11 @@ const ERROR_TEXT := {
 	1006: "种子或物品不足",
 	1007: "操作太频繁，请稍后再试",
 	1500: "服务端错误，请稍后重试",
+	# ASSUMED：以下三个码不在 docs/api.md v1 与真实服务端源码中（已核对 0.3.0），
+	# 先做防御性映射避免 UI 出现裸码；语义待服务端确认。
+	2018: "解锁条件未满足，请检查等级与金币",
+	2019: "解锁失败，请刷新农场后重试",
+	3002: "地块解锁状态异常，请稍后重试",
 }
 
 static func error_text(code: int, fallback: String = "") -> String:
@@ -60,7 +63,7 @@ static func player(data: Dictionary) -> Dictionary:
 		"level": int(raw.get("level", 1)),
 		"coins": int(raw.get("coins", 0)),
 		"exp": int(raw.get("exp", 0)),
-		"plot_count": int(raw.get("plot_count", PLOT_COUNT)),
+		"plot_count": int(raw.get("plot_count", 0)),
 	}
 
 ## 单个地块：index -> x/y 由客户端按 4 列换算
@@ -74,21 +77,26 @@ static func plot(raw: Dictionary) -> Dictionary:
 		"state": str(raw.get("state", "empty")),
 		"crop_id": str(raw.get("crop_id", "")),
 		"crop_name": str(raw.get("crop_name", "")),
+		"planted_at": int(raw.get("planted_at", 0)),
 		"ripe_at": int(raw.get("ripe_at", 0)),
 		"remain_seconds": int(raw.get("remain_seconds", 0)),
 		"stealable": bool(raw.get("stealable", false)),
 		"already_stolen": bool(raw.get("already_stolen", false)),
-		"unlock_level": int(raw.get("unlock_level", 1)),
-		"unlock_coins": int(raw.get("unlock_coins", 0)),
+		"yield_total": int(raw.get("yield_total", 0)),
+		"stolen_qty": int(raw.get("stolen_qty", 0)),
+		"remaining_yield": int(raw.get("remaining_yield", 0)),
+		"steal_count": int(raw.get("steal_count", 0)),
+		# 真实服务端字段：required_level / unlock_cost（旧名仅作 fallback）
+		"required_level": int(raw.get("required_level", raw.get("unlock_level", 1))),
+		"unlock_cost": int(raw.get("unlock_cost", raw.get("unlock_coins", 0))),
 	}
 
 ## 农场视图：补齐 24 格，避免服务端只回部分地块时客户端缺格
 static func farm(data: Dictionary) -> Dictionary:
 	var player_view := player(data)
-	var plot_count := maxi(int(player_view.get("plot_count", PLOT_COUNT)), PLOT_COUNT)
 	var plots: Array = []
-	plots.resize(plot_count)
-	for i in plot_count:
+	plots.resize(PLOT_COUNT)
+	for i in PLOT_COUNT:
 		plots[i] = {
 			"index": i,
 			"x": i % FARM_WIDTH,
@@ -97,12 +105,17 @@ static func farm(data: Dictionary) -> Dictionary:
 			"state": "empty",
 			"crop_id": "",
 			"crop_name": "",
+			"planted_at": 0,
 			"ripe_at": 0,
 			"remain_seconds": 0,
 			"stealable": false,
 			"already_stolen": false,
-			"unlock_level": 1,
-			"unlock_coins": 0,
+			"yield_total": 0,
+			"stolen_qty": 0,
+			"remaining_yield": 0,
+			"steal_count": 0,
+			"required_level": 1,
+			"unlock_cost": 0,
 		}
 	var raw_plots: Variant = data.get("plots", [])
 	if typeof(raw_plots) == TYPE_ARRAY:
@@ -114,10 +127,18 @@ static func farm(data: Dictionary) -> Dictionary:
 			if index < 0 or index >= plots.size():
 				continue
 			plots[index] = view
+	# 以服务端 plot_count 为准；缺字段时回退为“实际解锁的地块数”
+	var plot_count := int(player_view.get("plot_count", 0))
+	if plot_count <= 0:
+		for plot_view in plots:
+			if bool(plot_view.get("unlocked", true)):
+				plot_count += 1
+	player_view["plot_count"] = clampi(plot_count, 0, PLOT_COUNT)
 	return {
 		"player": player_view,
+		"plot_count": player_view["plot_count"],
 		"width": FARM_WIDTH,
-		"height": int(ceil(plot_count / float(FARM_WIDTH))),
+		"height": int(ceil(PLOT_COUNT / float(FARM_WIDTH))),
 		"plots": plots,
 		"inventory": data.get("inventory", []),
 		"server_time": int(data.get("server_time", 0)),

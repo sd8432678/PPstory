@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 Net="*res://scripts/net/api_client.gd"
+Ws="*res://scripts/net/ws_client.gd"
 
 [display]
 
@@ -29,7 +30,7 @@ window/stretch/aspect="expand"
 
 [ppstory]
 
-network/api_base_url="http://127.0.0.1:8080"
+network/api_base_url="http://150.158.110.58:8080"
 network/request_timeout=10.0
 
 [rendering]

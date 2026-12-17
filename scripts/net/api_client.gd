@@ -3,7 +3,7 @@ extends Node
 ##
 ## 统一信封：{code, msg, data, server_time}，code == 0 为成功。
 ## 字段解析全部交给 Protocol，本文件只负责 HTTP、token、幂等键与错误归一化。
-## 未在 v1 文档中的解锁接口先按假设实现（见 unlock_plot），待服务端确认。
+## 网络层失败（非业务码）与 HTTP 5xx 会用同一个 Idempotency-Key 自动重试。
 
 signal unauthorized
 ## 登录态失效（code 1002 / HTTP 401）：UI 应回到登录页
@@ -13,6 +13,10 @@ const SETTING_TIMEOUT := "ppstory/network/request_timeout"
 const DEFAULT_BASE_URL := "http://127.0.0.1:8080"
 const ENV_BASE_URL := "PPSTORY_API_BASE_URL"
 const DEVICE_ID_PATH := "user://device_id"
+## 单次逻辑请求最多尝试次数（含首次），重试用同一幂等键
+const MAX_ATTEMPTS := 3
+## 重试间隔（秒）
+const RETRY_DELAYS := [0.5, 1.5]
 
 const PATH_GUEST := "/api/v1/auth/guest"
 const PATH_LOGOUT := "/api/v1/auth/logout"
@@ -44,6 +48,24 @@ func set_base_url(url: String) -> void:
 
 func is_logged_in() -> bool:
 	return token != ""
+
+## 服务端当前时间（毫秒），用于倒计时；由每个响应的 server_time 校准
+func server_now_ms() -> int:
+	return int(Time.get_unix_time_from_system() * 1000.0) + server_time_offset
+
+## 用任意带 server_time 的响应/帧校准本地偏差（HTTP 与 WS 共用）
+func apply_server_time(server_time_ms: int) -> void:
+	if server_time_ms > 0:
+		server_time_offset = server_time_ms - int(Time.get_unix_time_from_system() * 1000.0)
+
+## WebSocket 地址：http(s) -> ws(s)，token 走 query（Godot 握手头不便）
+func ws_url() -> String:
+	var url := base_url
+	if url.begins_with("https://"):
+		url = "wss://" + url.substr(8)
+	elif url.begins_with("http://"):
+		url = "ws://" + url.substr(7)
+	return url + "/ws?token=" + token.uri_encode()
 
 # ---------------------------------------------------------------- 协议方法
 
@@ -80,7 +102,7 @@ func plant(index: int, crop_id: String) -> Dictionary:
 func harvest(index: int) -> Dictionary:
 	return await _request(HTTPClient.METHOD_POST, "/api/v1/farm/plots/%d/harvest" % index)
 
-## ASSUMED：v1 文档暂无解锁接口，先按此约定实现；服务端确定后只改本方法
+## 真实服务端已提供该接口（docs/api.md 4.5），无需再假设
 func unlock_plot(index: int) -> Dictionary:
 	return await _request(HTTPClient.METHOD_POST, "/api/v1/farm/plots/%d/unlock" % index)
 
@@ -100,10 +122,32 @@ func fetch_catalog() -> Dictionary:
 
 # ---------------------------------------------------------------- 内部实现
 
+## 单次逻辑请求：网络失败/5xx 用同一幂等键重试，业务失败直接返回
 func _request(method: int, path: String, body: Variant = null) -> Dictionary:
 	if base_url == "":
 		return _error(0, "未配置服务端地址")
 
+	# 幂等键在重试期间保持不变，服务端才能识别为重放
+	var idem_key := _make_idempotency_key() if method != HTTPClient.METHOD_GET else ""
+	var last: Dictionary = {}
+	for attempt in MAX_ATTEMPTS:
+		last = await _attempt(method, path, body, idem_key)
+		if not bool(last.get("retryable", false)):
+			break
+		if attempt >= MAX_ATTEMPTS - 1:
+			last["msg"] = "%s（已重试 %d 次）" % [str(last.get("msg", "")), attempt]
+			last["message"] = last["msg"]
+			break
+		var delay: float = RETRY_DELAYS[mini(attempt, RETRY_DELAYS.size() - 1)]
+		push_warning("请求失败，%.1fs 后重试：%s %s（%s）" % [delay, method, path, str(last.get("msg", ""))])
+		await get_tree().create_timer(delay).timeout
+	last.erase("retryable")
+	if last.is_empty():
+		return _error(0, "请求未完成")
+	return last
+
+## 真正发一次 HTTP，返回带 retryable 标记的归一化结果
+func _attempt(method: int, path: String, body: Variant, idem_key: String) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = request_timeout
 	add_child(http)
@@ -111,14 +155,16 @@ func _request(method: int, path: String, body: Variant = null) -> Dictionary:
 	var headers := PackedStringArray(["Content-Type: application/json; charset=utf-8", "Accept: application/json"])
 	if token != "":
 		headers.append("Authorization: Bearer " + token)
-	if method != HTTPClient.METHOD_GET:
-		headers.append("Idempotency-Key: " + _make_idempotency_key())
+	if idem_key != "":
+		headers.append("Idempotency-Key: " + idem_key)
 
 	var payload := "" if body == null else JSON.stringify(body)
 	var start_error := http.request(base_url + path, headers, method, payload)
 	if start_error != OK:
 		http.queue_free()
-		return _error(0, "无法发起请求（%s）" % error_string(start_error))
+		var start_failure := _error(0, "无法发起请求（%s）" % error_string(start_error))
+		start_failure["retryable"] = true
+		return start_failure
 
 	var completed: Array = await http.request_completed
 	http.queue_free()
@@ -128,7 +174,9 @@ func _request(method: int, path: String, body: Variant = null) -> Dictionary:
 	var raw_body: PackedByteArray = completed[3]
 
 	if result_code != HTTPRequest.RESULT_SUCCESS:
-		return _error(0, "网络请求失败（%s）" % _result_string(result_code))
+		var network_failure := _error(0, "网络请求失败（%s）" % _result_string(result_code))
+		network_failure["retryable"] = true
+		return network_failure
 
 	var envelope := Protocol.envelope(raw_body.get_string_from_utf8())
 	var code: int = envelope.get("code", -1)
@@ -138,11 +186,14 @@ func _request(method: int, path: String, body: Variant = null) -> Dictionary:
 		unauthorized.emit()
 		return _error(1002, Protocol.error_text(1002))
 	if not bool(envelope.get("ok", false)):
-		return _error(code, Protocol.error_text(code, str(envelope.get("msg", ""))))
+		var business_failure := _error(code, Protocol.error_text(code, str(envelope.get("msg", ""))))
+		# 5xx / 1500 服务端未缓存幂等结果，允许同键重试
+		business_failure["retryable"] = status >= 500
+		return business_failure
 
 	var server_time: int = envelope.get("server_time", 0)
 	if server_time > 0:
-		server_time_offset = server_time - int(Time.get_unix_time_from_system() * 1000.0)
+		apply_server_time(server_time)
 
 	envelope["data"] = envelope.get("data", {})
 	return envelope
