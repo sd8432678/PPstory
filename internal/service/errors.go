@@ -51,6 +51,11 @@ func Insufficient(format string, args ...any) *Error {
 	return newError(protocol.CodeInsufficient, http.StatusBadRequest, format, args...)
 }
 
+// NoCoins 金币不足。与 Insufficient（种子/物品不足）分开，客户端按 code 分流。
+func NoCoins(format string, args ...any) *Error {
+	return newError(protocol.CodeNoCoins, http.StatusBadRequest, format, args...)
+}
+
 // RateLimited 操作过于频繁。
 func RateLimited(format string, args ...any) *Error {
 	return newError(protocol.CodeRateLimited, http.StatusTooManyRequests, format, args...)

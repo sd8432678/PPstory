@@ -9,8 +9,9 @@ const (
 	CodeForbidden    = 1003
 	CodeNotFound     = 1004
 	CodeConflict     = 1005 // 状态不允许，如地块未成熟
-	CodeInsufficient = 1006 // 金币/道具不足
+	CodeInsufficient = 1006 // 种子/物品不足
 	CodeRateLimited  = 1007
+	CodeNoCoins      = 1008 // 金币不足（与物品不足分开，客户端按 code 直接分流）
 	CodeInternal     = 1500
 )
 

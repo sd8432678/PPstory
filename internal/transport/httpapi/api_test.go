@@ -299,6 +299,12 @@ func TestHTTPFlowAndIdempotency(t *testing.T) {
 		t.Fatalf("非法数量应返回 400/1001: status=%d code=%d", status, env.Code)
 	}
 
+	status, env = doRequest(t, http.MethodPost, base+"/api/v1/shop/seeds/buy", token, "shop-key-3",
+		map[string]any{"crop_id": "wheat", "qty": 1000})
+	if status != http.StatusBadRequest || env.Code != 1008 {
+		t.Fatalf("金币不足应返回 400/1008: status=%d code=%d", status, env.Code)
+	}
+
 	// 第 7 块解锁：等级不足 → 提升后解锁 → 幂等重放不重复扣费。
 	status, env = doRequest(t, http.MethodPost, base+"/api/v1/farm/plots/6/unlock", token, "unlock-key-pre", nil)
 	if status != http.StatusForbidden || env.Code != 1003 {

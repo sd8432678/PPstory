@@ -197,7 +197,7 @@ func TestUnlockPlot(t *testing.T) {
 
 	// 第 8 块定稿价 450，剩余 200 金币不足。
 	_, err = env.farm.UnlockPlot(ctx, alice.ID, 7)
-	requireCode(t, err, protocol.CodeInsufficient)
+	requireCode(t, err, protocol.CodeNoCoins)
 
 	if err := env.store.Update(ctx, func(tx store.Tx) error {
 		a, err := tx.Account(ctx, alice.ID)
@@ -222,7 +222,7 @@ func TestUnlockPlot(t *testing.T) {
 
 	// 第 9 块要求 Lv5、价格 700，550 金币不足。
 	_, err = env.farm.UnlockPlot(ctx, alice.ID, 8)
-	requireCode(t, err, protocol.CodeInsufficient)
+	requireCode(t, err, protocol.CodeNoCoins)
 }
 
 // 老账号的等级必须按累计 XP 重算，不能保留旧等级表下的超额等级。
@@ -516,7 +516,7 @@ func TestSeedShop(t *testing.T) {
 	if _, err := env.shop.BuySeeds(ctx, alice.ID, "wheat", 100); err == nil {
 		t.Fatal("金币不足应失败")
 	} else {
-		requireCode(t, err, protocol.CodeInsufficient)
+		requireCode(t, err, protocol.CodeNoCoins)
 	}
 	// 非法数量与未知作物
 	_, err = env.shop.BuySeeds(ctx, alice.ID, "wheat", 0)

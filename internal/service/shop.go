@@ -97,7 +97,7 @@ func (s *ShopService) BuySeeds(ctx context.Context, accountID, cropID string, qt
 		}
 		cost := int64(qty) * def.SeedPrice
 		if acct.Coins < cost {
-			return Insufficient("金币不足，需要 %d，当前 %d", cost, acct.Coins)
+			return NoCoins("金币不足，需要 %d，当前 %d", cost, acct.Coins)
 		}
 		acct.Coins -= cost
 		acct.Inventory[def.SeedItemID] += int64(qty)

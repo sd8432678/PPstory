@@ -234,7 +234,7 @@ func (s *FarmService) UnlockPlot(ctx context.Context, accountID string, plotInde
 			return Internal(fmt.Errorf("地块 %d 解锁价格配置异常", plotIndex+1))
 		}
 		if acct.Coins < cost {
-			return Insufficient("金币不足，解锁需要 %d 金币", cost)
+			return NoCoins("金币不足，解锁需要 %d 金币", cost)
 		}
 		acct.Coins -= cost
 		plot.Unlocked = true
