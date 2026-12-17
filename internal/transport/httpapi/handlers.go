@@ -1,0 +1,214 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+
+	"github.com/ppstory/server/internal/service"
+)
+
+func (a *api) health(w http.ResponseWriter, r *http.Request) {
+	writeOK(w, map[string]any{"status": "ok", "version": a.version})
+}
+
+// catalogHandler 返回静态玩法数据与规则参数，客户端启动时拉取一次即可。
+func (a *api) catalogHandler(w http.ResponseWriter, r *http.Request) {
+	writeOK(w, map[string]any{
+		"crops":  a.catalog.Crops(),
+		"items":  a.catalog.Items(),
+		"rules":  a.gameCfg,
+		"server": map[string]any{"version": a.version},
+	})
+}
+
+func (a *api) guestLogin(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		DeviceID string `json:"device_id"`
+		Nickname string `json:"nickname"`
+	}
+	if err := a.decodeJSON(w, r, &req); err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	acct, token, expiresAt, created, err := a.auth.Login(r.Context(), req.DeviceID, req.Nickname)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	farm, err := a.farm.Snapshot(r.Context(), acct.ID)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, service.LoginResult{Token: token, ExpiresAt: expiresAt, Created: created, Farm: farm})
+}
+
+func (a *api) logout(w http.ResponseWriter, r *http.Request) {
+	a.auth.Logout(bearerToken(r))
+	writeOK(w, map[string]any{"ok": true})
+}
+
+func (a *api) profile(w http.ResponseWriter, r *http.Request) {
+	player, err := a.farm.Player(r.Context(), accountIDFrom(r.Context()))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, player)
+}
+
+func (a *api) myFarm(w http.ResponseWriter, r *http.Request) {
+	view, err := a.farm.Snapshot(r.Context(), accountIDFrom(r.Context()))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, view)
+}
+
+func (a *api) inventory(w http.ResponseWriter, r *http.Request) {
+	items, err := a.farm.Inventory(r.Context(), accountIDFrom(r.Context()))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writePage(w, items, len(items))
+}
+
+func (a *api) players(w http.ResponseWriter, r *http.Request) {
+	items, err := a.farm.Peers(r.Context(), accountIDFrom(r.Context()), queryInt(r, "limit", 20))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writePage(w, items, len(items))
+}
+
+func (a *api) plant(w http.ResponseWriter, r *http.Request) {
+	index, err := pathInt(r, "index")
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	var req struct {
+		CropID string `json:"crop_id"`
+	}
+	if err := a.decodeJSON(w, r, &req); err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	result, err := a.farm.Plant(r.Context(), accountIDFrom(r.Context()), index, req.CropID)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, result)
+}
+
+func (a *api) harvest(w http.ResponseWriter, r *http.Request) {
+	index, err := pathInt(r, "index")
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	result, err := a.farm.Harvest(r.Context(), accountIDFrom(r.Context()), index)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, result)
+}
+
+func (a *api) visitFarm(w http.ResponseWriter, r *http.Request) {
+	view, err := a.farm.Visit(r.Context(), accountIDFrom(r.Context()), r.PathValue("account_id"))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, view)
+}
+
+func (a *api) steal(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		PlotIndex *int `json:"plot_index"`
+	}
+	if err := a.decodeJSON(w, r, &req); err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	if req.PlotIndex == nil || *req.PlotIndex < 0 {
+		writeError(w, a.logger, service.InvalidParam("plot_index 不能为空"))
+		return
+	}
+	result, err := a.farm.Steal(r.Context(), accountIDFrom(r.Context()), r.PathValue("account_id"), *req.PlotIndex)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, result)
+}
+
+func (a *api) stealRecords(w http.ResponseWriter, r *http.Request) {
+	role := r.URL.Query().Get("role")
+	if role == "" {
+		role = "victim"
+	}
+	if role != "victim" && role != "thief" {
+		writeError(w, a.logger, service.InvalidParam("role 仅支持 victim 或 thief"))
+		return
+	}
+	items, err := a.farm.StealRecords(r.Context(), accountIDFrom(r.Context()), role, queryInt(r, "limit", 50))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writePage(w, items, len(items))
+}
+
+func (a *api) ordersHandler(w http.ResponseWriter, r *http.Request) {
+	items, err := a.orderSvc.List(r.Context(), accountIDFrom(r.Context()))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writePage(w, items, len(items))
+}
+
+func (a *api) completeOrder(w http.ResponseWriter, r *http.Request) {
+	result, err := a.orderSvc.Complete(r.Context(), accountIDFrom(r.Context()), r.PathValue("id"))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, result)
+}
+
+func (a *api) decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, a.maxBody)
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		return service.InvalidParam("请求体不是合法 JSON 或字段类型错误")
+	}
+	return nil
+}
+
+func pathInt(r *http.Request, name string) (int, error) {
+	raw := r.PathValue(name)
+	v, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, service.InvalidParam("路径参数 %s 必须是整数", name)
+	}
+	return v, nil
+}
+
+func queryInt(r *http.Request, name string, fallback int) int {
+	raw := r.URL.Query().Get(name)
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil {
+		return fallback
+	}
+	return v
+}

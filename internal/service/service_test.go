@@ -1,0 +1,284 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/ppstory/server/internal/domain"
+	"github.com/ppstory/server/internal/events"
+	"github.com/ppstory/server/internal/game"
+	"github.com/ppstory/server/internal/protocol"
+	"github.com/ppstory/server/internal/store"
+	"github.com/ppstory/server/internal/store/memory"
+)
+
+type testEnv struct {
+	clock   time.Time
+	store   *memory.Store
+	farm    *FarmService
+	orders  *OrderService
+	auth    *AuthService
+	catalog *game.Catalog
+}
+
+func newTestEnv(t *testing.T) *testEnv {
+	t.Helper()
+	catalog, err := game.NewCatalog(
+		[]domain.CropDef{{
+			ID: "wheat", Name: "小麦", SeedItemID: "wheat_seed", YieldItemID: "wheat",
+			GrowSeconds: 10, YieldMin: 4, YieldMax: 4, UnlockLevel: 1, OrderQtyMin: 1, OrderQtyMax: 2,
+		}},
+		[]domain.ItemDef{
+			{ID: "wheat_seed", Name: "小麦种子", Type: "seed"},
+			{ID: "wheat", Name: "小麦", Type: "product"},
+		},
+	)
+	if err != nil {
+		t.Fatalf("构建目录失败: %v", err)
+	}
+
+	st := memory.New()
+	bus := events.NewBus()
+	env := &testEnv{
+		clock:   time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		store:   st,
+		catalog: catalog,
+	}
+	now := func() time.Time { return env.clock }
+
+	env.orders = NewOrderService(st, catalog, bus, OrderOptions{
+		OpenCount: 3, TTL: time.Hour, QtyMin: 1, QtyMax: 2,
+		RewardCoinsMin: 50, RewardCoinsMax: 50, RewardExp: 10,
+	})
+	env.orders.now = now
+	env.auth = NewAuthService(st, AccountDefaults{
+		Coins:        100,
+		InitialPlots: 2,
+		MaxPlots:     4,
+		InitialInventory: []domain.ItemQty{
+			{ItemID: "wheat_seed", Qty: 5},
+		},
+	}, env.orders, time.Hour)
+	env.auth.now = now
+	env.farm = NewFarmService(st, catalog, bus, FarmOptions{StealCooldown: 5 * time.Second, StealPerVisit: 1})
+	env.farm.now = now
+	return env
+}
+
+func (e *testEnv) advance(d time.Duration) { e.clock = e.clock.Add(d) }
+
+func requireCode(t *testing.T, err error, want int) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("期望错误码 %d，实际成功", want)
+	}
+	var se *Error
+	if !errors.As(err, &se) {
+		t.Fatalf("期望业务错误，实际: %v", err)
+	}
+	if se.Code != want {
+		t.Fatalf("期望错误码 %d，实际 %d (%s)", want, se.Code, se.Msg)
+	}
+}
+
+func TestFarmFlowAndSteal(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+
+	alice, _, _, created, err := env.auth.Login(ctx, "device-alice", "Alice")
+	if err != nil {
+		t.Fatalf("Alice 登录失败: %v", err)
+	}
+	if !created {
+		t.Fatal("首次登录应创建账号")
+	}
+	if alice.Coins != 100 || alice.PlotCount != 2 || len(alice.Plots) != 4 {
+		t.Fatalf("初始账号数据不符合预期: coins=%d plots=%d/%d", alice.Coins, alice.PlotCount, len(alice.Plots))
+	}
+	if alice.Inventory["wheat_seed"] != 5 {
+		t.Fatalf("初始种子数量错误: %d", alice.Inventory["wheat_seed"])
+	}
+	if len(alice.Orders) != 3 {
+		t.Fatalf("初始订单数量错误: %d", len(alice.Orders))
+	}
+
+	planted, err := env.farm.Plant(ctx, alice.ID, 0, "wheat")
+	if err != nil {
+		t.Fatalf("播种失败: %v", err)
+	}
+	if planted.Farm.Plots[0].State != domain.PlotStateGrowing {
+		t.Fatalf("播种后状态错误: %s", planted.Farm.Plots[0].State)
+	}
+	if planted.Farm.Player.ID != alice.ID {
+		t.Fatal("返回的玩家信息不匹配")
+	}
+	if got := planted.Farm.Inventory; len(got) != 1 || got[0].Qty != 4 {
+		t.Fatalf("种子应扣减为 4，实际: %+v", got)
+	}
+
+	_, err = env.farm.Harvest(ctx, alice.ID, 0)
+	requireCode(t, err, protocol.CodeConflict)
+
+	env.advance(11 * time.Second)
+	harvested, err := env.farm.Harvest(ctx, alice.ID, 0)
+	if err != nil {
+		t.Fatalf("收获失败: %v", err)
+	}
+	if len(harvested.Gained) != 1 || harvested.Gained[0].Qty != 4 || harvested.Gained[0].ItemID != "wheat" {
+		t.Fatalf("收获产出错误: %+v", harvested.Gained)
+	}
+	if harvested.Farm.Plots[0].State != domain.PlotStateEmpty {
+		t.Fatal("收获后地块应清空")
+	}
+	if harvested.Player.Exp != 4 {
+		t.Fatalf("经验结算错误: %d", harvested.Player.Exp)
+	}
+
+	bob, _, _, _, err := env.auth.Login(ctx, "device-bob", "Bob")
+	if err != nil {
+		t.Fatalf("Bob 登录失败: %v", err)
+	}
+
+	// Alice 再种两块地，等待成熟供 Bob 偷取。
+	if _, err := env.farm.Plant(ctx, alice.ID, 0, "wheat"); err != nil {
+		t.Fatalf("Alice 第二次播种失败: %v", err)
+	}
+	if _, err := env.farm.Plant(ctx, alice.ID, 1, "wheat"); err != nil {
+		t.Fatalf("Alice 第二块地播种失败: %v", err)
+	}
+	env.advance(11 * time.Second)
+
+	visit, err := env.farm.Visit(ctx, bob.ID, alice.ID)
+	if err != nil {
+		t.Fatalf("拜访失败: %v", err)
+	}
+	if !visit.Plots[0].Stealable || visit.Plots[0].State != domain.PlotStateRipe {
+		t.Fatalf("成熟地块应可偷: %+v", visit.Plots[0])
+	}
+	if visit.Plots[0].AlreadyStolen {
+		t.Fatal("首次拜访不应标记已偷")
+	}
+
+	stolen, err := env.farm.Steal(ctx, bob.ID, alice.ID, 0)
+	if err != nil {
+		t.Fatalf("偷菜失败: %v", err)
+	}
+	if stolen.Steal == nil || stolen.Steal.Qty != 1 || stolen.Steal.VictimID != alice.ID {
+		t.Fatalf("偷菜结果错误: %+v", stolen.Steal)
+	}
+	if len(stolen.Gained) != 1 || stolen.Gained[0].Qty != 1 {
+		t.Fatalf("偷菜收益错误: %+v", stolen.Gained)
+	}
+
+	// 冷却期内再次发起偷菜会被限流（防脚本刷接口）。
+	_, err = env.farm.Steal(ctx, bob.ID, alice.ID, 0)
+	requireCode(t, err, protocol.CodeRateLimited)
+
+	// 冷却结束后重复偷同一地块，应命中“已偷过”的业务冲突。
+	env.advance(6 * time.Second)
+	_, err = env.farm.Steal(ctx, bob.ID, alice.ID, 0)
+	requireCode(t, err, protocol.CodeConflict)
+
+	env.advance(6 * time.Second)
+	if _, err := env.farm.Steal(ctx, bob.ID, alice.ID, 1); err != nil {
+		t.Fatalf("冷却结束后偷菜应成功: %v", err)
+	}
+
+	// Alice 收获被偷过的地块，产量应为封盘值 4 - 1 = 3。
+	aliceHarvest, err := env.farm.Harvest(ctx, alice.ID, 0)
+	if err != nil {
+		t.Fatalf("Alice 收获失败: %v", err)
+	}
+	if len(aliceHarvest.Gained) != 1 || aliceHarvest.Gained[0].Qty != 3 {
+		t.Fatalf("被偷后的产量错误: %+v", aliceHarvest.Gained)
+	}
+	if aliceHarvest.Player.Exp != 7 {
+		t.Fatalf("经验累计错误: %d", aliceHarvest.Player.Exp)
+	}
+
+	victimRecords, err := env.farm.StealRecords(ctx, alice.ID, "victim", 10)
+	if err != nil || len(victimRecords) != 2 {
+		t.Fatalf("受害记录数量错误: %d, err=%v", len(victimRecords), err)
+	}
+	thiefRecords, err := env.farm.StealRecords(ctx, bob.ID, "thief", 10)
+	if err != nil || len(thiefRecords) != 2 {
+		t.Fatalf("小偷记录数量错误: %d, err=%v", len(thiefRecords), err)
+	}
+
+	// 自己偷自己应被拒绝。
+	_, err = env.farm.Steal(ctx, alice.ID, alice.ID, 1)
+	requireCode(t, err, protocol.CodeForbidden)
+}
+
+func TestOrderCompletionIsAtomic(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+
+	alice, _, _, _, err := env.auth.Login(ctx, "device-order", "Alice")
+	if err != nil {
+		t.Fatalf("登录失败: %v", err)
+	}
+	order := alice.Orders[0]
+
+	// 补齐订单所需物品，模拟玩家收获后的仓库。
+	if err := env.store.Update(ctx, func(tx store.Tx) error {
+		acct, err := tx.Account(ctx, alice.ID)
+		if err != nil {
+			return err
+		}
+		for _, req := range order.Requirements {
+			acct.Inventory[req.ItemID] = req.Qty
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("准备仓库失败: %v", err)
+	}
+
+	result, err := env.orders.Complete(ctx, alice.ID, order.ID)
+	if err != nil {
+		t.Fatalf("交付订单失败: %v", err)
+	}
+	if result.Order == nil || result.Order.Status != domain.OrderStatusCompleted {
+		t.Fatalf("订单状态错误: %+v", result.Order)
+	}
+	if result.Player.Coins != 150 {
+		t.Fatalf("金币奖励错误: %d", result.Player.Coins)
+	}
+	if result.Player.Exp != 10 {
+		t.Fatalf("经验奖励错误: %d", result.Player.Exp)
+	}
+	for _, req := range order.Requirements {
+		if result.Inventory != nil && inventoryQty(result.Inventory, req.ItemID) != 0 {
+			t.Fatalf("订单需求 %s 未扣干净", req.ItemID)
+		}
+	}
+
+	// 重复提交同一订单必须失败，且不重复发奖。
+	_, err = env.orders.Complete(ctx, alice.ID, order.ID)
+	requireCode(t, err, protocol.CodeConflict)
+
+	orders, err := env.orders.List(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("订单列表失败: %v", err)
+	}
+	open := 0
+	for _, o := range orders {
+		if o.Status == domain.OrderStatusOpen {
+			open++
+		}
+	}
+	if open != 3 {
+		t.Fatalf("补单后待接订单应为 3，实际 %d", open)
+	}
+}
+
+func inventoryQty(items []InventoryItem, itemID string) int64 {
+	for _, item := range items {
+		if item.ItemID == itemID {
+			return item.Qty
+		}
+	}
+	return 0
+}

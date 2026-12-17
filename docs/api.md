@@ -1,0 +1,332 @@
+# 接口与协议初稿
+
+版本：`v1`（路径前缀 `/api/v1`，MVP 不保证向后兼容，联调期有问题直接改）
+
+## 1. HTTP 与 WebSocket 取舍
+
+**结论：所有读写在 HTTP，WebSocket 只做服务端推送 + 心跳。**
+
+| 维度 | HTTP | WebSocket |
+| --- | --- | --- |
+| 用途 | 登录、查询、种植、收获、偷菜、订单 | 农场变化、被偷提醒、订单变化、心跳 |
+| 校验/幂等/限流 | 每接口独立处理，简单清晰 | 不承载写操作，避免两套校验逻辑 |
+| 弱网/重连 | 无状态，重试简单 | 需重连 + 全量快照校准 |
+| 客户端实现 | Godot `HTTPRequest` 即可 | 需 `WebSocketPeer` 轮询 |
+| 排查问题 | curl 可直接复现 | 需要 WS 客户端 |
+
+写操作走 HTTP 的原因：结算必须幂等可重放，HTTP + `Idempotency-Key` 是最省事且可观测的方案；WS 推送只作为“状态已变化”的通知，客户端收到后以服务端快照为准。
+
+## 2. 通用约定
+
+- 传输：`Content-Type: application/json; charset=utf-8`。
+- 时间：所有时间戳为 **Unix 毫秒**（`int64`），客户端倒计时用 `server_time` 校时，但结算永远以服务端为准。
+- 鉴权：`Authorization: Bearer <token>`；`/ws` 额外支持 `?token=`（原生客户端握手头不便时使用）。
+- 响应包体（HTTP 与 WS 共用字段）：
+
+```json
+{
+  "code": 0,
+  "msg": "",
+  "data": {},
+  "server_time": 1797486512312
+}
+```
+
+`code=0` 表示成功，`msg` 成功时省略；业务失败 HTTP 状态与 `code` 同时表达（见错误码表）。
+
+- 列表接口统一返回 `{"items": [...], "total": N}`。
+- 写接口建议带 `Idempotency-Key: <客户端生成的唯一串>`：
+  - 作用域：账号 + 路径 + key；有效期 10 分钟；
+  - 重放时返回首次结果并带响应头 `Idempotent-Replayed: true`；
+  - 5xx 不缓存，允许用同一个 key 重试。
+- 偷菜默认冷却 5 秒（`/catalog` 的 `rules.steal_cooldown_seconds`），冷却内返回 `1007`。
+
+### 错误码
+
+| code | HTTP | 含义 |
+| --- | --- | --- |
+| 0 | 200 | 成功 |
+| 1001 | 400 | 参数错误/请求体非法 |
+| 1002 | 401 | 未登录或令牌失效 |
+| 1003 | 403 | 无权限（偷自己、地块未解锁等） |
+| 1004 | 404 | 账号/地块/订单不存在 |
+| 1005 | 409 | 状态不允许（未成熟、已偷过、订单已结束） |
+| 1006 | 400 | 种子/道具不足 |
+| 1007 | 429 | 操作过于频繁 |
+| 1500 | 500 | 服务端内部错误（详情只进日志，不回传客户端） |
+
+## 3. 接口清单
+
+| 方法 | 路径 | 鉴权 | 幂等 | 说明 |
+| --- | --- | --- | --- | --- |
+| GET | `/healthz` | 否 | - | 健康检查 |
+| GET | `/api/v1/catalog` | 否 | - | 作物/道具/规则，启动拉一次 |
+| POST | `/api/v1/auth/guest` | 否 | - | 游客登录/注册 |
+| POST | `/api/v1/auth/logout` | 是 | - | 登出，令牌立即失效 |
+| GET | `/api/v1/profile` | 是 | - | 玩家基础信息 |
+| GET | `/api/v1/farm` | 是 | - | 自己的农场快照 |
+| GET | `/api/v1/inventory` | 是 | - | 仓库列表 |
+| POST | `/api/v1/farm/plots/{index}/plant` | 是 | 支持 | 播种 `{crop_id}` |
+| POST | `/api/v1/farm/plots/{index}/harvest` | 是 | 支持 | 收获，无请求体 |
+| GET | `/api/v1/players` | 是 | - | 邻居列表（临时实现） |
+| GET | `/api/v1/farms/{account_id}` | 是 | - | 拜访他人农场 |
+| POST | `/api/v1/farms/{account_id}/steal` | 是 | 支持 | 偷菜 `{plot_index}` |
+| GET | `/api/v1/steals` | 是 | - | 偷菜流水 `role=victim|thief` |
+| GET | `/api/v1/orders` | 是 | - | 订单列表 |
+| POST | `/api/v1/orders/{id}/complete` | 是 | 支持 | 交付订单 |
+| GET | `/ws` | token | - | WebSocket 推送 |
+
+## 4. 接口详情
+
+### 4.1 游客登录
+
+`POST /api/v1/auth/guest`
+
+```json
+{ "device_id": "godot-device-uuid", "nickname": "小白" }
+```
+
+- `device_id`：必填，同设备重复登录返回同一账号；建议客户端首次启动生成 UUID 存 `user://`。
+- `nickname`：可选，最多 16 字符，缺省为 `农夫` + ID 后 4 位。
+
+响应 `data`：
+
+```json
+{
+  "token": "b0c7...",
+  "expires_at": 1799988512312,
+  "created": true,
+  "farm": { "player": {}, "plots": [], "inventory": [], "server_time": 1797486512312 }
+}
+```
+
+`farm` 结构与 `GET /farm` 相同，登录后可直接渲染，无需二次请求。
+
+### 4.2 农场快照
+
+`GET /api/v1/farm`
+
+```json
+{
+  "code": 0,
+  "data": {
+    "player": { "id": "acc_5b45...", "nickname": "Alice", "level": 1, "coins": 200, "exp": 4, "plot_count": 6 },
+    "plots": [
+      {
+        "index": 0,
+        "unlocked": true,
+        "state": "ripe",
+        "crop_id": "wheat",
+        "crop_name": "小麦",
+        "planted_at": 1797486512472,
+        "ripe_at": 1797486532472,
+        "remain_seconds": 0,
+        "yield_total": 5,
+        "stolen_qty": 1,
+        "remaining_yield": 4,
+        "steal_count": 1
+      },
+      { "index": 6, "unlocked": false, "state": "empty", "stolen_qty": 0, "remaining_yield": 0, "steal_count": 0 }
+    ],
+    "inventory": [
+      { "item_id": "wheat", "name": "小麦", "qty": 8 },
+      { "item_id": "wheat_seed", "name": "小麦种子", "qty": 6 }
+    ],
+    "server_time": 1797486552312
+  }
+}
+```
+
+`state` 取值：`empty` / `growing` / `ripe`（`ripe` 由 `ripe_at` 推导，服务端不存该状态）。
+`yield_total`、`remaining_yield` 只在自己的农场返回。
+
+### 4.3 播种
+
+`POST /api/v1/farm/plots/0/plant`
+
+```json
+{ "crop_id": "wheat" }
+```
+
+成功 `data`：
+
+```json
+{
+  "player": { "id": "acc_...", "coins": 200, "exp": 4, "plot_count": 6 },
+  "farm": { "player": {}, "plots": [], "inventory": [], "server_time": 1797486512472 }
+}
+```
+
+服务端行为：校验地块空闲/已解锁/等级、扣 1 个种子、写入 `ripe_at = now + grow_seconds`、封盘产量（随机范围在作物配置中）。
+错误：地块被占用 `1005`、未解锁 `1003`、种子不足 `1006`。
+
+### 4.4 收获
+
+`POST /api/v1/farm/plots/0/harvest`（无请求体）
+
+```json
+{
+  "player": { "coins": 200, "exp": 8 },
+  "farm": { "plots": [] },
+  "gained": [ { "item_id": "wheat", "name": "小麦", "qty": 4 } ]
+}
+```
+
+产量 = `yield_total - stolen_qty`；收获后地块清空。未成熟返回 `1005`。
+`gained` 为空表示产量已被偷光，但地块仍会清空。
+
+### 4.5 拜访他人农场
+
+`GET /api/v1/farms/{account_id}`
+
+```json
+{
+  "player": { "id": "acc_5b45...", "nickname": "Alice", "level": 1 },
+  "plots": [
+    { "index": 0, "state": "ripe", "crop_id": "wheat", "crop_name": "小麦",
+      "ripe_at": 1797486532472, "remain_seconds": 0, "stealable": true, "already_stolen": false },
+    { "index": 2, "state": "empty", "remain_seconds": 0, "stealable": false, "already_stolen": false }
+  ],
+  "server_time": 1797486552312
+}
+```
+
+拜访视图**不返回产量**，只返回 `stealable`（可偷）与 `already_stolen`（本次种植周期内我已偷过），避免客户端做任何产量推断。
+
+### 4.6 偷菜
+
+`POST /api/v1/farms/{account_id}/steal`
+
+```json
+{ "plot_index": 0 }
+```
+
+```json
+{
+  "player": { "id": "acc_bob", "coins": 200 },
+  "inventory": [ { "item_id": "wheat", "name": "小麦", "qty": 7 } ],
+  "gained": [ { "item_id": "wheat", "name": "小麦", "qty": 1 } ],
+  "steal": {
+    "id": "stl_90be...", "thief_id": "acc_bob", "thief_nickname": "Bob",
+    "victim_id": "acc_alice", "victim_nickname": "Alice",
+    "plot_index": 0, "crop_id": "wheat", "crop_name": "小麦", "qty": 1, "created_at": 1797486552252
+  }
+}
+```
+
+规则：
+
+- 数量 = `min(steal_per_visit, 剩余产量)`，默认 1；
+- 同一小偷对同一地块同一茬只能成功一次，重复返回 `1005`；
+- 不能偷自己 `1003`；未成熟/已偷光 `1005`；冷却中 `1007`；
+- 受害者收获时拿剩余产量，被偷部分不可追回。
+
+### 4.7 偷菜流水
+
+`GET /api/v1/steals?role=victim&limit=50`
+
+- `role=victim`（默认）：谁偷了我；`role=thief`：我偷了谁。
+- 返回 `{"items":[StealRecordView...],"total":N}`，按时间倒序。
+
+### 4.8 订单列表
+
+`GET /api/v1/orders`
+
+```json
+{
+  "items": [
+    {
+      "id": "ord_ba2a...",
+      "requirements": [ { "item_id": "wheat", "name": "小麦", "qty": 8 } ],
+      "reward_coins": 64,
+      "reward_items": [],
+      "status": "open",
+      "created_at": 1797486512312,
+      "expires_at": 1797572912312,
+      "can_complete": true
+    }
+  ],
+  "total": 3
+}
+```
+
+`status` 包含 `open` / `completed` / `expired`；`can_complete` 由服务端按当前仓库计算，客户端只用于置灰按钮，交付时仍会重新校验。
+
+### 4.9 交付订单
+
+`POST /api/v1/orders/{id}/complete`（无请求体）
+
+```json
+{
+  "player": { "coins": 264, "exp": 28 },
+  "inventory": [ { "item_id": "wheat", "name": "小麦", "qty": 10 } ],
+  "order": { "id": "ord_ba2a...", "status": "completed", "reward_coins": 64 }
+}
+```
+
+服务端在同一事务内：校验状态与过期 → 校验并扣除需求物品 → 发金币/经验/奖励物品 → 标记完成 → 补齐到配置的待接订单数。
+重复提交返回 `1005`；物品不足返回 `1006`；过期 `1005`。
+
+### 4.10 目录与规则
+
+`GET /api/v1/catalog`
+
+```json
+{
+  "crops": [ { "id": "wheat", "name": "小麦", "seed_item_id": "wheat_seed", "yield_item_id": "wheat",
+               "grow_seconds": 20, "yield_min": 3, "yield_max": 5, "unlock_level": 1,
+               "order_qty_min": 4, "order_qty_max": 8 } ],
+  "items": [ { "id": "wheat_seed", "name": "小麦种子", "type": "seed" } ],
+  "rules": { "steal_cooldown_seconds": 5, "steal_per_visit": 1, "initial_plots": 6,
+             "max_plots": 9, "order_ttl_seconds": 86400, "open_order_count": 3 },
+  "server": { "version": "0.1.0-dev" }
+}
+```
+
+## 5. WebSocket 协议
+
+连接：`ws://<host>/ws?token=<token>`。连接成功后先收到 `hello`，之后只接收推送。
+
+```json
+{ "type": "hello", "code": 0, "data": { "account_id": "acc_..." }, "server_time": 1797486526516 }
+```
+
+客户端可发心跳（也可依赖 WS 协议层 ping）：
+
+```json
+{ "type": "ping", "req_id": "r1" }
+```
+
+```json
+{ "type": "pong", "req_id": "r1", "code": 0, "server_time": 1797486526516 }
+```
+
+服务端事件：
+
+| type | 发送对象 | data |
+| --- | --- | --- |
+| `farm.updated` | 农场主 | `{ "reason": "plant|harvest|steal", "plots": [OwnerPlotView...] }` |
+| `account.updated` | 本人 | `{ "player": {...}, "inventory": [...] }` |
+| `steal.received` | 被偷者 | `{ "record": StealRecordView, "plots": [OwnerPlotView...] }` |
+| `orders.updated` | 本人 | `{ "orders": [OrderView...] }` |
+
+约束：
+
+- WS 不处理业务写操作，发送其他 `type` 会收到 `{"type":"error","code":1001}`。
+- 单账号支持多连接（多端同时在线），事件广播到该账号所有连接。
+- 推送队列满时丢弃事件，客户端重连后应调用 `GET /farm` / `GET /orders` 做全量校准。
+- 服务端 25s 发一次 WS ping，60s 无 pong 断开；建议客户端 30s 内主动重连并退避。
+
+## 6. Godot 客户端接入建议
+
+1. **登录**：首次启动生成 UUID 存 `user://device_id`，调 `/auth/guest`，token 与 `expires_at` 存本地；收到 `1002` 重新游客登录。
+2. **HTTP 封装**：`HTTPRequest` 统一处理 Envelope，`code != 0` 走错误提示；写请求自动生成 `Idempotency-Key`（如 `Time.get_unix_time_from_system()_随机数`）。
+3. **倒计时**：用 `ripe_at - server_time` 计算，定期用响应里的 `server_time` 修正本地偏差；不要用客户端时间判断能否收获，最终以服务端返回为准。
+4. **WebSocket**：`WebSocketPeer` 每帧 `poll()`；断线后指数退避重连（1s/2s/4s，上限 30s），重连成功先拉一次 `/farm` 和 `/orders`。
+5. **状态更新**：写操作以 HTTP 返回的 `farm`/`inventory` 覆盖本地；WS 事件用于其他端/他人操作引起的变更。
+6. **弱网**：写请求失败且无法确认结果时，用同一 `Idempotency-Key` 重试，避免重复种植/重复领奖。
+
+## 7. 版本与兼容
+
+- MVP 阶段以 `v1` 直接迭代，字段只增不删；删改字段需同步客户端并升版本。
+- 后续若协议变动较大，改为 `/api/v2`，服务端并行一段时间。

@@ -1,0 +1,141 @@
+// Package domain 定义游戏服务端的核心数据结构。
+// 这些结构同时是内存仓储与 MySQL 仓储的持久化模型，字段变更需同步 deploy/sql。
+package domain
+
+import "strconv"
+
+// 地块状态。ripe 由 ripe_at 与服务端时间推导，不单独持久化。
+const (
+	PlotStateEmpty   = "empty"
+	PlotStateGrowing = "growing"
+	PlotStateRipe    = "ripe"
+)
+
+// 订单状态。
+const (
+	OrderStatusOpen      = "open"
+	OrderStatusCompleted = "completed"
+	OrderStatusExpired   = "expired"
+)
+
+// 订单条目方向。
+const (
+	OrderItemRequire = "require"
+	OrderItemReward  = "reward"
+)
+
+// CropDef 作物配置。由配置中心/配置文件下发，不入库。
+type CropDef struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	SeedItemID  string `json:"seed_item_id"`
+	YieldItemID string `json:"yield_item_id"`
+	GrowSeconds int    `json:"grow_seconds"`
+	YieldMin    int    `json:"yield_min"`
+	YieldMax    int    `json:"yield_max"`
+	UnlockLevel int    `json:"unlock_level"`
+	OrderQtyMin int    `json:"order_qty_min"`
+	OrderQtyMax int    `json:"order_qty_max"`
+}
+
+// ItemDef 道具/货币以外的物品定义。
+type ItemDef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"` // seed | product | material
+}
+
+// ItemQty 物品数量，用于配置、订单条目与协议传输。
+type ItemQty struct {
+	ItemID string `json:"item_id"`
+	Qty    int64  `json:"qty"`
+}
+
+// Plot 地块。account_id + index 唯一。
+type Plot struct {
+	Index      int    `json:"index"`
+	Unlocked   bool   `json:"unlocked"`
+	State      string `json:"state"` // 存储值仅为 empty / growing；ripe 由 RipeAt 推导
+	CropID     string `json:"crop_id,omitempty"`
+	PlantedAt  int64  `json:"planted_at,omitempty"` // Unix 毫秒
+	RipeAt     int64  `json:"ripe_at,omitempty"`    // Unix 毫秒
+	YieldTotal int    `json:"yield_total"`          // 播种时由服务端封盘，之后不再变化
+	StolenQty  int    `json:"stolen_qty"`
+	StealCount int    `json:"steal_count"`
+}
+
+// Order 订单。requirements / reward_items 在 MySQL 中拆到 order_items 表。
+type Order struct {
+	ID           string    `json:"id"`
+	AccountID    string    `json:"account_id"`
+	Status       string    `json:"status"`
+	Requirements []ItemQty `json:"requirements"`
+	RewardCoins  int64     `json:"reward_coins"`
+	RewardItems  []ItemQty `json:"reward_items"`
+	CreatedAt    int64     `json:"created_at"`
+	ExpiresAt    int64     `json:"expires_at"`
+	CompletedAt  int64     `json:"completed_at,omitempty"`
+}
+
+// Account 账号聚合根。读取时总是返回副本，避免绕过仓储加锁直接改数据。
+type Account struct {
+	ID        string
+	DeviceID  string
+	Nickname  string
+	Level     int
+	Coins     int64
+	Exp       int64
+	PlotCount int
+	Plots     []Plot
+	Inventory map[string]int64
+	Orders    []Order
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+// StealRecord 偷菜流水。thief_id + cycle_key 唯一，保证同一地块同一茬只能偷一次。
+type StealRecord struct {
+	ID             string `json:"id"`
+	ThiefID        string `json:"thief_id"`
+	ThiefNickname  string `json:"thief_nickname"`
+	VictimID       string `json:"victim_id"`
+	VictimNickname string `json:"victim_nickname"`
+	PlotIndex      int    `json:"plot_index"`
+	CropID         string `json:"crop_id"`
+	Qty            int    `json:"qty"`
+	CycleKey       string `json:"cycle_key"`
+	CreatedAt      int64  `json:"created_at"`
+}
+
+// PlayerSummary 用于邻居列表等轻量场景，避免拉取完整农场。
+type PlayerSummary struct {
+	ID        string `json:"id"`
+	Nickname  string `json:"nickname"`
+	Level     int    `json:"level"`
+	PlotCount int    `json:"plot_count"`
+}
+
+// CloneAccount 深拷贝账号聚合，保证仓储内外的数据隔离。
+func CloneAccount(a *Account) *Account {
+	if a == nil {
+		return nil
+	}
+	c := *a
+	c.Plots = append([]Plot(nil), a.Plots...)
+	c.Inventory = make(map[string]int64, len(a.Inventory))
+	for k, v := range a.Inventory {
+		c.Inventory[k] = v
+	}
+	c.Orders = make([]Order, 0, len(a.Orders))
+	for _, o := range a.Orders {
+		o.Requirements = append([]ItemQty(nil), o.Requirements...)
+		o.RewardItems = append([]ItemQty(nil), o.RewardItems...)
+		c.Orders = append(c.Orders, o)
+	}
+	return &c
+}
+
+// CycleKey 标识“某账号某地块的某一茬”，用于偷菜去重。
+func CycleKey(victimID string, plotIndex int, plantedAt int64) string {
+	return victimID + ":" + strconv.Itoa(plotIndex) + ":" + strconv.FormatInt(plantedAt, 10)
+}

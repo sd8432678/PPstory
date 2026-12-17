@@ -1,0 +1,159 @@
+// PPstory 游戏服务端入口。
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/ppstory/server/internal/config"
+	"github.com/ppstory/server/internal/events"
+	"github.com/ppstory/server/internal/game"
+	"github.com/ppstory/server/internal/service"
+	"github.com/ppstory/server/internal/store"
+	"github.com/ppstory/server/internal/store/memory"
+	mysqlstore "github.com/ppstory/server/internal/store/mysql"
+	"github.com/ppstory/server/internal/transport/httpapi"
+	"github.com/ppstory/server/internal/transport/ws"
+)
+
+// version 由构建脚本通过 -ldflags 注入，默认开发版本。
+var version = "0.1.0-dev"
+
+func main() {
+	configPath := flag.String("config", defaultConfigPath(), "配置文件路径")
+	flag.Parse()
+
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	slog.SetDefault(logger)
+
+	if err := run(*configPath, logger); err != nil {
+		logger.Error("服务启动失败", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(configPath string, logger *slog.Logger) error {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return err
+	}
+	catalog, err := game.NewCatalog(cfg.Game.Crops, cfg.Game.Items)
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	st, err := openStore(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+
+	bus := events.NewBus()
+	orderSvc := service.NewOrderService(st, catalog, bus, service.OrderOptions{
+		OpenCount:      cfg.Game.OpenOrderCount,
+		TTL:            time.Duration(cfg.Game.OrderTTLSeconds) * time.Second,
+		QtyMin:         cfg.Game.OrderQtyMin,
+		QtyMax:         cfg.Game.OrderQtyMax,
+		RewardCoinsMin: cfg.Game.OrderRewardCoinsMin,
+		RewardCoinsMax: cfg.Game.OrderRewardCoinsMax,
+		RewardExp:      cfg.Game.OrderRewardExp,
+	})
+	authSvc := service.NewAuthService(st, service.AccountDefaults{
+		Coins:            cfg.Game.InitialCoins,
+		InitialPlots:     cfg.Game.InitialPlots,
+		MaxPlots:         cfg.Game.MaxPlots,
+		InitialInventory: cfg.Game.InitialInventory,
+	}, orderSvc, time.Duration(cfg.Game.SessionTTLHours)*time.Hour)
+	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
+		StealCooldown: time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,
+		StealPerVisit: cfg.Game.StealPerVisit,
+	})
+
+	hub := ws.NewHub(logger, cfg.HTTP.WebSocketPushQueueSize, cfg.HTTP.AllowedOrigins)
+	router := httpapi.NewRouter(httpapi.Deps{
+		Auth:             authSvc,
+		Farm:             farmSvc,
+		Orders:           orderSvc,
+		Catalog:          catalog,
+		Game:             cfg.Game,
+		Logger:           logger,
+		Version:          version,
+		AllowedOrigins:   cfg.HTTP.AllowedOrigins,
+		MaxBodyBytes:     cfg.HTTP.MaxBodyBytes,
+		WebSocketHandler: hub.Handler(authSvc),
+	})
+
+	srv := &http.Server{
+		Addr:              cfg.HTTP.Addr,
+		Handler:           router,
+		ReadHeaderTimeout: time.Duration(cfg.HTTP.ReadHeaderTimeoutSec) * time.Second,
+		ReadTimeout:       time.Duration(cfg.HTTP.ReadTimeoutSec) * time.Second,
+		WriteTimeout:      time.Duration(cfg.HTTP.WriteTimeoutSec) * time.Second,
+		IdleTimeout:       time.Duration(cfg.HTTP.IdleTimeoutSec) * time.Second,
+	}
+
+	go hub.Run(ctx, bus)
+	go authSvc.RunJanitor(ctx, 10*time.Minute)
+
+	serveErr := make(chan error, 1)
+	go func() {
+		logger.Info("PPstory 服务端启动", "addr", cfg.HTTP.Addr, "storage", cfg.Storage.Driver, "version", version)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serveErr <- err
+		}
+	}()
+
+	select {
+	case err := <-serveErr:
+		return fmt.Errorf("http 服务异常退出: %w", err)
+	case <-ctx.Done():
+		logger.Info("收到退出信号，开始优雅关闭")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), time.Duration(cfg.HTTP.ShutdownTimeoutSec)*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		logger.Error("http 优雅关闭失败", "error", err)
+	}
+	hub.Shutdown()
+	logger.Info("服务已停止")
+	return nil
+}
+
+func openStore(ctx context.Context, cfg *config.Config) (store.Store, error) {
+	switch cfg.Storage.Driver {
+	case "mysql":
+		db, err := mysqlstore.Open(ctx, mysqlstore.Options{
+			DSN:             cfg.Storage.MySQLDSN,
+			MaxOpenConns:    cfg.Storage.MySQLMaxOpenConns,
+			MaxIdleConns:    cfg.Storage.MySQLMaxIdleConns,
+			ConnMaxLifetime: time.Duration(cfg.Storage.MySQLConnMaxLifetimeS) * time.Second,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return db, nil
+	case "memory":
+		return memory.New(), nil
+	default:
+		return nil, fmt.Errorf("不支持的存储驱动: %s", cfg.Storage.Driver)
+	}
+}
+
+func defaultConfigPath() string {
+	if path := os.Getenv("PPSTORY_CONFIG"); path != "" {
+		return path
+	}
+	return "config/config.json"
+}

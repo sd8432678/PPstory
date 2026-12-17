@@ -1,0 +1,195 @@
+package service
+
+import (
+	"time"
+
+	"github.com/ppstory/server/internal/domain"
+	"github.com/ppstory/server/internal/game"
+)
+
+// PlayerView 玩家基础信息，所有接口统一返回服务端结算后的值。
+type PlayerView struct {
+	ID        string `json:"id"`
+	Nickname  string `json:"nickname"`
+	Level     int    `json:"level"`
+	Coins     int64  `json:"coins"`
+	Exp       int64  `json:"exp"`
+	PlotCount int    `json:"plot_count"`
+}
+
+// InventoryItem 仓库条目，带展示名，客户端无需再查表。
+type InventoryItem struct {
+	ItemID string `json:"item_id"`
+	Name   string `json:"name"`
+	Qty    int64  `json:"qty"`
+}
+
+// OwnerPlotView 自己的地块视图，包含产量与偷菜信息。
+type OwnerPlotView struct {
+	Index          int    `json:"index"`
+	Unlocked       bool   `json:"unlocked"`
+	State          string `json:"state"`
+	CropID         string `json:"crop_id,omitempty"`
+	CropName       string `json:"crop_name,omitempty"`
+	PlantedAt      int64  `json:"planted_at,omitempty"`
+	RipeAt         int64  `json:"ripe_at,omitempty"`
+	RemainSeconds  int    `json:"remain_seconds"`
+	YieldTotal     int    `json:"yield_total,omitempty"`
+	StolenQty      int    `json:"stolen_qty"`
+	RemainingYield int    `json:"remaining_yield"`
+	StealCount     int    `json:"steal_count"`
+}
+
+// VisitPlotView 拜访他人农场的地块视图。隐藏产量细节，只暴露是否可偷，
+// 避免客户端拿产量做任何结算推断。
+type VisitPlotView struct {
+	Index         int    `json:"index"`
+	State         string `json:"state"`
+	CropID        string `json:"crop_id,omitempty"`
+	CropName      string `json:"crop_name,omitempty"`
+	RipeAt        int64  `json:"ripe_at,omitempty"`
+	RemainSeconds int    `json:"remain_seconds"`
+	Stealable     bool   `json:"stealable"`
+	AlreadyStolen bool   `json:"already_stolen"`
+}
+
+// FarmView 自己的农场快照。
+type FarmView struct {
+	Player     PlayerView      `json:"player"`
+	Plots      []OwnerPlotView `json:"plots"`
+	Inventory  []InventoryItem `json:"inventory"`
+	ServerTime int64           `json:"server_time"`
+}
+
+// VisitView 他人农场快照。
+type VisitView struct {
+	Player     PlayerView      `json:"player"`
+	Plots      []VisitPlotView `json:"plots"`
+	ServerTime int64           `json:"server_time"`
+}
+
+// OrderItemView 订单条目视图。
+type OrderItemView struct {
+	ItemID string `json:"item_id"`
+	Name   string `json:"name"`
+	Qty    int64  `json:"qty"`
+}
+
+// OrderView 订单视图。
+type OrderView struct {
+	ID           string          `json:"id"`
+	Requirements []OrderItemView `json:"requirements"`
+	RewardCoins  int64           `json:"reward_coins"`
+	RewardItems  []OrderItemView `json:"reward_items"`
+	Status       string          `json:"status"`
+	CreatedAt    int64           `json:"created_at"`
+	ExpiresAt    int64           `json:"expires_at"`
+	CompletedAt  int64           `json:"completed_at,omitempty"`
+	CanComplete  bool            `json:"can_complete"`
+}
+
+// StealRecordView 偷菜流水视图。
+type StealRecordView struct {
+	ID             string `json:"id"`
+	ThiefID        string `json:"thief_id"`
+	ThiefNickname  string `json:"thief_nickname"`
+	VictimID       string `json:"victim_id"`
+	VictimNickname string `json:"victim_nickname"`
+	PlotIndex      int    `json:"plot_index"`
+	CropID         string `json:"crop_id"`
+	CropName       string `json:"crop_name"`
+	Qty            int    `json:"qty"`
+	CreatedAt      int64  `json:"created_at"`
+}
+
+// ActionResult 写操作统一返回：结算后的玩家、可选农场/仓库、本次收益。
+type ActionResult struct {
+	Player    PlayerView       `json:"player"`
+	Farm      *FarmView        `json:"farm,omitempty"`
+	Inventory []InventoryItem  `json:"inventory,omitempty"`
+	Gained    []InventoryItem  `json:"gained,omitempty"`
+	Order     *OrderView       `json:"order,omitempty"`
+	Steal     *StealRecordView `json:"steal,omitempty"`
+}
+
+// LoginResult 游客登录结果。
+type LoginResult struct {
+	Token     string    `json:"token"`
+	ExpiresAt int64     `json:"expires_at"`
+	Created   bool      `json:"created"`
+	Farm      *FarmView `json:"farm"`
+}
+
+func toPlayerView(a *domain.Account) PlayerView {
+	return PlayerView{
+		ID:        a.ID,
+		Nickname:  a.Nickname,
+		Level:     a.Level,
+		Coins:     a.Coins,
+		Exp:       a.Exp,
+		PlotCount: a.PlotCount,
+	}
+}
+
+func effectiveState(p domain.Plot, now int64) string {
+	if !p.Unlocked || p.CropID == "" || p.State == domain.PlotStateEmpty {
+		return domain.PlotStateEmpty
+	}
+	if p.RipeAt > 0 && now >= p.RipeAt {
+		return domain.PlotStateRipe
+	}
+	return domain.PlotStateGrowing
+}
+
+func remainSeconds(ripeAt, now int64) int {
+	if ripeAt <= now {
+		return 0
+	}
+	return int((ripeAt - now + 999) / 1000)
+}
+
+func toInventoryView(a *domain.Account, catalog *game.Catalog) []InventoryItem {
+	out := make([]InventoryItem, 0, len(a.Inventory))
+	for id, qty := range a.Inventory {
+		if qty <= 0 {
+			continue
+		}
+		out = append(out, InventoryItem{ItemID: id, Name: catalog.ItemName(id), Qty: qty})
+	}
+	sortInventory(out)
+	return out
+}
+
+func sortInventory(items []InventoryItem) {
+	// 数量多的排前面，便于客户端直接展示；数量相同按 item_id 稳定排序。
+	for i := 1; i < len(items); i++ {
+		for j := i; j > 0; j-- {
+			if items[j-1].Qty < items[j].Qty || (items[j-1].Qty == items[j].Qty && items[j-1].ItemID > items[j].ItemID) {
+				items[j-1], items[j] = items[j], items[j-1]
+				continue
+			}
+			break
+		}
+	}
+}
+
+func toStealRecordView(r domain.StealRecord, catalog *game.Catalog) StealRecordView {
+	cropName := ""
+	if def, ok := catalog.Crop(r.CropID); ok {
+		cropName = def.Name
+	}
+	return StealRecordView{
+		ID:             r.ID,
+		ThiefID:        r.ThiefID,
+		ThiefNickname:  r.ThiefNickname,
+		VictimID:       r.VictimID,
+		VictimNickname: r.VictimNickname,
+		PlotIndex:      r.PlotIndex,
+		CropID:         r.CropID,
+		CropName:       cropName,
+		Qty:            r.Qty,
+		CreatedAt:      r.CreatedAt,
+	}
+}
+
+func nowMillis(t time.Time) int64 { return t.UnixMilli() }

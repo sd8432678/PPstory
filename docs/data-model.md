@@ -1,0 +1,197 @@
+# 数据模型初稿
+
+数据库已确认 **MySQL 8.0**；建表脚本见 [deploy/sql/0001_init.sql](../deploy/sql/0001_init.sql)。
+作物、道具、生长时间等静态配置**不入库**，放服务端配置，便于调参与灰度。
+
+## 1. 聚合关系
+
+```
+Account 1 ── N Plot            地块（account_id + plot_index 主键）
+Account 1 ── N InventoryItem   仓库（account_id + item_id 主键）
+Account 1 ── N Order           订单（account_id + status + expires_at 索引）
+Order   1 ── N OrderItem       订单条目（direction = require / reward）
+Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方向）
+```
+
+`Account` 是聚合根：农场、仓库、订单在同一个事务里读写；偷菜流水独立追加，靠唯一索引去重。
+
+## 2. 核心结构
+
+### Account 账号
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | string | `acc_` + 20 位 hex |
+| device_id | string | 游客设备号，唯一；后续接渠道时另加 `channel + open_id` |
+| nickname | string | 展示名，≤16 字符 |
+| level | int | 等级，MVP 固定 1，作物解锁用 |
+| coins | int64 | 金币（软货币） |
+| exp | int64 | 经验；收获 1 点/个，订单 10 点 |
+| plot_count | int | 已解锁地块数；`Plots` 预置到最大地块数 |
+| created_at / updated_at | int64 | Unix 毫秒 |
+
+### Plot 地块
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| index | int | 0 基下标 |
+| unlocked | bool | 是否已解锁；未解锁地块只读展示 |
+| state | string | 持久化仅 `empty` / `growing`；`ripe` 由 `ripe_at` 推导 |
+| crop_id | string | 作物 ID，空表示无作物 |
+| planted_at | int64 | 播种时间（毫秒），同时参与偷菜茬标识 |
+| ripe_at | int64 | 成熟时间 = planted_at + grow_seconds*1000 |
+| yield_total | int | **播种时封盘**的产量，之后不再变化 |
+| stolen_qty | int | 累计被偷数量 |
+| steal_count | int | 被偷次数（展示用） |
+
+### Order / OrderItem 订单
+
+| 字段 | 说明 |
+| --- | --- |
+| id | `ord_` + 20 位 hex |
+| account_id | 所属玩家 |
+| status | `open` / `completed` / `expired` |
+| reward_coins | 金币奖励 |
+| requirements | 需求物品列表（拆表） |
+| reward_items | 额外奖励物品（拆表，MVP 为空） |
+| created_at / expires_at / completed_at | 毫秒时间戳 |
+
+### StealRecord 偷菜记录
+
+| 字段 | 说明 |
+| --- | --- |
+| id | `stl_` + 20 位 hex |
+| thief_id / thief_nickname | 小偷账号与昵称快照 |
+| victim_id / victim_nickname | 受害者账号与昵称快照 |
+| plot_index | 被偷地块 |
+| crop_id | 作物 |
+| qty | 偷取数量（默认 1） |
+| cycle_key | `victimID:plotIndex:plantedAt`，标识“某一茬” |
+| created_at | 毫秒时间戳 |
+
+昵称做快照，避免查询流水时回表关联账号，也保留历史展示。
+
+## 3. 结算不变量
+
+1. `0 ≤ stolen_qty ≤ yield_total`；`收获量 + 被偷量 = yield_total`（每茬闭合）。
+2. `yield_total` 只在播种时写入，收获/偷菜均不改动，避免“先偷后收”改变产量口径。
+3. 同一 `(thief_id, cycle_key)` 最多一条偷菜记录，是防重复结算的最终闸门。
+4. 订单状态机：`open → completed` 或 `open → expired`，不可逆向；交付时重新校验库存。
+5. 金币/仓库只在事务内增减，校验与扣减必须在同一事务，禁止先查后扣。
+6. 地块 `ripe` 不是持久化状态，避免定时任务改状态导致漏结算；所有读写都按 `ripe_at` 现算。
+
+## 4. MySQL 表与索引
+
+统一：InnoDB、`utf8mb4`、主键字符串、时间 `BIGINT` 毫秒。
+
+### accounts
+
+```sql
+PRIMARY KEY (id),
+UNIQUE KEY uk_accounts_device (device_id),
+KEY idx_accounts_created (created_at)
+```
+
+- `uk_accounts_device`：游客登录幂等，天然防并发重复建号。
+- `idx_accounts_created`：邻居/玩家列表按注册时间倒序。
+
+### plots
+
+```sql
+PRIMARY KEY (account_id, plot_index),
+CONSTRAINT fk_plots_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+```
+
+- 账号创建时把 `0..max_plots-1` 全部预置，避免运行期插行与索引分裂；未解锁行 `unlocked=0`。
+- 按 `account_id` 聚簇读取整块农场，读放大可控。
+- 注意：如果以后调大 `max_plots`，需要写迁移给存量账号补地块行。
+
+### inventory_items
+
+```sql
+PRIMARY KEY (account_id, item_id),
+CONSTRAINT fk_inventory_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+```
+
+- 只存正数；读取过滤 `qty > 0`。
+- 逐物品 upsert，单账号物品量小（<100），不需要批量优化。
+
+### orders
+
+```sql
+PRIMARY KEY (id),
+KEY idx_orders_account_status (account_id, status, expires_at),
+CONSTRAINT fk_orders_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+```
+
+- `(account_id, status, expires_at)` 覆盖“我的待接订单”“过期扫描”两类查询。
+- 订单行不删除，保留历史；客户端只展示 `open`。
+
+### order_items
+
+```sql
+PRIMARY KEY (order_id, direction, item_id),
+KEY idx_order_items_item (item_id),
+CONSTRAINT fk_order_items_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+```
+
+- `direction` 区分需求/奖励，主键天然防同一订单重复条目。
+- `idx_order_items_item` 为后续“某道具被哪些订单需要”的活动统计预留。
+
+### steal_records
+
+```sql
+PRIMARY KEY (id),
+UNIQUE KEY uk_steal_thief_cycle (thief_id, cycle_key),
+KEY idx_steal_victim (victim_id, created_at),
+KEY idx_steal_thief (thief_id, created_at)
+```
+
+- `uk_steal_thief_cycle`：并发重复偷菜时，第二个事务提交会报 1062，服务端转成业务冲突，保证不会重复加物品。
+- 两个方向索引分别服务“谁偷了我”“我偷了谁”，按时间倒序分页。
+
+### schema_migrations
+
+记录已执行脚本版本，便于上线核对与回滚。
+
+## 5. 事务与并发
+
+MySQL 仓储实现（`internal/store/mysql/mysql.go`）：
+
+- `Update(fn)` 开启单事务；`tx.Account(id)` 用 `SELECT ... FOR UPDATE` 锁账号行，随后读取地块、仓库、订单。
+- 结算函数返回 `nil` 才提交，返回错误整体回滚。
+- 偷菜同时锁小偷与受害者两个账号；按固定顺序读取（先 thief 后 victim）降低死锁概率。
+- 捕获 MySQL `1213`（死锁）/`1205`（锁等待超时）自动重试 3 次，业务函数必须可重放。
+- 偷菜流水在提交前 `INSERT`，唯一键冲突直接回滚并返回 `ErrConflict`。
+
+内存仓储语义相同：全局互斥锁 + 事务副本 + 成功才写回，便于单测覆盖结算逻辑。
+MySQL 实现目前**只做了编译与 SQL 设计，没有实机跑过**（沙箱无 MySQL 实例）。
+
+## 6. 落地步骤
+
+1. 创建库与账号（示例，按实际环境改）：
+
+```sql
+CREATE DATABASE ppstory DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER 'ppstory'@'%' IDENTIFIED BY '<password>';
+GRANT SELECT, INSERT, UPDATE, DELETE ON ppstory.* TO 'ppstory'@'%';
+```
+
+2. 执行建表：`mysql -h <host> -u ppstory -p ppstory < deploy/sql/0001_init.sql`。
+3. 备份：`mysqldump --single-transaction --routines ppstory > ppstory_$(date +%F_%H%M).sql`。
+4. 启动时切换驱动：`PPSTORY_STORAGE_DRIVER=mysql` + `PPSTORY_MYSQL_DSN`。
+5. 验证：账号创建、播种/收获、偷菜唯一性、订单交付各跑一遍；核对 `plots` 行数 = 账号数 × `max_plots`。
+6. 回滚：保留旧二进制，切换回 `memory` 只适用于演示环境；生产回滚需恢复备份并回退二进制。
+
+## 7. 待确认的数据设计
+
+| 议题 | 现状 | 建议 |
+| --- | --- | --- |
+| 会话存储 | 进程内存 map | 多实例前迁移 Redis；MySQL 不建会话表 |
+| 好友/拜访关系 | 无，邻居列表临时返回其他玩家 | 新增 `friendships(account_id, friend_id, status, created_at)` |
+| 支付订单 | 未实现 | 独立 `pay_orders` 表，渠道单号唯一，回调幂等发货，不复用游戏订单 |
+| 道具/作物配置 | 配置文件 | 后续可入库并加版本，或接配置中心 |
+| 地块解锁 | 只按配置初始化，无购买 | 需要 `unlock_cost` 与金币扣减事务 |
+| 偷菜冷却 | 进程内 map | 多实例改 Redis（`SET NX PX`） |
+| 数据归档 | 无 | 偷菜流水按月归档/分区，避免无限增长 |
+| 软删除/合规 | 无 | 账号注销需脱敏 device_id、保留必要流水 |

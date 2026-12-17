@@ -1,0 +1,78 @@
+package httpapi
+
+import (
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/ppstory/server/internal/config"
+	"github.com/ppstory/server/internal/game"
+	"github.com/ppstory/server/internal/service"
+)
+
+// Deps 路由依赖。
+type Deps struct {
+	Auth             *service.AuthService
+	Farm             *service.FarmService
+	Orders           *service.OrderService
+	Catalog          *game.Catalog
+	Game             config.Game
+	Logger           *slog.Logger
+	Version          string
+	AllowedOrigins   []string
+	MaxBodyBytes     int64
+	WebSocketHandler http.Handler
+}
+
+// NewRouter 组装 HTTP 路由。
+func NewRouter(d Deps) http.Handler {
+	a := &api{
+		auth:     d.Auth,
+		farm:     d.Farm,
+		orderSvc: d.Orders,
+		catalog:  d.Catalog,
+		gameCfg: gameRules{
+			StealCooldownSeconds: d.Game.StealCooldownSeconds,
+			StealPerVisit:        d.Game.StealPerVisit,
+			InitialPlots:         d.Game.InitialPlots,
+			MaxPlots:             d.Game.MaxPlots,
+			OrderTTLSeconds:      d.Game.OrderTTLSeconds,
+			OpenOrderCount:       d.Game.OpenOrderCount,
+		},
+		logger:  d.Logger,
+		maxBody: d.MaxBodyBytes,
+		version: d.Version,
+	}
+	if a.maxBody <= 0 {
+		a.maxBody = 1 << 20
+	}
+
+	idem := newIdempotency(10 * time.Minute)
+	auth := func(h http.HandlerFunc) http.Handler { return a.requireAuth(h) }
+	idemAuth := func(h http.HandlerFunc) http.Handler { return a.requireAuth(idem.Middleware(h)) }
+
+	mux := http.NewServeMux()
+	// 公开接口
+	mux.HandleFunc("GET /healthz", a.health)
+	mux.HandleFunc("GET /api/v1/catalog", a.catalogHandler)
+	mux.HandleFunc("POST /api/v1/auth/guest", a.guestLogin)
+	// 需要登录
+	mux.Handle("POST /api/v1/auth/logout", auth(a.logout))
+	mux.Handle("GET /api/v1/profile", auth(a.profile))
+	mux.Handle("GET /api/v1/farm", auth(a.myFarm))
+	mux.Handle("GET /api/v1/inventory", auth(a.inventory))
+	mux.Handle("GET /api/v1/players", auth(a.players))
+	mux.Handle("GET /api/v1/farms/{account_id}", auth(a.visitFarm))
+	mux.Handle("GET /api/v1/steals", auth(a.stealRecords))
+	mux.Handle("GET /api/v1/orders", auth(a.ordersHandler))
+	// 写接口：鉴权 + 幂等
+	mux.Handle("POST /api/v1/farm/plots/{index}/plant", idemAuth(a.plant))
+	mux.Handle("POST /api/v1/farm/plots/{index}/harvest", idemAuth(a.harvest))
+	mux.Handle("POST /api/v1/farms/{account_id}/steal", idemAuth(a.steal))
+	mux.Handle("POST /api/v1/orders/{id}/complete", idemAuth(a.completeOrder))
+
+	if d.WebSocketHandler != nil {
+		mux.Handle("GET /ws", d.WebSocketHandler)
+	}
+	return cors(d.AllowedOrigins, a.logRequests(a.recoverPanic(mux)))
+}

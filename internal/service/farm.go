@@ -1,0 +1,412 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/ppstory/server/internal/domain"
+	"github.com/ppstory/server/internal/events"
+	"github.com/ppstory/server/internal/game"
+	"github.com/ppstory/server/internal/platform/idgen"
+	"github.com/ppstory/server/internal/store"
+)
+
+// FarmOptions 农场玩法参数。
+type FarmOptions struct {
+	StealCooldown time.Duration
+	StealPerVisit int
+}
+
+// FarmService 农场核心逻辑：种植、收获、拜访、偷菜。
+// 所有产量与状态都由服务端计算，客户端只发“意图”。
+type FarmService struct {
+	store   store.Store
+	catalog *game.Catalog
+	bus     *events.Bus
+	opts    FarmOptions
+	now     func() time.Time
+
+	mu        sync.Mutex
+	lastSteal map[string]time.Time
+}
+
+// NewFarmService 创建农场服务。
+func NewFarmService(st store.Store, catalog *game.Catalog, bus *events.Bus, opts FarmOptions) *FarmService {
+	if opts.StealPerVisit <= 0 {
+		opts.StealPerVisit = 1
+	}
+	return &FarmService{
+		store:     st,
+		catalog:   catalog,
+		bus:       bus,
+		opts:      opts,
+		now:       time.Now,
+		lastSteal: make(map[string]time.Time),
+	}
+}
+
+// Snapshot 返回自己农场的完整快照。
+func (s *FarmService) Snapshot(ctx context.Context, accountID string) (*FarmView, error) {
+	acct, err := s.store.GetAccount(ctx, accountID)
+	if err != nil {
+		return nil, mapStoreErr(err)
+	}
+	return s.buildFarm(acct, s.now().UnixMilli()), nil
+}
+
+// Inventory 返回仓库列表。
+func (s *FarmService) Inventory(ctx context.Context, accountID string) ([]InventoryItem, error) {
+	acct, err := s.store.GetAccount(ctx, accountID)
+	if err != nil {
+		return nil, mapStoreErr(err)
+	}
+	return toInventoryView(acct, s.catalog), nil
+}
+
+// Player 返回玩家基础信息。
+func (s *FarmService) Player(ctx context.Context, accountID string) (PlayerView, error) {
+	acct, err := s.store.GetAccount(ctx, accountID)
+	if err != nil {
+		return PlayerView{}, mapStoreErr(err)
+	}
+	return toPlayerView(acct), nil
+}
+
+// Peers 返回可拜访的邻居列表。MVP 未做好友关系，先返回最近注册的其他玩家。
+func (s *FarmService) Peers(ctx context.Context, accountID string, limit int) ([]domain.PlayerSummary, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	return s.store.ListAccounts(ctx, accountID, limit)
+}
+
+// Plant 播种：校验地块/等级/种子，消耗种子并在服务端封盘产量。
+func (s *FarmService) Plant(ctx context.Context, accountID string, plotIndex int, cropID string) (*ActionResult, error) {
+	def, ok := s.catalog.Crop(cropID)
+	if !ok {
+		return nil, InvalidParam("未知作物: %s", cropID)
+	}
+	now := s.now()
+	nowMs := now.UnixMilli()
+	var farm FarmView
+	err := s.store.Update(ctx, func(tx store.Tx) error {
+		acct, err := tx.Account(ctx, accountID)
+		if err != nil {
+			return mapStoreErr(err)
+		}
+		if plotIndex < 0 || plotIndex >= len(acct.Plots) {
+			return NotFound("地块不存在")
+		}
+		plot := &acct.Plots[plotIndex]
+		if !plot.Unlocked {
+			return Forbidden("地块尚未解锁")
+		}
+		if effectiveState(*plot, nowMs) != domain.PlotStateEmpty {
+			return Conflict("地块不是空闲状态")
+		}
+		if acct.Level < def.UnlockLevel {
+			return Forbidden("等级不足，无法种植该作物")
+		}
+		if acct.Inventory[def.SeedItemID] <= 0 {
+			return Insufficient("%s 不足", s.catalog.ItemName(def.SeedItemID))
+		}
+		acct.Inventory[def.SeedItemID]--
+		plot.State = domain.PlotStateGrowing
+		plot.CropID = def.ID
+		plot.PlantedAt = nowMs
+		plot.RipeAt = nowMs + int64(def.GrowSeconds)*1000
+		plot.YieldTotal = game.SealedYield(fmt.Sprintf("%s|%d|%d|%s", accountID, plotIndex, nowMs, def.ID), def)
+		plot.StolenQty = 0
+		plot.StealCount = 0
+		acct.UpdatedAt = nowMs
+		farm = *s.buildFarm(acct, nowMs)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.publishFarm(accountID, "plant", farm.Plots)
+	s.bus.Publish(accountID, EventAccountUpdated, AccountUpdatedData{Player: farm.Player, Inventory: farm.Inventory})
+	return &ActionResult{Player: farm.Player, Farm: &farm}, nil
+}
+
+// Harvest 收获：以服务端封盘产量减去被偷数量结算，随后清空地块。
+func (s *FarmService) Harvest(ctx context.Context, accountID string, plotIndex int) (*ActionResult, error) {
+	now := s.now()
+	nowMs := now.UnixMilli()
+	var farm FarmView
+	var gained []InventoryItem
+	err := s.store.Update(ctx, func(tx store.Tx) error {
+		acct, err := tx.Account(ctx, accountID)
+		if err != nil {
+			return mapStoreErr(err)
+		}
+		if plotIndex < 0 || plotIndex >= len(acct.Plots) {
+			return NotFound("地块不存在")
+		}
+		plot := &acct.Plots[plotIndex]
+		if effectiveState(*plot, nowMs) != domain.PlotStateRipe {
+			if effectiveState(*plot, nowMs) == domain.PlotStateGrowing {
+				return Conflict("作物尚未成熟")
+			}
+			return Conflict("地块没有可收获的作物")
+		}
+		def, ok := s.catalog.Crop(plot.CropID)
+		if !ok {
+			return Internal(fmt.Errorf("作物配置缺失: %s", plot.CropID))
+		}
+		qty := plot.YieldTotal - plot.StolenQty
+		if qty < 0 {
+			qty = 0
+		}
+		if qty > 0 {
+			acct.Inventory[def.YieldItemID] += int64(qty)
+			acct.Exp += int64(qty)
+			gained = append(gained, InventoryItem{ItemID: def.YieldItemID, Name: def.Name, Qty: int64(qty)})
+		}
+		*plot = domain.Plot{Index: plot.Index, Unlocked: plot.Unlocked, State: domain.PlotStateEmpty}
+		acct.UpdatedAt = nowMs
+		farm = *s.buildFarm(acct, nowMs)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.publishFarm(accountID, "harvest", farm.Plots)
+	s.bus.Publish(accountID, EventAccountUpdated, AccountUpdatedData{Player: farm.Player, Inventory: farm.Inventory})
+	return &ActionResult{Player: farm.Player, Farm: &farm, Gained: gained}, nil
+}
+
+// Visit 拜访他人农场。只暴露“是否可偷”，不返回产量细节。
+func (s *FarmService) Visit(ctx context.Context, viewerID, targetID string) (*VisitView, error) {
+	target, err := s.store.GetAccount(ctx, targetID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, NotFound("农场不存在")
+		}
+		return nil, err
+	}
+	records, err := s.store.ListStealsByThief(ctx, viewerID, 200)
+	if err != nil {
+		return nil, err
+	}
+	stolen := make(map[string]struct{}, len(records))
+	for _, r := range records {
+		stolen[r.CycleKey] = struct{}{}
+	}
+	nowMs := s.now().UnixMilli()
+	view := &VisitView{
+		Player:     toPlayerView(target),
+		Plots:      make([]VisitPlotView, 0, len(target.Plots)),
+		ServerTime: nowMs,
+	}
+	for i := range target.Plots {
+		plot := target.Plots[i]
+		state := effectiveState(plot, nowMs)
+		item := VisitPlotView{
+			Index:         plot.Index,
+			State:         state,
+			RipeAt:        plot.RipeAt,
+			RemainSeconds: remainSeconds(plot.RipeAt, nowMs),
+		}
+		if state != domain.PlotStateEmpty {
+			if def, ok := s.catalog.Crop(plot.CropID); ok {
+				item.CropID = def.ID
+				item.CropName = def.Name
+			}
+			cycle := domain.CycleKey(targetID, plot.Index, plot.PlantedAt)
+			_, already := stolen[cycle]
+			item.AlreadyStolen = already
+			remaining := plot.YieldTotal - plot.StolenQty
+			item.Stealable = state == domain.PlotStateRipe && remaining > 0 && !already && viewerID != targetID
+		}
+		view.Plots = append(view.Plots, item)
+	}
+	return view, nil
+}
+
+// Steal 偷菜：客户端只上报目标地块，数量与归属全部由服务端裁决。
+// 同一个 (thief, 地块, 茬) 只能成功一次，数据库唯一索引兜底。
+func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotIndex int) (*ActionResult, error) {
+	if thiefID == victimID {
+		return nil, Forbidden("不能偷自己的菜")
+	}
+	now := s.now()
+	nowMs := now.UnixMilli()
+	if err := s.acquireStealSlot(thiefID, now); err != nil {
+		return nil, err
+	}
+
+	var record domain.StealRecord
+	var gained []InventoryItem
+	var thiefFarm FarmView
+	var victimPlots []OwnerPlotView
+	err := s.store.Update(ctx, func(tx store.Tx) error {
+		thief, err := tx.Account(ctx, thiefID)
+		if err != nil {
+			return mapStoreErr(err)
+		}
+		victim, err := tx.Account(ctx, victimID)
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return NotFound("农场不存在")
+			}
+			return err
+		}
+		if plotIndex < 0 || plotIndex >= len(victim.Plots) {
+			return NotFound("地块不存在")
+		}
+		plot := &victim.Plots[plotIndex]
+		if effectiveState(*plot, nowMs) != domain.PlotStateRipe {
+			return Conflict("这块地还没有成熟")
+		}
+		def, ok := s.catalog.Crop(plot.CropID)
+		if !ok {
+			return Internal(fmt.Errorf("作物配置缺失: %s", plot.CropID))
+		}
+		remaining := plot.YieldTotal - plot.StolenQty
+		if remaining <= 0 {
+			return Conflict("这块地已经被偷光了")
+		}
+		cycle := domain.CycleKey(victimID, plotIndex, plot.PlantedAt)
+		exists, err := tx.StealExists(ctx, thiefID, cycle)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return Conflict("这块地你已经偷过了")
+		}
+		qty := s.opts.StealPerVisit
+		if qty > remaining {
+			qty = remaining
+		}
+		plot.StolenQty += qty
+		plot.StealCount++
+		thief.Inventory[def.YieldItemID] += int64(qty)
+		record = domain.StealRecord{
+			ID:             idgen.New("stl"),
+			ThiefID:        thiefID,
+			ThiefNickname:  thief.Nickname,
+			VictimID:       victimID,
+			VictimNickname: victim.Nickname,
+			PlotIndex:      plotIndex,
+			CropID:         def.ID,
+			Qty:            qty,
+			CycleKey:       cycle,
+			CreatedAt:      nowMs,
+		}
+		if err := tx.AddStealRecord(ctx, &record); err != nil {
+			if errors.Is(err, store.ErrConflict) {
+				return Conflict("这块地你已经偷过了")
+			}
+			return err
+		}
+		thiefFarm = *s.buildFarm(thief, nowMs)
+		victimPlots = buildOwnerPlots(victim, nowMs, s.catalog)
+		gained = []InventoryItem{{ItemID: def.YieldItemID, Name: def.Name, Qty: int64(qty)}}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	s.bus.Publish(thiefID, EventAccountUpdated, AccountUpdatedData{Player: thiefFarm.Player, Inventory: thiefFarm.Inventory})
+	recView := toStealRecordView(record, s.catalog)
+	s.bus.Publish(victimID, EventFarmUpdated, FarmUpdatedData{Reason: "steal", Plots: victimPlots})
+	s.bus.Publish(victimID, EventStealReceived, StealReceivedData{Record: recView, Plots: victimPlots})
+	return &ActionResult{
+		Player:    thiefFarm.Player,
+		Inventory: thiefFarm.Inventory,
+		Gained:    gained,
+		Steal:     &recView,
+	}, nil
+}
+
+// StealRecords 查询偷菜流水。role=thief 查“我偷了谁”，否则查“谁偷了我”。
+func (s *FarmService) StealRecords(ctx context.Context, accountID, role string, limit int) ([]StealRecordView, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	var (
+		records []domain.StealRecord
+		err     error
+	)
+	if role == "thief" {
+		records, err = s.store.ListStealsByThief(ctx, accountID, limit)
+	} else {
+		records, err = s.store.ListStealsByVictim(ctx, accountID, limit)
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]StealRecordView, 0, len(records))
+	for _, r := range records {
+		out = append(out, toStealRecordView(r, s.catalog))
+	}
+	return out, nil
+}
+
+// acquireStealSlot 进程内冷却，用于挡住脚本高频刷偷菜。
+// 多实例部署时应替换为 Redis 分布式限流（见文档）。
+func (s *FarmService) acquireStealSlot(accountID string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if last, ok := s.lastSteal[accountID]; ok {
+		elapsed := now.Sub(last)
+		if elapsed < s.opts.StealCooldown {
+			wait := int((s.opts.StealCooldown - elapsed + time.Second - 1) / time.Second)
+			if wait < 1 {
+				wait = 1
+			}
+			return RateLimited("偷菜太频繁，请 %d 秒后再试", wait)
+		}
+	}
+	s.lastSteal[accountID] = now
+	return nil
+}
+
+func (s *FarmService) buildFarm(acct *domain.Account, nowMs int64) *FarmView {
+	return &FarmView{
+		Player:     toPlayerView(acct),
+		Plots:      buildOwnerPlots(acct, nowMs, s.catalog),
+		Inventory:  toInventoryView(acct, s.catalog),
+		ServerTime: nowMs,
+	}
+}
+
+func buildOwnerPlots(acct *domain.Account, nowMs int64, catalog *game.Catalog) []OwnerPlotView {
+	out := make([]OwnerPlotView, 0, len(acct.Plots))
+	for i := range acct.Plots {
+		plot := acct.Plots[i]
+		state := effectiveState(plot, nowMs)
+		item := OwnerPlotView{
+			Index:      plot.Index,
+			Unlocked:   plot.Unlocked,
+			State:      state,
+			StolenQty:  plot.StolenQty,
+			StealCount: plot.StealCount,
+		}
+		if state != domain.PlotStateEmpty {
+			if def, ok := catalog.Crop(plot.CropID); ok {
+				item.CropID = def.ID
+				item.CropName = def.Name
+			}
+			item.PlantedAt = plot.PlantedAt
+			item.RipeAt = plot.RipeAt
+			item.RemainSeconds = remainSeconds(plot.RipeAt, nowMs)
+			item.YieldTotal = plot.YieldTotal
+			if remaining := plot.YieldTotal - plot.StolenQty; remaining > 0 {
+				item.RemainingYield = remaining
+			}
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+func (s *FarmService) publishFarm(accountID, reason string, plots []OwnerPlotView) {
+	s.bus.Publish(accountID, EventFarmUpdated, FarmUpdatedData{Reason: reason, Plots: plots})
+}
