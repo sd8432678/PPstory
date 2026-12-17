@@ -10,8 +10,8 @@ const ATLAS_COORDS := Vector2i(0, 0)
 const CROP_SEEDLING: Texture2D = preload("res://assets/art/placeholder/crop_seedling_PLACEHOLDER.svg")
 const CROP_MATURE: Texture2D = preload("res://assets/art/placeholder/crop_mature_PLACEHOLDER.svg")
 
-@export var columns: int = 3
-@export var rows: int = 3
+@export var columns: int = 4
+@export var rows: int = 6
 
 @onready var soil: TileMapLayer = $Soil
 @onready var crops: Node2D = $Crops

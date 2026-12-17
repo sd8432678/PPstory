@@ -90,16 +90,24 @@ func _apply_farm(farm: Dictionary) -> void:
 	_grid.render_farm(farm)
 	_update_action_bar()
 
-## 相机对准网格内容，按视野大小自适应缩放（顶部/底部 HUD 预留空间）
+## 相机对准网格内容，按视野大小自适应缩放（避开顶部栏与底部操作栏）
 func _frame_grid() -> void:
 	var rect := _grid.content_rect()
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return
-	_camera.position = rect.get_center()
+
 	var viewport_size := get_viewport_rect().size
-	var zoom_x := (viewport_size.x - 120.0) / rect.size.x
-	var zoom_y := (viewport_size.y - 220.0) / rect.size.y
-	_camera.zoom = Vector2.ONE * clampf(minf(zoom_x, zoom_y), 0.6, 2.4)
+	# 顶部栏底边 ~90px，底部操作栏顶边 ~560px（720 视口下），取中间安全区居中
+	var safe_top := 96.0
+	var safe_bottom := 176.0
+	var available := Vector2(viewport_size.x - 120.0, viewport_size.y - safe_top - safe_bottom)
+	var zoom := clampf(minf(available.x / rect.size.x, available.y / rect.size.y), 0.5, 2.4)
+	var safe_center_y := safe_top + available.y * 0.5
+	# 安全区中心高于屏幕中心时，相机下移，让内容在屏幕上整体上移
+	var shift := (viewport_size.y * 0.5 - safe_center_y) / zoom
+
+	_camera.zoom = Vector2.ONE * zoom
+	_camera.position = rect.get_center() + Vector2(0.0, shift)
 
 # ---------------------------------------------------------------- 交互
 

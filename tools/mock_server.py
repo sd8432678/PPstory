@@ -25,8 +25,8 @@ PLAYERS = {
 }
 
 FARMS = {
-    "p1": {"width": 3, "height": 3, "plots": {}},
-    "p2": {"width": 3, "height": 3, "plots": {}},
+    "p1": {"width": 4, "height": 6, "plots": {}},
+    "p2": {"width": 4, "height": 6, "plots": {}},
 }
 
 # 邻居初始有成熟作物，便于验证偷菜
@@ -134,7 +134,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._fail(400, 400, "账号不能为空")
             player_id = "p1" if username == "farmer" else username
             PLAYERS.setdefault(player_id, {"id": player_id, "name": username, "gold": 0})
-            FARMS.setdefault(player_id, {"width": 3, "height": 3, "plots": {}})
+            FARMS.setdefault(player_id, {"width": 4, "height": 6, "plots": {}})
             token = "tok-" + str(now_ms())
             TOKENS[token] = player_id
             return self._ok({"token": token, "player": PLAYERS[player_id]})
