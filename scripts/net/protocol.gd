@@ -266,6 +266,8 @@ static func newbie(data: Dictionary) -> Dictionary:
 		"total": int(data.get("total_steps", steps.size())),
 		"granted_xp": int(data.get("granted_xp", 0)),
 		"total_xp": int(data.get("total_xp", 0)),
+		"granted_coins": int(data.get("granted_coins", 0)),
+		"total_coins": int(data.get("total_coins", 0)),
 		"steps": steps,
 		"current": current,
 	}
