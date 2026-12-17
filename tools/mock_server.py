@@ -235,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/v1/farm":
             return self._ok(farm_snapshot(acc))
         if path.startswith("/api/v1/farms/"):
-            target = path.split("/")[3]
+            target = path.strip("/").split("/")[3]
             if target not in FARMS:
                 return self._fail(404, 1004, "账号不存在")
             return self._ok(visit_snapshot(target, acc))
