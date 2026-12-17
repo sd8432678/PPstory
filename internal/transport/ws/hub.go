@@ -14,6 +14,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/ppstory/server/internal/cache"
 	"github.com/ppstory/server/internal/events"
 	"github.com/ppstory/server/internal/protocol"
 )
@@ -22,12 +23,13 @@ const (
 	writeWait      = 10 * time.Second
 	pongWait       = 60 * time.Second
 	pingPeriod     = 25 * time.Second
+	presenceTTL    = 90 * time.Second
 	maxMessageSize = 4 << 10
 )
 
 // Authenticator 由认证服务实现，避免 ws 包反向依赖 service。
 type Authenticator interface {
-	Authenticate(token string) (string, error)
+	Authenticate(ctx context.Context, token string) (string, error)
 }
 
 // Frame 是 WebSocket 帧的统一结构，与 HTTP 响应用同一套 code/data。
@@ -43,13 +45,15 @@ type Hub struct {
 	queueSize      int
 	allowedOrigins []string
 	upgrader       websocket.Upgrader
+	presence       cache.PresenceStore
+	instanceID     string
 
 	mu      sync.RWMutex
 	clients map[string]map[*client]struct{}
 }
 
-// NewHub 创建推送网关。
-func NewHub(logger *slog.Logger, queueSize int, allowedOrigins []string) *Hub {
+// NewHub 创建推送网关。presence 为空时跳在线状态写入。
+func NewHub(logger *slog.Logger, queueSize int, allowedOrigins []string, presence cache.PresenceStore, instanceID string) *Hub {
 	if queueSize <= 0 {
 		queueSize = 64
 	}
@@ -57,6 +61,8 @@ func NewHub(logger *slog.Logger, queueSize int, allowedOrigins []string) *Hub {
 		logger:         logger,
 		queueSize:      queueSize,
 		allowedOrigins: allowedOrigins,
+		presence:       presence,
+		instanceID:     instanceID,
 		clients:        make(map[string]map[*client]struct{}),
 	}
 	h.upgrader = websocket.Upgrader{
@@ -101,7 +107,7 @@ func (h *Hub) Handler(auth Authenticator) http.HandlerFunc {
 			http.Error(w, `{"code":1002,"msg":"缺少 token"}`, http.StatusUnauthorized)
 			return
 		}
-		accountID, err := auth.Authenticate(token)
+		accountID, err := auth.Authenticate(r.Context(), token)
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			http.Error(w, `{"code":1002,"msg":"token 无效或已过期"}`, http.StatusUnauthorized)
@@ -179,6 +185,7 @@ func (h *Hub) register(c *client) {
 	count := len(set)
 	h.mu.Unlock()
 	h.logger.Info("websocket 已连接", "account_id", c.accountID, "connections", count)
+	h.markOnline(c.accountID)
 }
 
 func (h *Hub) unregister(c *client) {
@@ -191,6 +198,30 @@ func (h *Hub) unregister(c *client) {
 	}
 	h.mu.Unlock()
 	c.shutdown()
+	h.markOffline(c.accountID)
+}
+
+// markOnline 写入/刷新在线状态，TTL 90s，由心跳周期性续期。
+func (h *Hub) markOnline(accountID string) {
+	if h.presence == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := h.presence.Online(ctx, accountID, h.instanceID, presenceTTL); err != nil {
+		h.logger.Warn("写入在线状态失败", "account_id", accountID, "error", err)
+	}
+}
+
+func (h *Hub) markOffline(accountID string) {
+	if h.presence == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := h.presence.Offline(ctx, accountID, h.instanceID); err != nil {
+		h.logger.Warn("清理在线状态失败", "account_id", accountID, "error", err)
+	}
 }
 
 func (h *Hub) broadcast(accountID string, raw []byte) {
@@ -266,6 +297,7 @@ func (c *client) writeLoop() {
 			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
 				return
 			}
+			c.hub.markOnline(c.accountID)
 		}
 	}
 }

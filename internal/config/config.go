@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/ppstory/server/internal/domain"
@@ -15,7 +16,19 @@ import (
 type Config struct {
 	HTTP    HTTP    `json:"http"`
 	Storage Storage `json:"storage"`
+	Redis   Redis   `json:"redis"`
 	Game    Game    `json:"game"`
+}
+
+// Redis 缓存配置。addr 为空时退回进程内缓存，仅限单实例开发。
+type Redis struct {
+	Addr           string `json:"addr"`
+	Password       string `json:"password"`
+	DB             int    `json:"db"`
+	PoolSize       int    `json:"pool_size"`
+	DialTimeoutSec int    `json:"dial_timeout_sec"`
+	KeyPrefix      string `json:"key_prefix"`
+	EventChannel   string `json:"event_channel"`
 }
 
 // HTTP 服务配置。
@@ -120,6 +133,18 @@ func (c *Config) applyDefaults() {
 	if c.Storage.MySQLConnMaxLifetimeS <= 0 {
 		c.Storage.MySQLConnMaxLifetimeS = 1800
 	}
+	if c.Redis.PoolSize <= 0 {
+		c.Redis.PoolSize = 20
+	}
+	if c.Redis.DialTimeoutSec <= 0 {
+		c.Redis.DialTimeoutSec = 3
+	}
+	if c.Redis.KeyPrefix == "" {
+		c.Redis.KeyPrefix = "ppstory"
+	}
+	if c.Redis.EventChannel == "" {
+		c.Redis.EventChannel = "ppstory:events"
+	}
 	if c.Game.InitialPlots <= 0 {
 		c.Game.InitialPlots = 6
 	}
@@ -170,6 +195,17 @@ func (c *Config) applyEnv() {
 	}
 	if v := os.Getenv("PPSTORY_MYSQL_DSN"); v != "" {
 		c.Storage.MySQLDSN = v
+	}
+	if v := os.Getenv("PPSTORY_REDIS_ADDR"); v != "" {
+		c.Redis.Addr = v
+	}
+	if v := os.Getenv("PPSTORY_REDIS_PASSWORD"); v != "" {
+		c.Redis.Password = v
+	}
+	if v := os.Getenv("PPSTORY_REDIS_DB"); v != "" {
+		if db, err := strconv.Atoi(v); err == nil {
+			c.Redis.DB = db
+		}
 	}
 }
 

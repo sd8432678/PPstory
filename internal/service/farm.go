@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
+	"github.com/ppstory/server/internal/cache"
 	"github.com/ppstory/server/internal/domain"
 	"github.com/ppstory/server/internal/events"
 	"github.com/ppstory/server/internal/game"
@@ -23,28 +23,26 @@ type FarmOptions struct {
 // FarmService 农场核心逻辑：种植、收获、拜访、偷菜。
 // 所有产量与状态都由服务端计算，客户端只发“意图”。
 type FarmService struct {
-	store   store.Store
-	catalog *game.Catalog
-	bus     *events.Bus
-	opts    FarmOptions
-	now     func() time.Time
-
-	mu        sync.Mutex
-	lastSteal map[string]time.Time
+	store    store.Store
+	catalog  *game.Catalog
+	bus      *events.Bus
+	opts     FarmOptions
+	cooldown cache.CooldownStore
+	now      func() time.Time
 }
 
-// NewFarmService 创建农场服务。
-func NewFarmService(st store.Store, catalog *game.Catalog, bus *events.Bus, opts FarmOptions) *FarmService {
+// NewFarmService 创建农场服务。cooldown 生产环境传入 Redis 实现。
+func NewFarmService(st store.Store, catalog *game.Catalog, bus *events.Bus, opts FarmOptions, cooldown cache.CooldownStore) *FarmService {
 	if opts.StealPerVisit <= 0 {
 		opts.StealPerVisit = 1
 	}
 	return &FarmService{
-		store:     st,
-		catalog:   catalog,
-		bus:       bus,
-		opts:      opts,
-		now:       time.Now,
-		lastSteal: make(map[string]time.Time),
+		store:    st,
+		catalog:  catalog,
+		bus:      bus,
+		opts:     opts,
+		cooldown: cooldown,
+		now:      time.Now,
 	}
 }
 
@@ -236,7 +234,7 @@ func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotI
 	}
 	now := s.now()
 	nowMs := now.UnixMilli()
-	if err := s.acquireStealSlot(thiefID, now); err != nil {
+	if err := s.acquireStealSlot(ctx, thiefID); err != nil {
 		return nil, err
 	}
 
@@ -349,22 +347,22 @@ func (s *FarmService) StealRecords(ctx context.Context, accountID, role string, 
 	return out, nil
 }
 
-// acquireStealSlot 进程内冷却，用于挡住脚本高频刷偷菜。
-// 多实例部署时应替换为 Redis 分布式限流（见文档）。
-func (s *FarmService) acquireStealSlot(accountID string, now time.Time) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if last, ok := s.lastSteal[accountID]; ok {
-		elapsed := now.Sub(last)
-		if elapsed < s.opts.StealCooldown {
-			wait := int((s.opts.StealCooldown - elapsed + time.Second - 1) / time.Second)
-			if wait < 1 {
-				wait = 1
-			}
-			return RateLimited("偷菜太频繁，请 %d 秒后再试", wait)
-		}
+// acquireStealSlot 通过 Cache 的原子 SETNX 做冷却，多实例共享同一限制。
+func (s *FarmService) acquireStealSlot(ctx context.Context, accountID string) error {
+	if s.cooldown == nil || s.opts.StealCooldown <= 0 {
+		return nil
 	}
-	s.lastSteal[accountID] = now
+	ok, err := s.cooldown.Acquire(ctx, "steal:"+accountID, s.opts.StealCooldown)
+	if err != nil {
+		return fmt.Errorf("偷菜冷却检查失败: %w", err)
+	}
+	if !ok {
+		wait := int((s.opts.StealCooldown + time.Second - 1) / time.Second)
+		if wait < 1 {
+			wait = 1
+		}
+		return RateLimited("偷菜太频繁，请 %d 秒后再试", wait)
+	}
 	return nil
 }
 

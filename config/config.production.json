@@ -1,0 +1,108 @@
+{
+  "http": {
+    "addr": "0.0.0.0:8080",
+    "read_header_timeout_sec": 5,
+    "read_timeout_sec": 10,
+    "write_timeout_sec": 10,
+    "idle_timeout_sec": 60,
+    "shutdown_timeout_sec": 10,
+    "max_body_bytes": 1048576,
+    "allowed_origins": ["*"],
+    "websocket_push_queue_size": 64
+  },
+  "storage": {
+    "driver": "mysql",
+    "mysql_dsn": "",
+    "mysql_max_open_conns": 20,
+    "mysql_max_idle_conns": 10,
+    "mysql_conn_max_lifetime_sec": 1800
+  },
+  "redis": {
+    "addr": "127.0.0.1:6379",
+    "password": "",
+    "db": 0,
+    "pool_size": 20,
+    "dial_timeout_sec": 3,
+    "key_prefix": "ppstory",
+    "event_channel": "ppstory:events"
+  },
+  "game": {
+    "initial_coins": 200,
+    "initial_plots": 6,
+    "max_plots": 9,
+    "initial_inventory": [
+      { "item_id": "wheat_seed", "qty": 8 },
+      { "item_id": "carrot_seed", "qty": 4 }
+    ],
+    "steal_cooldown_seconds": 5,
+    "steal_per_visit": 1,
+    "open_order_count": 3,
+    "order_ttl_seconds": 86400,
+    "order_qty_min": 3,
+    "order_qty_max": 8,
+    "order_reward_coins_min": 40,
+    "order_reward_coins_max": 120,
+    "order_reward_exp": 10,
+    "session_ttl_hours": 720,
+    "crops": [
+      {
+        "id": "wheat",
+        "name": "小麦",
+        "seed_item_id": "wheat_seed",
+        "yield_item_id": "wheat",
+        "grow_seconds": 20,
+        "yield_min": 3,
+        "yield_max": 5,
+        "unlock_level": 1,
+        "order_qty_min": 4,
+        "order_qty_max": 8
+      },
+      {
+        "id": "carrot",
+        "name": "胡萝卜",
+        "seed_item_id": "carrot_seed",
+        "yield_item_id": "carrot",
+        "grow_seconds": 45,
+        "yield_min": 2,
+        "yield_max": 4,
+        "unlock_level": 1,
+        "order_qty_min": 3,
+        "order_qty_max": 6
+      },
+      {
+        "id": "corn",
+        "name": "玉米",
+        "seed_item_id": "corn_seed",
+        "yield_item_id": "corn",
+        "grow_seconds": 90,
+        "yield_min": 2,
+        "yield_max": 3,
+        "unlock_level": 1,
+        "order_qty_min": 2,
+        "order_qty_max": 5
+      },
+      {
+        "id": "tomato",
+        "name": "番茄",
+        "seed_item_id": "tomato_seed",
+        "yield_item_id": "tomato",
+        "grow_seconds": 180,
+        "yield_min": 3,
+        "yield_max": 6,
+        "unlock_level": 1,
+        "order_qty_min": 3,
+        "order_qty_max": 7
+      }
+    ],
+    "items": [
+      { "id": "wheat_seed", "name": "小麦种子", "type": "seed" },
+      { "id": "wheat", "name": "小麦", "type": "product" },
+      { "id": "carrot_seed", "name": "胡萝卜种子", "type": "seed" },
+      { "id": "carrot", "name": "胡萝卜", "type": "product" },
+      { "id": "corn_seed", "name": "玉米种子", "type": "seed" },
+      { "id": "corn", "name": "玉米", "type": "product" },
+      { "id": "tomato_seed", "name": "番茄种子", "type": "seed" },
+      { "id": "tomato", "name": "番茄", "type": "product" }
+    ]
+  }
+}

@@ -17,6 +17,15 @@
     "mysql_max_idle_conns": 10,
     "mysql_conn_max_lifetime_sec": 1800
   },
+  "redis": {
+    "addr": "",
+    "password": "",
+    "db": 0,
+    "pool_size": 20,
+    "dial_timeout_sec": 3,
+    "key_prefix": "ppstory",
+    "event_channel": "ppstory:events"
+  },
   "game": {
     "initial_coins": 200,
     "initial_plots": 6,

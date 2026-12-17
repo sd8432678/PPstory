@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ppstory/server/internal/cache"
 	"github.com/ppstory/server/internal/config"
 	"github.com/ppstory/server/internal/game"
 	"github.com/ppstory/server/internal/service"
@@ -21,6 +22,7 @@ type Deps struct {
 	Version          string
 	AllowedOrigins   []string
 	MaxBodyBytes     int64
+	Idempotency      cache.IdempotencyStore
 	WebSocketHandler http.Handler
 }
 
@@ -47,7 +49,7 @@ func NewRouter(d Deps) http.Handler {
 		a.maxBody = 1 << 20
 	}
 
-	idem := newIdempotency(10 * time.Minute)
+	idem := newIdempotency(d.Idempotency, 10*time.Minute)
 	auth := func(h http.HandlerFunc) http.Handler { return a.requireAuth(h) }
 	idemAuth := func(h http.HandlerFunc) http.Handler { return a.requireAuth(idem.Middleware(h)) }
 

@@ -45,7 +45,7 @@ func (a *api) guestLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) logout(w http.ResponseWriter, r *http.Request) {
-	a.auth.Logout(bearerToken(r))
+	a.auth.Logout(r.Context(), bearerToken(r))
 	writeOK(w, map[string]any{"ok": true})
 }
 

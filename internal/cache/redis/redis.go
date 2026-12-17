@@ -1,0 +1,162 @@
+// Package redis 提供 cache 接口的 Redis 实现，用于多实例部署。
+package redis
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	goredis "github.com/redis/go-redis/v9"
+
+	"github.com/ppstory/server/internal/cache"
+)
+
+// Options Redis 连接参数。
+type Options struct {
+	Addr        string
+	Password    string
+	DB          int
+	PoolSize    int
+	DialTimeout time.Duration
+	KeyPrefix   string
+}
+
+// Cache Redis 缓存实现，同时满足会话、冷却、幂等、在线状态接口。
+type Cache struct {
+	client *goredis.Client
+	prefix string
+}
+
+// New 建立连接并做 PING 检查，避免服务“假启动”。
+func New(ctx context.Context, opts Options) (*Cache, error) {
+	if opts.Addr == "" {
+		return nil, errors.New("redis: addr 不能为空")
+	}
+	if opts.PoolSize <= 0 {
+		opts.PoolSize = 20
+	}
+	if opts.DialTimeout <= 0 {
+		opts.DialTimeout = 3 * time.Second
+	}
+	if opts.KeyPrefix == "" {
+		opts.KeyPrefix = "ppstory"
+	}
+	client := goredis.NewClient(&goredis.Options{
+		Addr:        opts.Addr,
+		Password:    opts.Password,
+		DB:          opts.DB,
+		PoolSize:    opts.PoolSize,
+		DialTimeout: opts.DialTimeout,
+	})
+	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := client.Ping(pingCtx).Err(); err != nil {
+		_ = client.Close()
+		return nil, fmt.Errorf("redis: 连接检查失败: %w", err)
+	}
+	return &Cache{client: client, prefix: opts.KeyPrefix}, nil
+}
+
+// Close 关闭连接。
+func (c *Cache) Close() error { return c.client.Close() }
+
+// Client 暴露底层客户端，供事件总线复用。
+func (c *Cache) Client() *goredis.Client { return c.client }
+
+// Ping 健康检查。
+func (c *Cache) Ping(ctx context.Context) error { return c.client.Ping(ctx).Err() }
+
+func (c *Cache) key(kind, id string) string {
+	return c.prefix + ":" + kind + ":" + id
+}
+
+// --- 会话 ---
+
+func (c *Cache) Put(ctx context.Context, token, accountID string, ttl time.Duration) error {
+	return c.client.Set(ctx, c.key("session", token), accountID, ttl).Err()
+}
+
+func (c *Cache) Get(ctx context.Context, token string) (string, error) {
+	val, err := c.client.Get(ctx, c.key("session", token)).Result()
+	if errors.Is(err, goredis.Nil) {
+		return "", cache.ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return val, nil
+}
+
+func (c *Cache) Delete(ctx context.Context, token string) error {
+	return c.client.Del(ctx, c.key("session", token)).Err()
+}
+
+// --- 冷却 ---
+
+func (c *Cache) Acquire(ctx context.Context, key string, ttl time.Duration) (bool, error) {
+	return c.client.SetNX(ctx, c.key("cd", key), "1", ttl).Result()
+}
+
+// --- 幂等 ---
+
+func (c *Cache) Begin(ctx context.Context, key string, ttl time.Duration) (bool, error) {
+	return c.client.SetNX(ctx, c.key("idem:lock", key), "1", ttl).Result()
+}
+
+func (c *Cache) Get(ctx context.Context, key string) (*cache.IdempotencyRecord, error) {
+	raw, err := c.client.Get(ctx, c.key("idem", key)).Bytes()
+	if errors.Is(err, goredis.Nil) {
+		return nil, cache.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	var rec cache.IdempotencyRecord
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		return nil, fmt.Errorf("redis: 解析幂等结果失败: %w", err)
+	}
+	return &rec, nil
+}
+
+func (c *Cache) Save(ctx context.Context, key string, rec cache.IdempotencyRecord, ttl time.Duration) error {
+	raw, err := json.Marshal(rec)
+	if err != nil {
+		return fmt.Errorf("redis: 序列化幂等结果失败: %w", err)
+	}
+	pipe := c.client.TxPipeline()
+	pipe.Set(ctx, c.key("idem", key), raw, ttl)
+	pipe.Del(ctx, c.key("idem:lock", key))
+	_, err = pipe.Exec(ctx)
+	return err
+}
+
+func (c *Cache) Release(ctx context.Context, key string) error {
+	return c.client.Del(ctx, c.key("idem:lock", key)).Err()
+}
+
+// --- 在线状态 ---
+
+const onlineKey = "online"
+
+func (c *Cache) Online(ctx context.Context, accountID, instanceID string, ttl time.Duration) error {
+	member := accountID + "|" + instanceID
+	score := float64(time.Now().Add(ttl).UnixMilli())
+	return c.client.ZAdd(ctx, c.key("presence", onlineKey), goredis.Z{Score: score, Member: member}).Err()
+}
+
+func (c *Cache) Offline(ctx context.Context, accountID, instanceID string) error {
+	member := accountID + "|" + instanceID
+	return c.client.ZRem(ctx, c.key("presence", onlineKey), member).Err()
+}
+
+func (c *Cache) Count(ctx context.Context) (int64, error) {
+	zkey := c.key("presence", onlineKey)
+	// 清理过期成员后再统计。
+	if err := c.client.ZRemRangeByScore(ctx, zkey, "-inf", strconv.FormatInt(time.Now().UnixMilli(), 10)).Err(); err != nil {
+		return 0, err
+	}
+	return c.client.ZCard(ctx, zkey).Result()
+}

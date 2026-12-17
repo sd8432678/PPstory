@@ -4,13 +4,17 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/ppstory/server/internal/cache"
+	"github.com/ppstory/server/internal/protocol"
 	"github.com/ppstory/server/internal/service"
 )
 
@@ -26,13 +30,11 @@ func accountIDFrom(ctx context.Context) string {
 // requireAuth 校验 Bearer Token，并把账号 ID 放入请求上下文。
 func (a *api) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token := bearerToken(r)
-		accountID, err := a.auth.Authenticate(token)
+		accountID, err := a.auth.Authenticate(r.Context(), bearerToken(r))
 		if err != nil {
 			writeError(w, a.logger, err)
 			return
 		}
-		// 同步给外层访问日志，避免日志里账号为空。
 		if setter, ok := w.(accountIDSetter); ok {
 			setter.setAccountID(accountID)
 		}
@@ -49,8 +51,7 @@ func bearerToken(r *http.Request) string {
 	return ""
 }
 
-// statusRecorder 记录状态码供访问日志使用，同时保留 Hijack/Flush 能力，
-// 否则 WebSocket 升级会因包装器丢失 http.Hijacker 而失败。
+// statusRecorder 记录状态码供访问日志使用，同时保留 Hijack/Flush 能力。
 type statusRecorder struct {
 	http.ResponseWriter
 	status    int
@@ -87,10 +88,8 @@ func (a *api) logRequests(next http.Handler) http.Handler {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
-		// WebSocket 是长连接，握手由 hijack 直接完成，不纳入常规耗时日志；
-		// 连接生命周期由 ws.Hub 记录。
 		if r.URL.Path == "/ws" {
-			return
+			return // 长连接由 ws.Hub 记录
 		}
 		a.logger.Info("http",
 			"method", r.Method,
@@ -114,7 +113,7 @@ func (a *api) recoverPanic(next http.Handler) http.Handler {
 	})
 }
 
-// cors 允许 Godot Web 导出/调试页面跨域访问。生产环境请收紧 allowed。
+// cors 允许 Godot Web 导出/调试页面跨域访问。
 func cors(allowed []string, next http.Handler) http.Handler {
 	allowAll := false
 	allowedSet := make(map[string]struct{}, len(allowed))
@@ -145,29 +144,18 @@ func cors(allowed []string, next http.Handler) http.Handler {
 	})
 }
 
-// idempotency 对带 Idempotency-Key 的写请求做结果缓存，防止客户端重试造成重复结算。
-// 缓存范围：账号 + 路径 + key；同一 key 的并发请求会串行执行并复用首个结果。
+// idempotency 使用 Redis 缓存写接口结果，防止客户端重试造成重复结算。
+// 同一 key 的并发请求通过 SETNX 锁串行化，后到请求等待并复用首个结果。
 type idempotency struct {
-	mu      sync.Mutex
-	entries map[string]*idemEntry
-	ttl     time.Duration
-	now     func() time.Time
+	store cache.IdempotencyStore
+	ttl   time.Duration
 }
 
-type idemEntry struct {
-	mu          sync.Mutex
-	done        bool
-	status      int
-	contentType string
-	body        []byte
-	at          time.Time
-}
-
-func newIdempotency(ttl time.Duration) *idempotency {
+func newIdempotency(store cache.IdempotencyStore, ttl time.Duration) *idempotency {
 	if ttl <= 0 {
 		ttl = 10 * time.Minute
 	}
-	return &idempotency{entries: make(map[string]*idemEntry), ttl: ttl, now: time.Now}
+	return &idempotency{store: store, ttl: ttl}
 }
 
 func (m *idempotency) Middleware(next http.Handler) http.Handler {
@@ -181,26 +169,32 @@ func (m *idempotency) Middleware(next http.Handler) http.Handler {
 			writeError(w, nil, service.InvalidParam("Idempotency-Key 过长"))
 			return
 		}
-		cacheKey := accountIDFrom(r.Context()) + "|" + r.URL.Path + "|" + key
-		entry := m.entryFor(cacheKey)
-		entry.mu.Lock()
-		defer entry.mu.Unlock()
-		if entry.done {
-			w.Header().Set("Content-Type", entry.contentType)
-			w.Header().Set("Idempotent-Replayed", "true")
-			w.WriteHeader(entry.status)
-			_, _ = w.Write(entry.body)
+		cacheKey := idempotencyKey(accountIDFrom(r.Context()), r.URL.Path, key)
+		acquired, err := m.store.Begin(r.Context(), cacheKey, 30*time.Second)
+		if err != nil {
+			writeError(w, nil, service.Internal(err))
 			return
 		}
+		if !acquired {
+			m.replay(w, r, cacheKey)
+			return
+		}
+
 		rec := newBufferRecorder()
 		next.ServeHTTP(rec, r)
-		// 仅缓存非 5xx 结果，服务端临时故障允许客户端用同一 key 重试。
-		if rec.status < http.StatusInternalServerError {
-			entry.done = true
-			entry.status = rec.status
-			entry.body = rec.body.Bytes()
-			entry.contentType = rec.header.Get("Content-Type")
-			entry.at = m.now()
+		if rec.status >= http.StatusInternalServerError {
+			// 5xx 不缓存，释放锁允许客户端用同一 key 重试。
+			releaseCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			_ = m.store.Release(releaseCtx, cacheKey)
+			cancel()
+		} else {
+			saveCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			_ = m.store.Save(saveCtx, cacheKey, cache.IdempotencyRecord{
+				Status:      rec.status,
+				ContentType: rec.header.Get("Content-Type"),
+				Body:        rec.body.Bytes(),
+			}, m.ttl)
+			cancel()
 		}
 		for k, values := range rec.header {
 			for _, v := range values {
@@ -212,26 +206,34 @@ func (m *idempotency) Middleware(next http.Handler) http.Handler {
 	})
 }
 
-func (m *idempotency) entryFor(key string) *idemEntry {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if e, ok := m.entries[key]; ok {
-		return e
-	}
-	m.sweepLocked()
-	e := &idemEntry{at: m.now()}
-	m.entries[key] = e
-	return e
-}
-
-func (m *idempotency) sweepLocked() {
-	now := m.now()
-	for key, e := range m.entries {
-		// 成功结果按 TTL 回收；长时间未完成的请求（异常场景）也一并清理。
-		if now.Sub(e.at) > m.ttl {
-			delete(m.entries, key)
+// replay 等待在途请求完成并重放其结果。
+func (m *idempotency) replay(w http.ResponseWriter, r *http.Request, cacheKey string) {
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		rec, err := m.store.Get(r.Context(), cacheKey)
+		if err == nil {
+			w.Header().Set("Content-Type", rec.ContentType)
+			w.Header().Set("Idempotent-Replayed", "true")
+			w.WriteHeader(rec.Status)
+			_, _ = w.Write(rec.Body)
+			return
+		}
+		if !errors.Is(err, cache.ErrNotFound) {
+			writeError(w, nil, service.Internal(err))
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(100 * time.Millisecond):
 		}
 	}
+	writeError(w, nil, service.Conflict("上一次请求仍在处理中，请稍后重试"))
+}
+
+func idempotencyKey(accountID, path, key string) string {
+	sum := sha1.Sum([]byte(path))
+	return accountID + ":" + hex.EncodeToString(sum[:8]) + ":" + key
 }
 
 type bufferRecorder struct {
@@ -247,3 +249,5 @@ func newBufferRecorder() *bufferRecorder {
 func (r *bufferRecorder) Header() http.Header         { return r.header }
 func (r *bufferRecorder) WriteHeader(code int)        { r.status = code }
 func (r *bufferRecorder) Write(b []byte) (int, error) { return r.body.Write(b) }
+
+var _ = protocol.CodeOK

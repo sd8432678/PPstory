@@ -13,9 +13,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ppstory/server/internal/cache"
+	cachememory "github.com/ppstory/server/internal/cache/memory"
+	cacheredis "github.com/ppstory/server/internal/cache/redis"
 	"github.com/ppstory/server/internal/config"
 	"github.com/ppstory/server/internal/events"
 	"github.com/ppstory/server/internal/game"
+	"github.com/ppstory/server/internal/platform/idgen"
 	"github.com/ppstory/server/internal/service"
 	"github.com/ppstory/server/internal/store"
 	"github.com/ppstory/server/internal/store/memory"
@@ -60,6 +64,38 @@ func run(configPath string, logger *slog.Logger) error {
 	defer func() { _ = st.Close() }()
 
 	bus := events.NewBus()
+	instanceID := idgen.New("inst")
+
+	var (
+		sessions   cache.SessionStore
+		cooldown   cache.CooldownStore
+		idem       cache.IdempotencyStore
+		presence   cache.PresenceStore
+		closeCache = func() {}
+	)
+	if cfg.Redis.Addr != "" {
+		rc, err := cacheredis.New(ctx, cacheredis.Options{
+			Addr:        cfg.Redis.Addr,
+			Password:    cfg.Redis.Password,
+			DB:          cfg.Redis.DB,
+			PoolSize:    cfg.Redis.PoolSize,
+			DialTimeout: time.Duration(cfg.Redis.DialTimeoutSec) * time.Second,
+			KeyPrefix:   cfg.Redis.KeyPrefix,
+		})
+		if err != nil {
+			return err
+		}
+		sessions, cooldown, idem, presence = rc, rc, rc, rc
+		closeCache = func() { _ = rc.Close() }
+		bus.EnableRedis(ctx, rc.Client(), instanceID, cfg.Redis.EventChannel)
+		logger.Info("Redis 已接入", "addr", cfg.Redis.Addr, "db", cfg.Redis.DB, "instance_id", instanceID)
+	} else {
+		mc := cachememory.New()
+		sessions, cooldown, idem, presence = mc, mc, mc, mc
+		logger.Warn("未配置 Redis，使用进程内缓存（仅限单实例开发）")
+	}
+	defer closeCache()
+
 	orderSvc := service.NewOrderService(st, catalog, bus, service.OrderOptions{
 		OpenCount:      cfg.Game.OpenOrderCount,
 		TTL:            time.Duration(cfg.Game.OrderTTLSeconds) * time.Second,
@@ -74,13 +110,13 @@ func run(configPath string, logger *slog.Logger) error {
 		InitialPlots:     cfg.Game.InitialPlots,
 		MaxPlots:         cfg.Game.MaxPlots,
 		InitialInventory: cfg.Game.InitialInventory,
-	}, orderSvc, time.Duration(cfg.Game.SessionTTLHours)*time.Hour)
+	}, orderSvc, sessions, time.Duration(cfg.Game.SessionTTLHours)*time.Hour)
 	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
 		StealCooldown: time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,
 		StealPerVisit: cfg.Game.StealPerVisit,
-	})
+	}, cooldown)
 
-	hub := ws.NewHub(logger, cfg.HTTP.WebSocketPushQueueSize, cfg.HTTP.AllowedOrigins)
+	hub := ws.NewHub(logger, cfg.HTTP.WebSocketPushQueueSize, cfg.HTTP.AllowedOrigins, presence, instanceID)
 	router := httpapi.NewRouter(httpapi.Deps{
 		Auth:             authSvc,
 		Farm:             farmSvc,
@@ -91,6 +127,7 @@ func run(configPath string, logger *slog.Logger) error {
 		Version:          version,
 		AllowedOrigins:   cfg.HTTP.AllowedOrigins,
 		MaxBodyBytes:     cfg.HTTP.MaxBodyBytes,
+		Idempotency:      idem,
 		WebSocketHandler: hub.Handler(authSvc),
 	})
 
@@ -104,7 +141,6 @@ func run(configPath string, logger *slog.Logger) error {
 	}
 
 	go hub.Run(ctx, bus)
-	go authSvc.RunJanitor(ctx, 10*time.Minute)
 
 	serveErr := make(chan error, 1)
 	go func() {

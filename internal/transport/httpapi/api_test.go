@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	cachememory "github.com/ppstory/server/internal/cache/memory"
 	"github.com/ppstory/server/internal/config"
 	"github.com/ppstory/server/internal/domain"
 	"github.com/ppstory/server/internal/events"
@@ -40,6 +41,7 @@ func newTestAPI(t *testing.T) *httptest.Server {
 		t.Fatalf("构建目录失败: %v", err)
 	}
 	st := memory.New()
+	mc := cachememory.New()
 	bus := events.NewBus()
 	orderSvc := service.NewOrderService(st, catalog, bus, service.OrderOptions{
 		OpenCount: 3, TTL: time.Hour, QtyMin: 1, QtyMax: 2,
@@ -48,8 +50,8 @@ func newTestAPI(t *testing.T) *httptest.Server {
 	authSvc := service.NewAuthService(st, service.AccountDefaults{
 		Coins: 100, InitialPlots: 2, MaxPlots: 4,
 		InitialInventory: []domain.ItemQty{{ItemID: "wheat_seed", Qty: 5}},
-	}, orderSvc, time.Hour)
-	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{StealCooldown: 5 * time.Second, StealPerVisit: 1})
+	}, orderSvc, mc, time.Hour)
+	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{StealCooldown: 5 * time.Second, StealPerVisit: 1}, mc)
 
 	router := NewRouter(Deps{
 		Auth: authSvc, Farm: farmSvc, Orders: orderSvc, Catalog: catalog,
@@ -61,6 +63,7 @@ func newTestAPI(t *testing.T) *httptest.Server {
 		Version:        "test",
 		AllowedOrigins: []string{"*"},
 		MaxBodyBytes:   1 << 20,
+		Idempotency:    mc,
 	})
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)

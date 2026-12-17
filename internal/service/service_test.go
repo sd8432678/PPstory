@@ -9,9 +9,10 @@ import (
 	"github.com/ppstory/server/internal/domain"
 	"github.com/ppstory/server/internal/events"
 	"github.com/ppstory/server/internal/game"
+	"github.com/ppstory/server/internal/cache/memory"
 	"github.com/ppstory/server/internal/protocol"
 	"github.com/ppstory/server/internal/store"
-	"github.com/ppstory/server/internal/store/memory"
+	memstore "github.com/ppstory/server/internal/store/memory"
 )
 
 type testEnv struct {
@@ -39,7 +40,8 @@ func newTestEnv(t *testing.T) *testEnv {
 		t.Fatalf("构建目录失败: %v", err)
 	}
 
-	st := memory.New()
+	st := memstore.New()
+	mc := memory.New()
 	bus := events.NewBus()
 	env := &testEnv{
 		clock:   time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -60,9 +62,9 @@ func newTestEnv(t *testing.T) *testEnv {
 		InitialInventory: []domain.ItemQty{
 			{ItemID: "wheat_seed", Qty: 5},
 		},
-	}, env.orders, time.Hour)
+	}, env.orders, mc, time.Hour)
 	env.auth.now = now
-	env.farm = NewFarmService(st, catalog, bus, FarmOptions{StealCooldown: 5 * time.Second, StealPerVisit: 1})
+	env.farm = NewFarmService(st, catalog, bus, FarmOptions{StealCooldown: 5 * time.Second, StealPerVisit: 1}, mc)
 	env.farm.now = now
 	return env
 }

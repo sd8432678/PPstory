@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/ppstory/server/internal/cache"
 	"github.com/ppstory/server/internal/domain"
 	"github.com/ppstory/server/internal/platform/idgen"
 	"github.com/ppstory/server/internal/store"
@@ -21,25 +21,18 @@ type AccountDefaults struct {
 }
 
 // AuthService 负责游客登录、会话令牌校验与登出。
-// MVP 会话存在进程内存；多实例部署时改存 Redis（见 docs/architecture.md）。
+// 会话存放于 cache.SessionStore（生产为 Redis），支持多实例共享。
 type AuthService struct {
 	store      store.Store
 	defaults   AccountDefaults
 	orders     *OrderService
+	sessions   cache.SessionStore
 	sessionTTL time.Duration
 	now        func() time.Time
-
-	mu       sync.RWMutex
-	sessions map[string]session
-}
-
-type session struct {
-	accountID string
-	expiresAt time.Time
 }
 
 // NewAuthService 创建认证服务。
-func NewAuthService(st store.Store, defaults AccountDefaults, orders *OrderService, sessionTTL time.Duration) *AuthService {
+func NewAuthService(st store.Store, defaults AccountDefaults, orders *OrderService, sessions cache.SessionStore, sessionTTL time.Duration) *AuthService {
 	if sessionTTL <= 0 {
 		sessionTTL = 30 * 24 * time.Hour
 	}
@@ -50,9 +43,9 @@ func NewAuthService(st store.Store, defaults AccountDefaults, orders *OrderServi
 		store:      st,
 		defaults:   defaults,
 		orders:     orders,
+		sessions:   sessions,
 		sessionTTL: sessionTTL,
 		now:        time.Now,
-		sessions:   make(map[string]session),
 	}
 }
 
@@ -70,7 +63,6 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 	now := s.now()
 	acct, created, err := s.store.GetOrCreateAccount(ctx, deviceID, nickname, func(a *domain.Account) error {
 		if a.Nickname == "" {
-			// ID 由仓储在 initFn 前生成，用后 4 位做默认昵称，保证可读且不重复感。
 			suffix := a.ID
 			if len(suffix) > 4 {
 				suffix = suffix[len(suffix)-4:]
@@ -100,64 +92,28 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 	if err != nil {
 		return nil, "", 0, false, err
 	}
-	if acct.Nickname == "" {
-		acct.Nickname = nickname
-	}
 
 	token := idgen.Token()
 	expiresAt := now.Add(s.sessionTTL)
-	s.mu.Lock()
-	s.sessions[token] = session{accountID: acct.ID, expiresAt: expiresAt}
-	s.mu.Unlock()
+	if err := s.sessions.Put(ctx, token, acct.ID, s.sessionTTL); err != nil {
+		return nil, "", 0, false, fmt.Errorf("写入会话失败: %w", err)
+	}
 	return acct, token, expiresAt.UnixMilli(), created, nil
 }
 
 // Authenticate 校验令牌并返回账号 ID。
-func (s *AuthService) Authenticate(token string) (string, error) {
+func (s *AuthService) Authenticate(ctx context.Context, token string) (string, error) {
 	if token == "" {
 		return "", Unauthorized()
 	}
-	s.mu.RLock()
-	sess, ok := s.sessions[token]
-	s.mu.RUnlock()
-	if !ok || s.now().After(sess.expiresAt) {
-		if ok {
-			s.mu.Lock()
-			delete(s.sessions, token)
-			s.mu.Unlock()
-		}
+	accountID, err := s.sessions.Get(ctx, token)
+	if err != nil {
 		return "", Unauthorized()
 	}
-	return sess.accountID, nil
+	return accountID, nil
 }
 
 // Logout 使令牌立即失效。
-func (s *AuthService) Logout(token string) {
-	s.mu.Lock()
-	delete(s.sessions, token)
-	s.mu.Unlock()
-}
-
-// RunJanitor 定期清理过期会话，避免内存长期增长。
-func (s *AuthService) RunJanitor(ctx context.Context, interval time.Duration) {
-	if interval <= 0 {
-		interval = 10 * time.Minute
-	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			now := s.now()
-			s.mu.Lock()
-			for token, sess := range s.sessions {
-				if now.After(sess.expiresAt) {
-					delete(s.sessions, token)
-				}
-			}
-			s.mu.Unlock()
-		}
-	}
+func (s *AuthService) Logout(ctx context.Context, token string) {
+	_ = s.sessions.Delete(ctx, token)
 }
