@@ -35,8 +35,10 @@ func (t *QuestTracker) Steps() []domain.QuestStepDef {
 // Enabled 是否开启新手链。
 func (t *QuestTracker) Enabled() bool { return t != nil && len(t.steps) > 0 }
 
-// Advance 按动作推进新手链，返回本次实发的经验。
-// 一次动作最多完成一步；若后续步骤是“达到等级”这类无动作条件，可继续连锁完成。
+// Advance 按动作累计进度并推进新手链，返回本次实发的经验。
+//
+// 所有步骤都按“累计”口径计数：动作发生在轮到该步骤之前也照常计数，
+// 轮到它时直接补齐。否则玩家先卖掉产物、再轮到「出售」步骤时会永久卡死。
 func (t *QuestTracker) Advance(acct *domain.Account, evt QuestEvent) int64 {
 	if !t.Enabled() {
 		return 0
@@ -44,20 +46,24 @@ func (t *QuestTracker) Advance(acct *domain.Account, evt QuestEvent) int64 {
 	if acct.QuestCounters == nil {
 		acct.QuestCounters = make(map[string]int64)
 	}
-	// 累计类步骤统计所有历史动作，不受“当前进行到第几步”影响。
-	if evt.Type == domain.QuestTypeHarvest {
-		for _, step := range t.steps {
-			if step.Type == domain.QuestTypeHarvestCount && (step.CropID == "" || step.CropID == evt.CropID) {
-				acct.QuestCounters[step.ID]++
-			}
+	for _, step := range t.steps {
+		if stepMatchesEvent(step, evt) {
+			acct.QuestCounters[step.ID]++
 		}
 	}
+	// 等级快照取本次动作之前的值：“达到等级”步骤只认它，
+	// 保证本次发放的 XP 不会让下一步在同一次动作里连锁完成。
+	levelAtEntry := acct.Level
 	var gained int64
-	// 先结算“达到等级”这类无动作条件的步骤。它们只在动作开始时判定，
-	// 避免上一步发放的 XP 让下一步在同一次动作里连锁完成。
 	for acct.QuestStep < len(t.steps) {
 		step := t.steps[acct.QuestStep]
-		if step.Type != domain.QuestTypeReachLevel || acct.Level < step.Target {
+		var done bool
+		if step.Type == domain.QuestTypeReachLevel {
+			done = levelAtEntry >= step.Target
+		} else {
+			done = acct.QuestCounters[step.ID] >= int64(questTarget(step))
+		}
+		if !done {
 			break
 		}
 		acct.QuestStep++
@@ -65,34 +71,33 @@ func (t *QuestTracker) Advance(acct *domain.Account, evt QuestEvent) int64 {
 		gained += step.XP
 		syncLevel(t.levels, acct)
 	}
-	if acct.QuestStep >= len(t.steps) {
-		return gained
+	return gained
+}
+
+// stepMatchesEvent 判断本次动作是否计入某步骤的累计数。
+func stepMatchesEvent(step domain.QuestStepDef, evt QuestEvent) bool {
+	if evt.Type == "" {
+		return false
 	}
-	// 再用本次动作推进一步（一次动作最多完成一步）。
-	step := t.steps[acct.QuestStep]
-	done := false
 	switch step.Type {
 	case domain.QuestTypeReachLevel:
-		return gained
+		return false
 	case domain.QuestTypeHarvestCount:
-		done = acct.QuestCounters[step.ID] >= int64(step.Target)
+		return evt.Type == domain.QuestTypeHarvest && (step.CropID == "" || step.CropID == evt.CropID)
 	default:
 		if evt.Type != step.Type {
-			return gained
+			return false
 		}
-		if step.CropID != "" && step.CropID != evt.CropID {
-			return gained
-		}
-		done = true
+		return step.CropID == "" || step.CropID == evt.CropID
 	}
-	if !done {
-		return gained
+}
+
+// questTarget 步骤需要的次数，缺省按 1 次算。
+func questTarget(step domain.QuestStepDef) int {
+	if step.Target > 0 {
+		return step.Target
 	}
-	acct.QuestStep++
-	acct.Exp += step.XP
-	gained += step.XP
-	syncLevel(t.levels, acct)
-	return gained
+	return 1
 }
 
 // QuestStepView 单步进度视图。
@@ -143,10 +148,11 @@ func buildNewbieView(t *QuestTracker, acct *domain.Account) *NewbieView {
 		if item.Done {
 			view.GrantedXP += step.XP
 		}
-		if step.Type == domain.QuestTypeHarvestCount {
+		if step.Type != domain.QuestTypeReachLevel {
+			// 累计类步骤展示已累计次数，封顶到目标值。
 			item.Progress = acct.QuestCounters[step.ID]
-			if item.Progress > int64(step.Target) {
-				item.Progress = int64(step.Target)
+			if target := int64(questTarget(step)); item.Progress > target {
+				item.Progress = target
 			}
 		} else if item.Done {
 			item.Progress = 1

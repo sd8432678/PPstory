@@ -389,6 +389,88 @@ func TestNewbieChainFlow(t *testing.T) {
 	}
 }
 
+// 回归：动作发生在轮到该步骤之前也必须计数，否则先卖后轮到 q3 会永久卡住。
+func TestQuestCountsActionsBeforeStepIsCurrent(t *testing.T) {
+	steps := []domain.QuestStepDef{
+		{ID: "q1", Type: domain.QuestTypeHarvest, Target: 1, XP: 40},
+		{ID: "q2", Type: domain.QuestTypePlant, Target: 1, XP: 40},
+		{ID: "q3", Type: domain.QuestTypeSell, Target: 1, XP: 40},
+		{ID: "q4", Type: domain.QuestTypeOrder, Target: 1, XP: 60},
+		{ID: "q5", Type: domain.QuestTypeHarvestCount, Target: 12, CropID: "wheat", XP: 50},
+		{ID: "q6", Type: domain.QuestTypeReachLevel, Target: 2, XP: 30},
+		{ID: "q7", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 40},
+	}
+	env := newTestEnvWithQuest(t, steps)
+	ctx := context.Background()
+
+	alice, _, _, _, err := env.auth.Login(ctx, "device-quest-order", "顺序")
+	if err != nil {
+		t.Fatalf("登录失败: %v", err)
+	}
+	if err := env.store.Update(ctx, func(tx store.Tx) error {
+		a, err := tx.Account(ctx, alice.ID)
+		if err != nil {
+			return err
+		}
+		a.Inventory["wheat"] = 3
+		a.Inventory["wheat_seed"] = 20
+		return nil
+	}); err != nil {
+		t.Fatalf("准备仓库失败: %v", err)
+	}
+
+	// q1：收获。
+	if _, err := env.farm.Plant(ctx, alice.ID, 0, "wheat"); err != nil {
+		t.Fatalf("播种失败: %v", err)
+	}
+	env.advance(11 * time.Second)
+	if _, err := env.farm.Harvest(ctx, alice.ID, 0); err != nil {
+		t.Fatalf("收获失败: %v", err)
+	}
+
+	// 此时当前步骤是 q2（播种），先出售：q3 尚未轮到，但必须计数。
+	if _, err := env.farm.Sell(ctx, alice.ID, "wheat", 1); err != nil {
+		t.Fatalf("出售失败: %v", err)
+	}
+
+	// 播种完成 q2 后，q3 应凭已累计的出售次数立刻补齐。
+	if _, err := env.farm.Plant(ctx, alice.ID, 1, "wheat"); err != nil {
+		t.Fatalf("播种失败: %v", err)
+	}
+	acct, err := env.store.GetAccount(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("读取账号失败: %v", err)
+	}
+	if acct.QuestStep != 3 {
+		t.Fatalf("先出售后播种，q3 应补齐到第 3 步，实际 %d", acct.QuestStep)
+	}
+	if acct.Exp < 120 {
+		t.Fatalf("前 3 步应实发 120 XP（另加收获经验），实际 %d", acct.Exp)
+	}
+
+	// q4：完成订单。已有首单小麦 ×12，补足后交付。
+	if err := env.store.Update(ctx, func(tx store.Tx) error {
+		a, err := tx.Account(ctx, alice.ID)
+		if err != nil {
+			return err
+		}
+		a.Inventory["wheat"] = 20
+		return nil
+	}); err != nil {
+		t.Fatalf("准备仓库失败: %v", err)
+	}
+	if _, err := env.orders.Complete(ctx, alice.ID, alice.Orders[0].ID); err != nil {
+		t.Fatalf("交付订单失败: %v", err)
+	}
+	acct, err = env.store.GetAccount(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("读取账号失败: %v", err)
+	}
+	if acct.QuestStep != 4 {
+		t.Fatalf("交付订单后 q4 应完成，实际 %d", acct.QuestStep)
+	}
+}
+
 func TestFarmFlowAndSteal(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
