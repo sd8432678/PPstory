@@ -337,11 +337,9 @@ func _on_ws_disconnected() -> void:
 func _on_ws_event(type: String, data: Dictionary) -> void:
 	match type:
 		"farm.updated":
-			var reason := str(data.get("reason", ""))
-			if _mode == Mode.MY_FARM and not _busy:
+			# 自己的写操作也会收到推送；忙碌时只排队，等当前请求结束再拉快照
+			if _mode == Mode.MY_FARM:
 				_queue_refresh()
-			elif reason != "":
-				push_warning("收到农场推送（邻居视图暂不刷新）：%s" % reason)
 		"steal.received":
 			var record: Dictionary = data.get("record", {}) if typeof(data.get("record", {})) == TYPE_DICTIONARY else {}
 			_toast("%s 偷了你 %d 份作物" % [

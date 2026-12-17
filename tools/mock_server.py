@@ -13,8 +13,8 @@
   POST /api/v1/farms/<account_id>/steal
   GET  /api/v1/catalog
 
-v1 文档暂缺、客户端按假设接入（ASSUMED，待服务端确认后同步调整）：
-  POST /api/v1/farm/plots/<index>/unlock   锁定地块附带 unlock_level / unlock_coins
+v1 文档接口（服务端 0.3.0 文档 + 0.4.0 实测字段）：
+  POST /api/v1/farm/plots/<index>/unlock   锁定地块附带 required_level / unlock_cost
 """
 import hashlib
 import json
@@ -115,8 +115,8 @@ def own_plot_view(plot):
         "steal_count": plot.get("steal_count", 0),
     }
     if not plot["unlocked"]:
-        view["unlock_level"] = plot.get("unlock_level", 1)
-        view["unlock_coins"] = plot.get("unlock_coins", 0)
+        view["required_level"] = plot.get("unlock_level", 1)
+        view["unlock_cost"] = plot.get("unlock_coins", 0)
     if plot["state"] != "empty":
         view.update({
             "crop_id": plot.get("crop_id", ""),

@@ -38,13 +38,19 @@ func _ready() -> void:
 
 ## 登录成功后调用：地址由 Net 根据当前 base_url + token 生成
 func connect_ws() -> void:
-	var url := OS.get_environment(ENV_WS_URL).strip_edges()
-	if url == "":
-		url = Net.ws_url()
-	_url = url
+	_url = _resolve_url()
 	_backoff = 1.0
 	_had_session = false
 	_open()
+
+## 优先用环境变量覆盖（联调/代理），否则按当前 Net 的 base_url + token 生成
+func _resolve_url() -> String:
+	var env_url := OS.get_environment(ENV_WS_URL).strip_edges()
+	if env_url != "":
+		return env_url
+	if Net.token == "":
+		return ""
+	return Net.ws_url()
 
 func disconnect_ws() -> void:
 	_url = ""
@@ -103,7 +109,10 @@ func _process(delta: float) -> void:
 				_schedule_reconnect("连接超时")
 
 func _open() -> void:
+	# token 可能已刷新（重新登录），每次连接都按当前登录态重算地址
+	_url = _resolve_url()
 	if _url == "":
+		_state = State.IDLE
 		return
 	if _socket.get_ready_state() != WebSocketPeer.STATE_CLOSED:
 		_socket.close(1000, "reconnect")
