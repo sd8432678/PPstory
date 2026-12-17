@@ -9,3 +9,7 @@ export/
 .DS_Store
 Thumbs.db
 *.tmp
+
+# Python（tools/mock_server.py 运行产生的缓存）
+__pycache__/
+*.pyc

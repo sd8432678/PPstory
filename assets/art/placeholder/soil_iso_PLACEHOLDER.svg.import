@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bys8w5eaivvna"
-path="res://.godot/imported/plot_frame_PLACEHOLDER.svg-6a0bf325c00b62b1a09ced8a7c6605e2.ctex"
+uid="uid://bo68v0m7wgb8o"
+path="res://.godot/imported/soil_iso_PLACEHOLDER.svg-e537f3970132dfddb3da2449abb49d69.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/placeholder/plot_frame_PLACEHOLDER.svg"
-dest_files=["res://.godot/imported/plot_frame_PLACEHOLDER.svg-6a0bf325c00b62b1a09ced8a7c6605e2.ctex"]
+source_file="res://assets/art/placeholder/soil_iso_PLACEHOLDER.svg"
+dest_files=["res://.godot/imported/soil_iso_PLACEHOLDER.svg-e537f3970132dfddb3da2449abb49d69.ctex"]
 
 [params]
 

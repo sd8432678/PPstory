@@ -1,0 +1,226 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/farm/farm_scene.gd" id="1_scene"]
+[ext_resource type="PackedScene" path="res://scenes/farm/farm_grid.tscn" id="2_grid"]
+[ext_resource type="Theme" path="res://ui/theme/ppstory_ui_theme.tres" id="3_theme"]
+[ext_resource type="PackedScene" path="res://ui/orders_panel.tscn" id="4_orders"]
+
+[node name="Farm" type="Node2D"]
+script = ExtResource("1_scene")
+
+[node name="FarmGrid" parent="." instance=ExtResource("2_grid")]
+
+[node name="Camera2D" type="Camera2D" parent="."]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Root" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("3_theme")
+
+[node name="TopBar" type="PanelContainer" parent="HUD/Root"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 1264.0
+offset_bottom = 74.0
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/TopBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 8
+
+[node name="HBox" type="HBoxContainer" parent="HUD/Root/TopBar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="PlayerLabel" type="Label" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "未登录"
+
+[node name="GoldLabel" type="Label" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "金币 0"
+
+[node name="Spacer" type="Control" parent="HUD/Root/TopBar/Margin/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RefreshBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "刷新农场"
+
+[node name="OrdersBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "订单"
+
+[node name="NeighborBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "邻居农场"
+
+[node name="LogoutBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "退出登录"
+
+[node name="ActionBar" type="PanelContainer" parent="HUD/Root"]
+layout_mode = 1
+anchors_preset = 0
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -320.0
+offset_top = -160.0
+offset_right = 320.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/ActionBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 12
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/ActionBar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SelectionLabel" type="Label" parent="HUD/Root/ActionBar/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "未选中地块（点击地块查看）"
+
+[node name="Buttons" type="HBoxContainer" parent="HUD/Root/ActionBar/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PlantBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+disabled = true
+text = "播种（小麦）"
+
+[node name="HarvestBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+disabled = true
+text = "收获"
+
+[node name="StealBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+disabled = true
+text = "偷菜"
+
+[node name="BackBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "返回我的农场"
+
+[node name="HintLabel" type="Label" parent="HUD/Root/ActionBar/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "选中空地 → 播种（小麦）；作物成熟后 → 收获"
+
+[node name="Toast" type="Label" parent="HUD/Root"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 0
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -420.0
+offset_top = 92.0
+offset_right = 420.0
+offset_bottom = 128.0
+grow_horizontal = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 20
+text = ""
+horizontal_alignment = 1
+
+[node name="NeighborPanel" type="PanelContainer" parent="HUD/Root"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 0
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -250.0
+offset_top = -120.0
+offset_right = 250.0
+offset_bottom = 40.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/NeighborPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 14
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/NeighborPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="HUD/Root/NeighborPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "偷菜：输入邻居玩家 ID"
+
+[node name="NeighborEdit" type="LineEdit" parent="HUD/Root/NeighborPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "例如 p2"
+
+[node name="Buttons" type="HBoxContainer" parent="HUD/Root/NeighborPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="LoadNeighborBtn" type="Button" parent="HUD/Root/NeighborPanel/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "加载邻居农场"
+
+[node name="CancelNeighborBtn" type="Button" parent="HUD/Root/NeighborPanel/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "取消"
+
+[node name="Note" type="Label" parent="HUD/Root/NeighborPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "占位流程：需服务端支持按 player_id 查询农场与偷菜接口。"
+autowrap_mode = 3
+
+[node name="OrdersPanel" parent="HUD/Root" instance=ExtResource("4_orders")]
+unique_name_in_owner = true

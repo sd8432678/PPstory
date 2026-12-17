@@ -11,10 +11,14 @@ config_version=5
 [application]
 
 config/name="PPstory"
-config/description="农场游戏客户端工程骨架（2D / PC Windows 优先）。场景内所有美术与 UI 均为占位资源，标注 PLACEHOLDER。"
-run/main_scene="res://scenes/main.tscn"
+config/description="农场游戏客户端（2D 等距 / PC Windows 优先）。阶段 1：登录 → 农场 → 播种 → 收获。所有美术与 UI 均为占位资源（PLACEHOLDER）。"
+run/main_scene="res://scenes/login/login.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 config/icon="res://icon.svg"
+
+[autoload]
+
+Net="*res://scripts/net/api_client.gd"
 
 [display]
 
@@ -22,6 +26,11 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+
+[ppstory]
+
+network/api_base_url="http://127.0.0.1:8080"
+network/request_timeout=10.0
 
 [rendering]
 

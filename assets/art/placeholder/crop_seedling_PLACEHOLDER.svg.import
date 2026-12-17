@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://53gk0udrj42m"
-path="res://.godot/imported/soil_tile_PLACEHOLDER.svg-55224e5a7c6be76e4281c22057e83ca3.ctex"
+uid="uid://cqq4krouf5gbp"
+path="res://.godot/imported/crop_seedling_PLACEHOLDER.svg-89738539b3ac749d3d4e7189fd89b8e3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/placeholder/soil_tile_PLACEHOLDER.svg"
-dest_files=["res://.godot/imported/soil_tile_PLACEHOLDER.svg-55224e5a7c6be76e4281c22057e83ca3.ctex"]
+source_file="res://assets/art/placeholder/crop_seedling_PLACEHOLDER.svg"
+dest_files=["res://.godot/imported/crop_seedling_PLACEHOLDER.svg-89738539b3ac749d3d4e7189fd89b8e3.ctex"]
 
 [params]
 
