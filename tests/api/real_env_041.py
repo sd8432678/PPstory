@@ -7,6 +7,7 @@
 import json
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import requests
@@ -233,16 +234,26 @@ def main():
         {"cycles": cycles, "orders_completed": completed, "profile": p})
     rec("至少 8 单可完成", "completed>=8", f"completed={completed}", completed >= 8)
 
-    # 第 6 步：解锁第 7 块地（index=6）
+    # 第 6 步：并发解锁第 7 块地（index=6）
     f = farm(tok)
     seventh = next((x for x in f["plots"] if x["index"] == 6), None)
-    unlock = call("POST", "/api/v1/farm/plots/6/unlock", tok, None, "e2e-" + uuid.uuid4().hex)
-    step_unlock = code(unlock) == 0
-    rec("7 步链-6 解锁第 7 块", "200/0 且 unlocked=true",
-        f"{unlock['status']}/{code(unlock)} level={p['level']} coins={p['coins']} "
+    coins_before = profile(tok)["coins"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fs = [pool.submit(call, "POST", "/api/v1/farm/plots/6/unlock", tok, None,
+                          "e2e-" + uuid.uuid4().hex) for _ in range(2)]
+        pair = [x.result(timeout=30) for x in fs]
+    codes = [code(x) for x in pair]
+    coins_after = profile(tok)["coins"]
+    step_unlock = sum(1 for c in codes if c == 0) == 1
+    rec("7 步链-6 并发解锁第 7 块", "1 次 200/0，另 1 次 1005；金币只扣一次",
+        f"codes={codes} coins {coins_before}->{coins_after} level={p['level']} "
         f"need_level={seventh.get('required_level') if seventh else '?'} "
         f"cost={seventh.get('unlock_cost') if seventh else '?'}",
-        step_unlock, {"msg": (unlock["body"] or {}).get("msg")})
+        step_unlock, {"bodies": [x["body"] for x in pair]})
+    rec("并发解锁金币扣减", f"coins 减少 {seventh.get('unlock_cost') if seventh else '?'}",
+        f"{coins_before}->{coins_after}",
+        bool(seventh) and coins_before - coins_after == seventh.get("unlock_cost"),
+        {"codes": codes})
 
     # 第 7 步：偷菜
     step_steal = False
