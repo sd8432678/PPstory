@@ -110,6 +110,7 @@ func run(configPath string, logger *slog.Logger) error {
 		InitialPlots:     cfg.Game.InitialPlots,
 		MaxPlots:         cfg.Game.MaxPlots,
 		InitialInventory: cfg.Game.InitialInventory,
+		Levels:           cfg.Game.Levels,
 	}, orderSvc, sessions, time.Duration(cfg.Game.SessionTTLHours)*time.Hour)
 	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
 		StealCooldown: time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,

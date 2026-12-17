@@ -54,6 +54,7 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 	authSvc := service.NewAuthService(st, service.AccountDefaults{
 		Coins: 100, InitialPlots: 6, MaxPlots: 24,
 		InitialInventory: []domain.ItemQty{{ItemID: "wheat_seed", Qty: 5}},
+		Levels:           testLevels,
 	}, orderSvc, mc, time.Hour)
 	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
 		StealCooldown: 5 * time.Second, StealPerVisit: 1,
@@ -278,6 +279,8 @@ func TestHTTPFlowAndIdempotency(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		// 等级只由累计 XP 决定：450 XP = 3 级。
+		a.Exp = 450
 		a.Level = 3
 		a.Coins = 500
 		return nil

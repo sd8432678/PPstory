@@ -124,9 +124,7 @@ func (s *OrderService) Complete(ctx context.Context, accountID, orderID string) 
 		}
 		acct.Coins += order.RewardCoins
 		acct.Exp += order.RewardExp
-		if lv := game.LevelForExp(s.opts.Levels, acct.Exp); lv > acct.Level {
-			acct.Level = lv
-		}
+		syncLevel(s.opts.Levels, acct)
 		gained := make([]InventoryItem, 0, len(order.RewardItems)+1)
 		for _, reward := range order.RewardItems {
 			acct.Inventory[reward.ItemID] += reward.Qty
@@ -135,6 +133,7 @@ func (s *OrderService) Complete(ctx context.Context, accountID, orderID string) 
 		order.Status = domain.OrderStatusCompleted
 		order.CompletedAt = nowMs
 
+		syncLevel(s.opts.Levels, acct)
 		if err := s.refill(acct, now); err != nil {
 			return err
 		}

@@ -206,3 +206,14 @@ func toStealRecordView(r domain.StealRecord, catalog *game.Catalog) StealRecordV
 }
 
 func nowMillis(t time.Time) int64 { return t.UnixMilli() }
+
+// syncLevel 按累计 XP 重算等级。等级只以经验为唯一依据，
+// 等级表调整后老账号的超额等级会在下一次读写时被校正。
+func syncLevel(levels []domain.LevelDef, acct *domain.Account) {
+	if len(levels) == 0 {
+		return
+	}
+	if lv := game.LevelForExp(levels, acct.Exp); lv != acct.Level {
+		acct.Level = lv
+	}
+}

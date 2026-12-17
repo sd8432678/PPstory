@@ -8,16 +8,18 @@ import (
 
 	"github.com/ppstory/server/internal/cache"
 	"github.com/ppstory/server/internal/domain"
+	"github.com/ppstory/server/internal/game"
 	"github.com/ppstory/server/internal/platform/idgen"
 	"github.com/ppstory/server/internal/store"
 )
 
-// AccountDefaults 新账号初始化参数。
+// AccountDefaults 新账号初始化参数。Levels 用于登录时按累计 XP 校正等级。
 type AccountDefaults struct {
 	Coins            int64
 	InitialPlots     int
 	MaxPlots         int
 	InitialInventory []domain.ItemQty
+	Levels           []domain.LevelDef
 }
 
 // AuthService 负责游客登录、会话令牌校验与登出。
@@ -91,6 +93,23 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 	})
 	if err != nil {
 		return nil, "", 0, false, err
+	}
+
+	// 等级表调整后老账号可能停留在旧等级上，登录时按累计 XP 校正并落库。
+	if len(s.defaults.Levels) > 0 {
+		if want := game.LevelForExp(s.defaults.Levels, acct.Exp); want != acct.Level {
+			if err := s.store.Update(ctx, func(tx store.Tx) error {
+				a, err := tx.Account(ctx, acct.ID)
+				if err != nil {
+					return err
+				}
+				syncLevel(s.defaults.Levels, a)
+				return nil
+			}); err != nil {
+				return nil, "", 0, false, fmt.Errorf("校正等级失败: %w", err)
+			}
+			acct.Level = want
+		}
 	}
 
 	token := idgen.Token()

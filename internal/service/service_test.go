@@ -65,6 +65,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		InitialInventory: []domain.ItemQty{
 			{ItemID: "wheat_seed", Qty: 5},
 		},
+		Levels: testLevels,
 	}, env.orders, mc, time.Hour)
 	env.auth.now = now
 	env.farm = NewFarmService(st, catalog, bus, FarmOptions{
@@ -149,6 +150,8 @@ func TestUnlockPlot(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		// 等级只由累计 XP 决定：450 XP = 3 级。
+		a.Exp = 450
 		a.Level = 3
 		a.Coins = 500
 		return nil
@@ -180,6 +183,8 @@ func TestUnlockPlot(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		// 1150 XP = 5 级。
+		a.Exp = 1150
 		a.Level = 5
 		a.Coins = 1000
 		return nil
@@ -197,6 +202,44 @@ func TestUnlockPlot(t *testing.T) {
 	// 第 9 块要求 Lv5、价格 700，550 金币不足。
 	_, err = env.farm.UnlockPlot(ctx, alice.ID, 8)
 	requireCode(t, err, protocol.CodeInsufficient)
+}
+
+// 老账号的等级必须按累计 XP 重算，不能保留旧等级表下的超额等级。
+func TestLoginRecomputesLevelFromXp(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+
+	alice, _, _, _, err := env.auth.Login(ctx, "device-legacy", "Legacy")
+	if err != nil {
+		t.Fatalf("登录失败: %v", err)
+	}
+	// 模拟旧数据：exp=61 却停留在 2 级（新表 61 XP 只够 1 级）。
+	if err := env.store.Update(ctx, func(tx store.Tx) error {
+		a, err := tx.Account(ctx, alice.ID)
+		if err != nil {
+			return err
+		}
+		a.Exp = 61
+		a.Level = 2
+		return nil
+	}); err != nil {
+		t.Fatalf("准备旧数据失败: %v", err)
+	}
+
+	reloaded, _, _, _, err := env.auth.Login(ctx, "device-legacy", "Legacy")
+	if err != nil {
+		t.Fatalf("重新登录失败: %v", err)
+	}
+	if reloaded.Level != 1 {
+		t.Fatalf("61 XP 应校正为 1 级，实际 %d", reloaded.Level)
+	}
+	stored, err := env.store.GetAccount(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("读取账号失败: %v", err)
+	}
+	if stored.Level != 1 {
+		t.Fatalf("校正后的等级应落库为 1，实际 %d", stored.Level)
+	}
 }
 
 func TestFarmFlowAndSteal(t *testing.T) {

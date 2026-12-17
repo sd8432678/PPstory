@@ -107,6 +107,7 @@ func (s *FarmService) Plant(ctx context.Context, accountID string, plotIndex int
 		if err != nil {
 			return mapStoreErr(err)
 		}
+		syncLevel(s.opts.Levels, acct)
 		if plotIndex < 0 || plotIndex >= len(acct.Plots) {
 			return NotFound("地块不存在")
 		}
@@ -154,6 +155,7 @@ func (s *FarmService) Harvest(ctx context.Context, accountID string, plotIndex i
 		if err != nil {
 			return mapStoreErr(err)
 		}
+		syncLevel(s.opts.Levels, acct)
 		if plotIndex < 0 || plotIndex >= len(acct.Plots) {
 			return NotFound("地块不存在")
 		}
@@ -176,9 +178,7 @@ func (s *FarmService) Harvest(ctx context.Context, accountID string, plotIndex i
 			acct.Inventory[def.YieldItemID] += int64(qty)
 			// 经验按作物配置单次结算，与产量多少无关。
 			acct.Exp += def.Exp
-			if lv := game.LevelForExp(s.opts.Levels, acct.Exp); lv > acct.Level {
-				acct.Level = lv
-			}
+			syncLevel(s.opts.Levels, acct)
 			gained = append(gained, InventoryItem{ItemID: def.YieldItemID, Name: def.Name, Qty: int64(qty)})
 		}
 		*plot = domain.Plot{Index: plot.Index, Unlocked: plot.Unlocked, State: domain.PlotStateEmpty}
@@ -205,6 +205,7 @@ func (s *FarmService) UnlockPlot(ctx context.Context, accountID string, plotInde
 		if err != nil {
 			return mapStoreErr(err)
 		}
+		syncLevel(s.opts.Levels, acct)
 		if plotIndex < 0 || plotIndex >= len(acct.Plots) {
 			return NotFound("地块不存在")
 		}
