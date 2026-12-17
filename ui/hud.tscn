@@ -1,0 +1,48 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Theme" path="res://ui/theme/ppstory_ui_theme.tres" id="1_theme"]
+
+[node name="HUD" type="CanvasLayer"]
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="InfoPanel" type="PanelContainer" parent="Root"]
+layout_mode = 1
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 620.0
+offset_bottom = 150.0
+theme = ExtResource("1_theme")
+
+[node name="Margin" type="MarginContainer" parent="Root/InfoPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="VBox" type="VBoxContainer" parent="Root/InfoPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Title" type="Label" parent="Root/InfoPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "PPstory · 农场原型（工程骨架）"
+
+[node name="PlaceholderNotice" type="Label" parent="Root/InfoPanel/Margin/VBox"]
+layout_mode = 2
+text = "占位资源：地块贴图、边框、图标与 UI 均为 PLACEHOLDER，非正式美术。"
+autowrap_mode = 3
+
+[node name="Hint" type="Label" parent="Root/InfoPanel/Margin/VBox"]
+layout_mode = 2
+text = "1280 × 720 · 仅占位地块网格，未接入任何玩法逻辑"
+autowrap_mode = 3

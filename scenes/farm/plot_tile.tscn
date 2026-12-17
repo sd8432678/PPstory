@@ -1,0 +1,27 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/farm/plot_tile.gd" id="1_plot"]
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/soil_tile_PLACEHOLDER.svg" id="2_soil"]
+[ext_resource type="Texture2D" path="res://assets/art/placeholder/plot_frame_PLACEHOLDER.svg" id="3_frame"]
+
+[node name="PlotTile" type="Node2D"]
+script = ExtResource("1_plot")
+
+[node name="Soil" type="Sprite2D" parent="."]
+texture = ExtResource("2_soil")
+
+[node name="Frame" type="Sprite2D" parent="."]
+texture = ExtResource("3_frame")
+
+[node name="CoordLabel" type="Label" parent="."]
+offset_left = -48.0
+offset_top = -48.0
+offset_right = 48.0
+offset_bottom = 48.0
+theme_override_colors/font_color = Color(0.980392, 0.94902, 0.85098, 1)
+theme_override_colors/font_outline_color = Color(0.160784, 0.113725, 0.0705882, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 18
+text = "A1"
+horizontal_alignment = 1
+vertical_alignment = 1

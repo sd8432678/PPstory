@@ -1,0 +1,9 @@
+[gd_resource type="Theme" format=3]
+
+[sub_resource type="SystemFont" id="SystemFont_cjk"]
+font_names = PackedStringArray("Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "DejaVu Sans")
+subpixel_positioning = 1
+
+[resource]
+default_font = SubResource("SystemFont_cjk")
+default_font_size = 18
