@@ -43,21 +43,23 @@ def test_level_up_unlocks_crop(api, crops):
     assert profile["level"] == 1
     locked_crop = crops[3]
     assert locked_crop["unlock_level"] == 2
-    assert_err(plant(api, 12, 3), 3001, "1 级播种土豆")
+    assert_err(plant(api, 1, 3), 3001, "1 级播种土豆")
 
-    # 小麦每次收获 2 经验，10 次 = 20 经验，正好达到 2 级阈值
+    # 6 块可用地轮作 10 次小麦：每次 2 经验，共 20 经验，正好达到 2 级阈值
     cycles = 10
-    for i in range(1, cycles + 1):
-        assert_ok(plant(api, i, 1), f"第 {i} 次播种")
+    for i in range(cycles):
+        plot_id = i % 6 + 1
+        assert_ok(plant(api, plot_id, 1), f"第 {i + 1} 次播种")
         advance_time(api, crops[1]["grow_seconds"] + 1)
-        assert_ok(harvest(api, i), f"第 {i} 次收获")
+        assert_ok(harvest(api, plot_id), f"第 {i + 1} 次收获")
+        if i == 5:
+            # 前 6 次已花光 100 金币，出售 12 个小麦为后 4 次备种子钱
+            assert_ok(sell(api, 1, 12), "出售小麦回笼金币")
 
     profile = fetch_profile(api)
     assert profile["exp"] == cycles * crops[1]["exp"], "经验累计不正确"
     assert profile["level"] == 2, f"经验 {profile['exp']} 应升到 2 级"
 
-    total_wheat = cycles * crops[1]["yield"]
-    assert_ok(sell(api, 1, total_wheat), "出售小麦换取金币")
-    data = assert_ok(plant(api, 12, 3), "2 级播种土豆")
+    data = assert_ok(plant(api, 1, 3), "2 级播种土豆")
     assert data["plot"]["crop_id"] == 3
-    assert fetch_plots(api)[12]["state"] in ("growing", "mature")
+    assert fetch_plots(api)[1]["state"] in ("growing", "mature")

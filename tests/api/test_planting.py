@@ -3,7 +3,7 @@ import pytest
 
 from support import (
     advance_time, assert_err, assert_ok, fetch_crops, fetch_plots, fetch_profile,
-    plant, rid,
+    harvest, plant, rid,
 )
 
 
@@ -70,16 +70,19 @@ def test_plant_missing_request_id_rejected(api):
 @pytest.mark.p1
 def test_plant_insufficient_coins(api, crops):
     """TC-PLANT-007 金币不足 → 2005，金币与地块状态不变。"""
-    # 初始 100 金币：6 块胡萝卜(15×6=90) + 1 块小麦(10) 后余额为 0
+    # 6 块可用地先种胡萝卜（15×6=90），收获后余额 10；再种小麦后余额 0
     for plot_id in range(1, 7):
         assert_ok(plant(api, plot_id, 2), f"播种胡萝卜 plot={plot_id}")
-    assert_ok(plant(api, 7, 1), "播种小麦")
-    profile = fetch_profile(api)
-    assert profile["coins"] == 0
-
-    assert_err(plant(api, 8, 1), 2005, "金币不足播种")
+    advance_time(api, crops[2]["grow_seconds"] + 1)
+    for plot_id in range(1, 7):
+        assert_ok(harvest(api, plot_id), f"收获胡萝卜 plot={plot_id}")
+    assert fetch_profile(api)["coins"] == 10
+    assert_ok(plant(api, 1, 1), "播种小麦")
     assert fetch_profile(api)["coins"] == 0
-    assert fetch_plots(api)[8]["state"] == "empty"
+
+    assert_err(plant(api, 2, 1), 2005, "金币不足播种")
+    assert fetch_profile(api)["coins"] == 0
+    assert fetch_plots(api)[2]["state"] == "empty"
 
 
 @pytest.mark.p0
@@ -118,22 +121,34 @@ def test_same_request_id_different_payload_conflict(api):
 
 @pytest.mark.p1
 def test_initial_plots_are_24(api, limits):
-    """TC-PLANT-012 新账号初始化 24 块地（4×6），plot_id 1..24 且全部为空。"""
+    """TC-PLANT-012 新账号 24 格总容量：初始仅 6 格可用，其余 18 格锁定。"""
     plots = assert_ok(api.get("/plots"), "拉取初始地块")["plots"]
-    assert len(plots) == 24, f"初始地块应为 24 块（4×6），实际 {len(plots)}"
-    assert [p["plot_id"] for p in plots] == list(range(1, 25))
-    assert all(p["state"] == "empty" for p in plots), "初始地块应全部为空"
-    assert all(p["crop_id"] is None for p in plots), "初始地块不应带作物"
-    assert limits["plots_per_user"] == 24, "配置接口的地块总数应与初始化一致"
+    assert len(plots) == 24, f"地块总容量应为 24 格（4×6），实际 {len(plots)}"
+    by_id = {p["plot_id"]: p for p in plots}
+    assert sorted(by_id) == list(range(1, 25))
+
+    unlocked = [p for p in plots if p["state"] != "locked"]
+    locked = [p for p in plots if p["state"] == "locked"]
+    assert len(unlocked) == 6, f"初始应解锁 6 格，实际 {len(unlocked)}"
+    assert [p["plot_id"] for p in unlocked] == list(range(1, 7))
+    assert all(p["state"] == "empty" and p["crop_id"] is None for p in unlocked)
+
+    assert len(locked) == 18, f"初始应锁定 18 格，实际 {len(locked)}"
+    assert [p["plot_id"] for p in locked] == list(range(7, 25))
+    assert all(p["locked"] is True for p in locked)
+    assert all(p["unlock_cost"] > 0 and p["unlock_level"] >= 1 for p in locked)
+
+    assert limits["plots_per_user"] == 24
+    assert limits["initial_unlocked_plots"] == 6
 
 
 @pytest.mark.p0
 def test_offline_growth_matures_without_client(api, crops):
     """TC-PLANT-011 离线生长：客户端离线期间服务端按时间推进成熟，不依赖上线心跳。"""
     crop = crops[1]
-    assert_ok(plant(api, 7, 1), "播种")
+    assert_ok(plant(api, 1, 1), "播种")
     advance_time(api, crop["grow_seconds"] + 30)
-    plot = fetch_plots(api)[7]
+    plot = fetch_plots(api)[1]
     assert plot["state"] == "mature"
     assert plot["remaining_seconds"] == 0
     assert plot["remaining_yield"] == crop["yield"]

@@ -131,6 +131,10 @@ def plant(api, plot_id, crop_id, request_id=None, extra=None):
     return api.post(f"/plots/{plot_id}/plant", payload)
 
 
+def unlock(api, plot_id, request_id=None):
+    return api.post(f"/plots/{plot_id}/unlock", {"request_id": request_id or rid()})
+
+
 def harvest(api, plot_id, request_id=None):
     return api.post(f"/plots/{plot_id}/harvest", {"request_id": request_id or rid()})
 

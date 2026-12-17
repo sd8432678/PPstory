@@ -29,6 +29,7 @@ START_COINS = int(os.environ.get("START_COINS", "100"))
 STEAL_COOLDOWN = int(os.environ.get("STEAL_COOLDOWN_SECONDS", "30"))
 STEAL_DAILY_LIMIT = int(os.environ.get("STEAL_DAILY_LIMIT", "20"))
 PLOTS_PER_USER = int(os.environ.get("PLOTS_PER_USER", "24"))
+INITIAL_UNLOCKED_PLOTS = int(os.environ.get("INITIAL_UNLOCKED_PLOTS", "6"))
 
 # 6 种作物：生长秒数、种子价、售价、单次产量、经验、解锁等级
 CROPS = [
@@ -54,7 +55,7 @@ TASK_BY_ID = {t["task_id"]: t for t in TASKS}
 HTTP_STATUS = {
     0: 200, 1001: 401, 1002: 400, 1003: 404, 1004: 404, 1005: 405,
     2010: 429, 2011: 429, 2014: 409, 2015: 403, 2016: 409, 2017: 409,
-    2020: 429, 3001: 403,
+    2018: 409, 2019: 409, 2020: 429, 3001: 403, 3002: 403,
 }
 
 CONN = None
@@ -90,7 +91,8 @@ def connect(db_path):
         CREATE TABLE IF NOT EXISTS plots(
             uid TEXT, plot_id INTEGER, state TEXT NOT NULL DEFAULT 'empty',
             crop_id INTEGER, planted_at INTEGER, mature_at INTEGER,
-            stolen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(uid, plot_id));
+            stolen INTEGER NOT NULL DEFAULT 0,
+            locked INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(uid, plot_id));
         CREATE TABLE IF NOT EXISTS inventory(
             uid TEXT, crop_id INTEGER, qty INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(uid, crop_id));
@@ -185,7 +187,9 @@ def plot_view(row):
     t = now()
     state = "empty"
     remaining = 0
-    if row["state"] == "growing" and crop:
+    if row["locked"]:
+        state = "locked"
+    elif row["state"] == "growing" and crop:
         if t >= row["mature_at"]:
             state = "mature"
         else:
@@ -194,12 +198,20 @@ def plot_view(row):
     remaining_yield = 0
     if state == "mature" and crop:
         remaining_yield = max(0, crop["yield"] - row["stolen"])
+    cost, need_level = plot_unlock_requirement(row["plot_id"])
     return {
         "plot_id": row["plot_id"], "state": state, "crop_id": row["crop_id"],
         "planted_at": row["planted_at"], "mature_at": row["mature_at"],
         "remaining_seconds": remaining, "remaining_yield": remaining_yield,
-        "stolen": row["stolen"],
+        "stolen": row["stolen"], "locked": bool(row["locked"]),
+        "unlock_cost": cost, "unlock_level": need_level,
     }
+
+
+def plot_unlock_requirement(plot_id):
+    """7..24 号地可解锁：费用随序号递增，每 3 块提升 1 级门槛。"""
+    offset = max(0, plot_id - INITIAL_UNLOCKED_PLOTS - 1)
+    return 50 + offset * 20, 1 + (offset + 2) // 3
 
 
 def get_plot(uid, plot_id):
@@ -284,7 +296,9 @@ def login(body):
                     (uid, dev, nick, START_COINS, day_key(), now()),
                 )
                 for i in range(1, PLOTS_PER_USER + 1):
-                    CONN.execute("INSERT INTO plots(uid, plot_id, state) VALUES(?,?, 'empty')", (uid, i))
+                    CONN.execute(
+                        "INSERT INTO plots(uid, plot_id, state, locked) VALUES(?,?, 'empty', ?)",
+                        (uid, i, 0 if i <= INITIAL_UNLOCKED_PLOTS else 1))
                 CONN.execute(
                     "INSERT INTO orders(uid, order_id, crop_id, qty, reward_coins, reward_exp, status)"
                     " VALUES(?,1,1,3,50,10,'open')", (uid,))
@@ -326,6 +340,9 @@ def plant(uid, plot_id, body):
     p = get_plot(uid, plot_id)
     if not p:
         raise ApiError(1003, "地块不存在")
+    if p["locked"]:
+        cost, need_level = plot_unlock_requirement(plot_id)
+        raise ApiError(2019, "地块未解锁", {"unlock_cost": cost, "unlock_level": need_level})
     if p["state"] != "empty":
         raise ApiError(2002, "地块已占用，请先收获")
     u = user_row(uid)
@@ -346,6 +363,29 @@ def plant(uid, plot_id, body):
     return {
         "plot": plot_view(get_plot(uid, plot_id)),
         "cost": crop["seed_cost"], "coins": u["coins"], "server_time": t,
+    }
+
+
+def unlock_plot(uid, plot_id, body):
+    p = get_plot(uid, plot_id)
+    if not p:
+        raise ApiError(1003, "地块不存在")
+    if not p["locked"]:
+        raise ApiError(2018, "地块已解锁，无需重复解锁")
+    cost, need_level = plot_unlock_requirement(plot_id)
+    u = user_row(uid)
+    level = level_for(u["exp"])
+    if level < need_level:
+        raise ApiError(3002, f"解锁该地块需要等级 {need_level}",
+                       {"need_level": need_level, "level": level})
+    if u["coins"] < cost:
+        raise ApiError(2005, "金币不足", {"need": cost, "coins": u["coins"]})
+    CONN.execute("UPDATE users SET coins=coins-? WHERE uid=?", (cost, uid))
+    CONN.execute("UPDATE plots SET locked=0 WHERE uid=? AND plot_id=?", (uid, plot_id))
+    u = user_row(uid)
+    return {
+        "plot": plot_view(get_plot(uid, plot_id)),
+        "cost": cost, "coins": u["coins"], "level": level,
     }
 
 
@@ -525,6 +565,7 @@ def config_limits():
         "steal_cooldown_seconds": STEAL_COOLDOWN,
         "steal_daily_limit": STEAL_DAILY_LIMIT,
         "plots_per_user": PLOTS_PER_USER,
+        "initial_unlocked_plots": INITIAL_UNLOCKED_PLOTS,
         "request_id_required": True,
         "server_time_authoritative": True,
     }
@@ -608,6 +649,13 @@ def dispatch(method, path, body, headers):
         return {"crops": CROPS}
     if path == "/api/v1/config/limits" and method == "GET":
         return config_limits()
+
+    m = re.fullmatch(r"/api/v1/plots/(\d+)/unlock", path)
+    if m:
+        if method != "POST":
+            raise ApiError(1005, "方法不被允许")
+        plot_id = int(m.group(1))
+        return with_idempotency(uid, method, path, body, lambda: unlock_plot(uid, plot_id, body))
 
     m = re.fullmatch(r"/api/v1/plots/(\d+)/plant", path)
     if m:

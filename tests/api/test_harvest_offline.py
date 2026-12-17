@@ -81,9 +81,9 @@ def test_concurrent_double_harvest_only_one_succeeds(api, crops):
 def test_offline_long_absence_settlement(api, crops):
     """TC-HARVEST-007 长时间离线（3 倍生长周期）后收获：一次结算、产量不随离线时长叠加。"""
     crop = crops[1]
-    assert_ok(plant(api, 7, 1), "播种")
+    assert_ok(plant(api, 1, 1), "播种")
     advance_time(api, crop["grow_seconds"] * 3)
-    data = assert_ok(harvest(api, 7), "离线后收获")
+    data = assert_ok(harvest(api, 1), "离线后收获")
     assert data["amount"] == crop["yield"]
     assert fetch_inventory(api).get(1) == crop["yield"]
 
@@ -91,8 +91,8 @@ def test_offline_long_absence_settlement(api, crops):
 @pytest.mark.p1
 def test_replant_after_harvest(api, crops):
     """TC-HARVEST-008 收获后可立即在同一地块复种。"""
-    plant_and_mature(api, 8, 1, crops)
-    assert_ok(harvest(api, 8), "收获")
-    data = assert_ok(plant(api, 8, 1), "复种")
+    plant_and_mature(api, 2, 1, crops)
+    assert_ok(harvest(api, 2), "收获")
+    data = assert_ok(plant(api, 2, 1), "复种")
     assert data["plot"]["crop_id"] == 1
-    assert fetch_plots(api)[8]["state"] in ("growing", "mature")
+    assert fetch_plots(api)[2]["state"] in ("growing", "mature")
