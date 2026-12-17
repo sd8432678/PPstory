@@ -116,6 +116,17 @@ def test_same_request_id_different_payload_conflict(api):
     assert fetch_plots(api)[6]["crop_id"] == 1
 
 
+@pytest.mark.p1
+def test_initial_plots_are_24(api, limits):
+    """TC-PLANT-012 新账号初始化 24 块地（4×6），plot_id 1..24 且全部为空。"""
+    plots = assert_ok(api.get("/plots"), "拉取初始地块")["plots"]
+    assert len(plots) == 24, f"初始地块应为 24 块（4×6），实际 {len(plots)}"
+    assert [p["plot_id"] for p in plots] == list(range(1, 25))
+    assert all(p["state"] == "empty" for p in plots), "初始地块应全部为空"
+    assert all(p["crop_id"] is None for p in plots), "初始地块不应带作物"
+    assert limits["plots_per_user"] == 24, "配置接口的地块总数应与初始化一致"
+
+
 @pytest.mark.p0
 def test_offline_growth_matures_without_client(api, crops):
     """TC-PLANT-011 离线生长：客户端离线期间服务端按时间推进成熟，不依赖上线心跳。"""

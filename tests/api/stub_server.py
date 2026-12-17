@@ -28,7 +28,7 @@ CLOCK_OFFSET = 0
 START_COINS = int(os.environ.get("START_COINS", "100"))
 STEAL_COOLDOWN = int(os.environ.get("STEAL_COOLDOWN_SECONDS", "30"))
 STEAL_DAILY_LIMIT = int(os.environ.get("STEAL_DAILY_LIMIT", "20"))
-PLOTS_PER_USER = int(os.environ.get("PLOTS_PER_USER", "12"))
+PLOTS_PER_USER = int(os.environ.get("PLOTS_PER_USER", "24"))
 
 # 6 种作物：生长秒数、种子价、售价、单次产量、经验、解锁等级
 CROPS = [

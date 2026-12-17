@@ -5,14 +5,263 @@
     "code": 0,
     "msg": "ok",
     "data": {
-      "uid": "u_b851fab0a2",
-      "token": "u_b851fab0a2.1797496777.2038ec5dc827af336b18952a",
+      "uid": "u_88cdb2403a",
+      "token": "u_88cdb2403a.1797497155.5961c6a85968a35d8b19201c",
       "nickname": "A",
       "level": 1,
       "exp": 0,
       "coins": 100,
       "is_new": true,
-      "server_time": 1797496777
+      "server_time": 1797497155
+    }
+  },
+  {
+    "step": "A 拉取初始地块",
+    "http_status": 200,
+    "code": 0,
+    "data": {
+      "plots": [
+        {
+          "plot_id": 1,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 2,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 3,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 4,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 5,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 6,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 7,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 8,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 9,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 10,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 11,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 12,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 13,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 14,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 15,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 16,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 17,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 18,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 19,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 20,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 21,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 22,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 23,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 24,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        }
+      ]
     }
   },
   {
@@ -21,14 +270,14 @@
     "code": 0,
     "msg": "ok",
     "data": {
-      "uid": "u_5e7d29e8b9",
-      "token": "u_5e7d29e8b9.1797496777.3d01d42df6d841109632aecb",
+      "uid": "u_529261f9d8",
+      "token": "u_529261f9d8.1797497155.6b6d921549ebda002d1b0da0",
       "nickname": "B",
       "level": 1,
       "exp": 0,
       "coins": 100,
       "is_new": true,
-      "server_time": 1797496777
+      "server_time": 1797497155
     }
   },
   {
@@ -41,15 +290,15 @@
         "plot_id": 1,
         "state": "growing",
         "crop_id": 1,
-        "planted_at": 1797496777,
-        "mature_at": 1797496837,
+        "planted_at": 1797497155,
+        "mature_at": 1797497215,
         "remaining_seconds": 60,
         "remaining_yield": 0,
         "stolen": 0
       },
       "cost": 10,
       "coins": 90,
-      "server_time": 1797496777
+      "server_time": 1797497155
     }
   },
   {
@@ -141,7 +390,7 @@
     "http_status": 200,
     "code": 0,
     "data": {
-      "uid": "u_b851fab0a2",
+      "uid": "u_88cdb2403a",
       "nickname": "A",
       "level": 1,
       "exp": 14,
@@ -149,7 +398,7 @@
       "coins": 146,
       "steal_count_today": 0,
       "steal_daily_limit": 5,
-      "server_time": 1797496900
+      "server_time": 1797497278
     }
   },
   {
@@ -158,7 +407,7 @@
     "code": 0,
     "msg": "ok",
     "data": {
-      "target_uid": "u_5e7d29e8b9",
+      "target_uid": "u_529261f9d8",
       "plot_id": 1,
       "crop_id": 1,
       "amount": 1,
@@ -174,7 +423,7 @@
     "code": 0,
     "msg": "ok",
     "data": {
-      "target_uid": "u_5e7d29e8b9",
+      "target_uid": "u_529261f9d8",
       "plot_id": 1,
       "crop_id": 1,
       "amount": 1,
@@ -206,14 +455,14 @@
     "http_status": 200,
     "code": 0,
     "data": {
-      "uid": "u_5e7d29e8b9",
+      "uid": "u_529261f9d8",
       "plots": [
         {
           "plot_id": 1,
           "state": "mature",
           "crop_id": 1,
-          "planted_at": 1797496900,
-          "mature_at": 1797496960,
+          "planted_at": 1797497278,
+          "mature_at": 1797497338,
           "remaining_seconds": 0,
           "remaining_yield": 2,
           "stolen": 1
@@ -222,8 +471,8 @@
           "plot_id": 2,
           "state": "mature",
           "crop_id": 1,
-          "planted_at": 1797496900,
-          "mature_at": 1797496960,
+          "planted_at": 1797497278,
+          "mature_at": 1797497338,
           "remaining_seconds": 0,
           "remaining_yield": 3,
           "stolen": 0
@@ -320,6 +569,126 @@
         },
         {
           "plot_id": 12,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 13,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 14,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 15,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 16,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 17,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 18,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 19,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 20,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 21,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 22,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 23,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 24,
           "state": "empty",
           "crop_id": null,
           "planted_at": null,
