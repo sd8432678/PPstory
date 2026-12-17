@@ -155,3 +155,10 @@ PPstory stub server listening on http://127.0.0.1:18099/api/v1
 | `tests/api/run_api_tests.sh` | 一键执行脚本 |
 | `tests/api/reports/last-run.log` | 全量执行原始日志 |
 | `tests/api/reports/sample-session.json` | 数值对账用的真实响应记录 |
+
+## 10. 提交记录
+
+- 分支：`trae/agent-1099b8c98fe2f612`
+- v1.0 用例与套件：`744660b`
+- v1.1 初始地块 24 块（4×6）修订：`b9869c5`
+
