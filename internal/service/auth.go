@@ -106,7 +106,7 @@ func (s *AuthService) Authenticate(ctx context.Context, token string) (string, e
 	if token == "" {
 		return "", Unauthorized()
 	}
-	accountID, err := s.sessions.Get(ctx, token)
+	accountID, err := s.sessions.GetSession(ctx, token)
 	if err != nil {
 		return "", Unauthorized()
 	}

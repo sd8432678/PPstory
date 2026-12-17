@@ -79,7 +79,7 @@ func (c *Cache) Put(ctx context.Context, token, accountID string, ttl time.Durat
 	return c.client.Set(ctx, c.key("session", token), accountID, ttl).Err()
 }
 
-func (c *Cache) Get(ctx context.Context, token string) (string, error) {
+func (c *Cache) GetSession(ctx context.Context, token string) (string, error) {
 	val, err := c.client.Get(ctx, c.key("session", token)).Result()
 	if errors.Is(err, goredis.Nil) {
 		return "", cache.ErrNotFound
@@ -106,7 +106,7 @@ func (c *Cache) Begin(ctx context.Context, key string, ttl time.Duration) (bool,
 	return c.client.SetNX(ctx, c.key("idem:lock", key), "1", ttl).Result()
 }
 
-func (c *Cache) Get(ctx context.Context, key string) (*cache.IdempotencyRecord, error) {
+func (c *Cache) GetRecord(ctx context.Context, key string) (*cache.IdempotencyRecord, error) {
 	raw, err := c.client.Get(ctx, c.key("idem", key)).Bytes()
 	if errors.Is(err, goredis.Nil) {
 		return nil, cache.ErrNotFound

@@ -14,7 +14,7 @@ var ErrNotFound = errors.New("cache: 键不存在")
 // SessionStore 登录会话。
 type SessionStore interface {
 	Put(ctx context.Context, token, accountID string, ttl time.Duration) error
-	Get(ctx context.Context, token string) (string, error)
+	GetSession(ctx context.Context, token string) (string, error)
 	Delete(ctx context.Context, token string) error
 }
 
@@ -34,7 +34,7 @@ type IdempotencyRecord struct {
 // IdempotencyStore 写接口幂等。Begin 获取处理锁，Save 保存结果，Release 释放锁。
 type IdempotencyStore interface {
 	Begin(ctx context.Context, key string, ttl time.Duration) (bool, error)
-	Get(ctx context.Context, key string) (*IdempotencyRecord, error)
+	GetRecord(ctx context.Context, key string) (*IdempotencyRecord, error)
 	Save(ctx context.Context, key string, rec IdempotencyRecord, ttl time.Duration) error
 	Release(ctx context.Context, key string) error
 }

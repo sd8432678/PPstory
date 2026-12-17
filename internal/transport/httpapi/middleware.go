@@ -170,6 +170,13 @@ func (m *idempotency) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		cacheKey := idempotencyKey(accountIDFrom(r.Context()), r.URL.Path, key)
+		if rec, err := m.store.GetRecord(r.Context(), cacheKey); err == nil {
+			writeRecord(w, rec)
+			return
+		} else if !errors.Is(err, cache.ErrNotFound) {
+			writeError(w, nil, service.Internal(err))
+			return
+		}
 		acquired, err := m.store.Begin(r.Context(), cacheKey, 30*time.Second)
 		if err != nil {
 			writeError(w, nil, service.Internal(err))
@@ -210,12 +217,9 @@ func (m *idempotency) Middleware(next http.Handler) http.Handler {
 func (m *idempotency) replay(w http.ResponseWriter, r *http.Request, cacheKey string) {
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		rec, err := m.store.Get(r.Context(), cacheKey)
+		rec, err := m.store.GetRecord(r.Context(), cacheKey)
 		if err == nil {
-			w.Header().Set("Content-Type", rec.ContentType)
-			w.Header().Set("Idempotent-Replayed", "true")
-			w.WriteHeader(rec.Status)
-			_, _ = w.Write(rec.Body)
+			writeRecord(w, rec)
 			return
 		}
 		if !errors.Is(err, cache.ErrNotFound) {
@@ -234,6 +238,13 @@ func (m *idempotency) replay(w http.ResponseWriter, r *http.Request, cacheKey st
 func idempotencyKey(accountID, path, key string) string {
 	sum := sha1.Sum([]byte(path))
 	return accountID + ":" + hex.EncodeToString(sum[:8]) + ":" + key
+}
+
+func writeRecord(w http.ResponseWriter, rec *cache.IdempotencyRecord) {
+	w.Header().Set("Content-Type", rec.ContentType)
+	w.Header().Set("Idempotent-Replayed", "true")
+	w.WriteHeader(rec.Status)
+	_, _ = w.Write(rec.Body)
 }
 
 type bufferRecorder struct {

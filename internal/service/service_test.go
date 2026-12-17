@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ppstory/server/internal/cache/memory"
 	"github.com/ppstory/server/internal/domain"
 	"github.com/ppstory/server/internal/events"
 	"github.com/ppstory/server/internal/game"
-	"github.com/ppstory/server/internal/cache/memory"
 	"github.com/ppstory/server/internal/protocol"
 	"github.com/ppstory/server/internal/store"
 	memstore "github.com/ppstory/server/internal/store/memory"
@@ -17,7 +17,7 @@ import (
 
 type testEnv struct {
 	clock   time.Time
-	store   *memory.Store
+	store   *memstore.Store
 	farm    *FarmService
 	orders  *OrderService
 	auth    *AuthService
@@ -49,6 +49,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		catalog: catalog,
 	}
 	now := func() time.Time { return env.clock }
+	mc.SetClock(now)
 
 	env.orders = NewOrderService(st, catalog, bus, OrderOptions{
 		OpenCount: 3, TTL: time.Hour, QtyMin: 1, QtyMax: 2,

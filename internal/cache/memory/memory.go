@@ -40,6 +40,16 @@ func New() *Cache {
 	}
 }
 
+// SetClock 注入时钟，便于单元测试控制过期与冷却。
+func (c *Cache) SetClock(now func() time.Time) {
+	if now == nil {
+		return
+	}
+	c.mu.Lock()
+	c.now = now
+	c.mu.Unlock()
+}
+
 func (c *Cache) Put(ctx context.Context, token, accountID string, ttl time.Duration) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -47,7 +57,7 @@ func (c *Cache) Put(ctx context.Context, token, accountID string, ttl time.Durat
 	return nil
 }
 
-func (c *Cache) Get(ctx context.Context, token string) (string, error) {
+func (c *Cache) GetSession(ctx context.Context, token string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	s, ok := c.sessions[token]
@@ -91,7 +101,7 @@ func (c *Cache) Begin(ctx context.Context, key string, ttl time.Duration) (bool,
 	return true, nil
 }
 
-func (c *Cache) Get(ctx context.Context, key string) (*cache.IdempotencyRecord, error) {
+func (c *Cache) GetRecord(ctx context.Context, key string) (*cache.IdempotencyRecord, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e, ok := c.idem[key]

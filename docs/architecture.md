@@ -8,7 +8,7 @@
 | HTTP | 标准库 `net/http`（Go 1.22 路由语法） | 不引第三方框架，减少依赖；`POST /api/v1/farm/plots/{index}/plant` 直接取 `PathValue` |
 | WebSocket | `github.com/gorilla/websocket` | 成熟稳定，只做推送与心跳 |
 | 数据库 | MySQL 8.x（已确认，线上 8.4.13） | InnoDB，utf8mb4；时间统一存 Unix 毫秒 `BIGINT` |
-| 缓存 | **建议 Redis，尚未引入，待确认** | 见第 5 节 |
+| 缓存 | Redis 7.2（已接入） | 会话、偷菜冷却、幂等结果、在线状态、跨实例事件 Pub/Sub |
 | 日志 | 标准库 `log/slog` JSON 输出 | 便于后续接入采集 |
 | 配置 | JSON + 环境变量覆盖 | 无额外依赖，启动时强校验 |
 
@@ -24,7 +24,8 @@ PPstory/
 │   ├── config/config.go            # 配置加载、默认值、环境变量覆盖、启动校验
 │   ├── domain/models.go            # 账号/地块/订单/偷菜记录等核心结构 + 深拷贝
 │   ├── game/catalog.go             # 作物/道具目录、播种封盘产量、随机订单
-│   ├── events/bus.go               # 进程内事件总线（WS 推送用）
+│   ├── cache/                      # 会话/冷却/幂等/在线状态接口 + Redis/内存实现
+│   ├── events/bus.go               # 事件总线（本地分发 + Redis Pub/Sub 跨实例）
 │   ├── platform/idgen/idgen.go     # ID 与令牌生成
 │   ├── protocol/protocol.go        # 响应码、统一 Envelope、分页结构
 │   ├── service/
@@ -75,27 +76,37 @@ WS 包通过 `Authenticator` 小接口复用认证，不反向依赖 service。
 | 并发同时偷同一地块 | 内存实现全局锁；MySQL 单事务 + 行锁 + 唯一索引，冲突返回 1005 |
 | 多账号结算不原子 | `Store.Update(fn)` 一次事务内读写多个账号；MySQL 死锁/锁等待自动重试 3 次 |
 | 产量口径不一致 | 播种时用账号+地块+播种时间做种子封盘 `YieldTotal`，之后只增 `StolenQty` |
-| 脚本高频刷接口 | 偷菜冷却（当前进程内）；接口幂等；后续建议 Redis 分布式限流 |
+| 脚本高频刷接口 | 偷菜冷却（Redis `SET NX EX`，多实例共享）；写接口幂等 |
 | 会话泄露 | 令牌 32 字节随机，服务端保存映射，可登出立即失效 |
 
 已知边界（MVP 有意简化）：
 
-- 偷菜冷却、幂等缓存、会话都在**单进程内存**，多实例部署前必须迁 Redis，否则会绕过限制。
+- 会话、冷却、幂等、在线状态已迁 Redis；未配置 Redis 时退回进程内实现并告警，仅限单实例开发。
 - 订单过期在读取时推导展示，不主动落库；下一次成功交付订单时统一补单/标记过期。
 - 没有好友关系，“邻居列表”暂返回最近注册的其他玩家。
 
-## 5. 缓存选型建议（待确认）
+## 5. Redis 缓存（已接入）
 
-建议引入 **Redis 7**，但不是现在就必需；单实例 MVP 用进程内实现可以跑通。理由与用途按优先级：
+Redis 7.2 已接入，配置见 `redis` 段（`addr` 为空时退回内存实现，仅限单实例开发）。键设计：
 
-1. **会话令牌**：多实例共享登录态，支持 TTL 自动过期；替代当前 `map[token]session`。
-2. **限流/冷却**：偷菜冷却、登录/写接口频控用 `SET key value NX PX ttl` 或 Lua，原子且跨实例。
-3. **在线状态与推送路由**：多网关实例时记录 `account_id → gateway`，配合 Redis Pub/Sub 转发事件。
-4. **热数据缓存**：农场快照、排行榜（偷菜次数/产量榜）后续用 ZSet。
-5. **幂等键**：当前进程内缓存已够单机；跨实例后放 Redis。
+| 用途 | 键 | 结构/TTL |
+| --- | --- | --- |
+| 会话 | `ppstory:session:<token>` | string(account_id)，720h |
+| 偷菜冷却 | `ppstory:cd:steal:<account_id>` | `SET NX EX 5s`，多实例共享 |
+| 幂等结果 | `ppstory:idem:<account>:<pathHash>:<key>` | JSON 结果，10min |
+| 幂等处理锁 | `ppstory:idem:lock:...` | `SET NX EX 30s`，防并发重复结算 |
+| 在线状态 | `ppstory:presence:online` | ZSet，member=`account|instance`，score=过期时间，TTL 90s |
+| 事件通道 | `ppstory:events` | Pub/Sub，跨实例推送 |
 
-不引入的理由：单实例 + MySQL 已能保证正确性，Redis 只解决横向扩展与性能；上线前需要确认部署形态（单机/多实例）、是否需要主从与持久化策略。
-如果确认引入，建议与 MySQL 同机房部署，开启 AOF `everysec`，并明确“Redis 不可用时降级为直连 MySQL 限流”的策略。
+行为约定：
+
+1. 幂等：先查结果，命中直接重放；未命中用 SETNX 抢锁，后到请求最多等待 5s；5xx 释放锁允许重试。
+2. Redis 不可用时**失败关闭**：登录、写接口返回错误，不降级为无幂等/无冷却，以免重复结算。
+3. 在线状态以心跳（25s ping）续期，连接断开即 ZREM；多实例按 `account|instance` 去重。
+4. WebSocket 事件同时本地分发与 Redis 发布，Origin 相同的消息忽略，避免重复推送。
+5. 后续如需排行榜、农场热缓存，可继续用 ZSet/string 扩展，键前缀统一 `ppstory:`。
+
+容量与持久化建议：目前仅存小对象，AOF `everysec` 足够；如需重启不丢会话，可开启 RDB+AOF。Redis 与 MySQL 同机部署，仅监听 127.0.0.1。
 
 ## 6. 启动、部署与回滚
 
@@ -122,7 +133,7 @@ make build
 ## 7. 后续演进建议
 
 - 把作物/道具配置迁到配置中心或数据库并加版本号，支持热更与灰度。
-- 引入 Redis 后补分布式限流、在线状态与多网关推送。
+- 多实例部署时验证 Redis Pub/Sub 推送与在线状态统计，必要时增加网关路由表。
 - 增加好友/拜访关系表，替换临时邻居列表。
 - 支付接入时单独建支付订单表，回调做签名校验与幂等发货，不复用游戏内订单。
 - 增加管理后台/运维接口（补单、封号、发道具）时，必须单独鉴权并记录审计日志。
