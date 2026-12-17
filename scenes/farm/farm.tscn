@@ -195,12 +195,12 @@ theme_override_constants/separation = 10
 [node name="Title" type="Label" parent="HUD/Root/NeighborPanel/Margin/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "偷菜：输入邻居玩家 ID"
+text = "偷菜：输入邻居账号 ID"
 
 [node name="NeighborEdit" type="LineEdit" parent="HUD/Root/NeighborPanel/Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-placeholder_text = "例如 p2"
+placeholder_text = "例如 acc_5b45..."
 
 [node name="Buttons" type="HBoxContainer" parent="HUD/Root/NeighborPanel/Margin/VBox"]
 layout_mode = 2
@@ -219,8 +219,69 @@ text = "取消"
 [node name="Note" type="Label" parent="HUD/Root/NeighborPanel/Margin/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
-text = "占位流程：需服务端支持按 player_id 查询农场与偷菜接口。"
+text = "按 v1 拜访接口 GET /api/v1/farms/{account_id} 读取对方农场。"
 autowrap_mode = 3
+
+[node name="UnlockPanel" type="PanelContainer" parent="HUD/Root"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 0
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = -140.0
+offset_right = 260.0
+offset_bottom = 60.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/UnlockPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 16
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/UnlockPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="HUD/Root/UnlockPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+text = "解锁地块"
+
+[node name="UnlockInfo" type="Label" parent="HUD/Root/UnlockPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "地块 #1 · 需要等级 Lv.1 · 花费 0 金币"
+autowrap_mode = 3
+
+[node name="UnlockWallet" type="Label" parent="HUD/Root/UnlockPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "当前 Lv.1 · 金币 0"
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="HUD/Root/UnlockPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="UnlockConfirmBtn" type="Button" parent="HUD/Root/UnlockPanel/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "确认购买"
+
+[node name="UnlockCancelBtn" type="Button" parent="HUD/Root/UnlockPanel/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "取消"
 
 [node name="OrdersPanel" parent="HUD/Root" instance=ExtResource("4_orders")]
 unique_name_in_owner = true

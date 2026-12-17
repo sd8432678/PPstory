@@ -1,7 +1,7 @@
 class_name FarmGrid
 extends Node2D
-## 等距农田网格：TileSet 使用等距形状，格子 144×84（半格 72×42）。
-## 只负责渲染地块/作物与选中态，不发请求、不处理业务规则。
+## 等距农田网格：TileSet 等距形状，格子 144×84（半格 72×42），4 列 × 6 行共 24 格。
+## 只负责渲染地块/锁定态/作物与选中态，不发请求、不处理业务规则。
 
 signal plot_selected(cell: Vector2i)
 
@@ -9,57 +9,54 @@ const SOURCE_ID := 0
 const ATLAS_COORDS := Vector2i(0, 0)
 const CROP_SEEDLING: Texture2D = preload("res://assets/art/placeholder/crop_seedling_PLACEHOLDER.svg")
 const CROP_MATURE: Texture2D = preload("res://assets/art/placeholder/crop_mature_PLACEHOLDER.svg")
+const LOCKED_TILE: Texture2D = preload("res://assets/art/placeholder/locked_iso_PLACEHOLDER.svg")
 
 @export var columns: int = 4
 @export var rows: int = 6
 
 @onready var soil: TileMapLayer = $Soil
+@onready var locked_layer: Node2D = $Locked
 @onready var crops: Node2D = $Crops
 @onready var highlight: Sprite2D = $Highlight
 
-var _plots: Dictionary = {}
+var _plots: Array = []          # index -> plot view（Protocol.plot 结构）
+var _by_cell: Dictionary = {}   # Vector2i -> plot view
 var _selected := Vector2i(-1, -1)
 
 func _ready() -> void:
 	highlight.visible = false
 
-## 按服务端农场数据渲染。plots 元素假定字段：x, y, state("empty"/"occupied"), stage("seed"/"growing"/"mature")
+## 用 Protocol.farm() 的结果渲染
 func render_farm(farm: Dictionary) -> void:
 	columns = maxi(int(farm.get("width", columns)), 1)
 	rows = maxi(int(farm.get("height", rows)), 1)
-
-	_plots.clear()
-	# 先按农田尺寸铺满空地，再用服务端地块数据覆盖，保证空农场也能点击选中
-	for y in rows:
-		for x in columns:
-			_plots[Vector2i(x, y)] = {"x": x, "y": y, "state": "empty"}
-	for plot_any in farm.get("plots", []):
+	_plots = farm.get("plots", [])
+	_by_cell.clear()
+	for plot_any in _plots:
 		if typeof(plot_any) != TYPE_DICTIONARY:
 			continue
 		var plot: Dictionary = plot_any
-		var cell := Vector2i(int(plot.get("x", 0)), int(plot.get("y", 0)))
-		if not _plots.has(cell):
-			continue
-		if not plot.has("state"):
-			plot["state"] = "occupied"
-		_plots[cell] = plot
-
+		_by_cell[Vector2i(int(plot.get("x", 0)), int(plot.get("y", 0)))] = plot
 	_rebuild_tiles()
-	_rebuild_crops()
+	_rebuild_overlays()
 	_sync_highlight()
 
 func selected_cell() -> Vector2i:
 	return _selected
 
 func get_plot(cell: Vector2i) -> Dictionary:
-	return _plots.get(cell, {})
+	return _by_cell.get(cell, {})
+
+func is_locked(cell: Vector2i) -> bool:
+	var plot := get_plot(cell)
+	return not plot.is_empty() and not bool(plot.get("unlocked", true))
 
 func clear_selection() -> void:
 	_selected = Vector2i(-1, -1)
 	highlight.visible = false
 
 func select_cell(cell: Vector2i) -> void:
-	if not _plots.has(cell):
+	if not _by_cell.has(cell):
 		return
 	_selected = cell
 	highlight.position = soil.map_to_local(cell)
@@ -86,20 +83,29 @@ func _rebuild_tiles() -> void:
 		for x in columns:
 			soil.set_cell(Vector2i(x, y), SOURCE_ID, ATLAS_COORDS)
 
-func _rebuild_crops() -> void:
+func _rebuild_overlays() -> void:
+	for child in locked_layer.get_children():
+		child.queue_free()
 	for child in crops.get_children():
 		child.queue_free()
-	for cell in _plots:
-		var plot: Dictionary = _plots[cell]
+
+	for cell in _by_cell:
+		var plot: Dictionary = _by_cell[cell]
+		if not bool(plot.get("unlocked", true)):
+			var lock_sprite := Sprite2D.new()
+			lock_sprite.texture = LOCKED_TILE
+			lock_sprite.position = soil.map_to_local(cell)
+			locked_layer.add_child(lock_sprite)
+			continue
 		if str(plot.get("state", "empty")) == "empty":
 			continue
-		var sprite := Sprite2D.new()
-		sprite.texture = CROP_MATURE if str(plot.get("stage", "")) == "mature" else CROP_SEEDLING
-		sprite.position = soil.map_to_local(cell) + Vector2(0.0, -6.0)
-		crops.add_child(sprite)
+		var crop_sprite := Sprite2D.new()
+		crop_sprite.texture = CROP_MATURE if str(plot.get("state", "")) == "ripe" else CROP_SEEDLING
+		crop_sprite.position = soil.map_to_local(cell) + Vector2(0.0, -6.0)
+		crops.add_child(crop_sprite)
 
 func _sync_highlight() -> void:
-	if _plots.has(_selected):
+	if _by_cell.has(_selected):
 		highlight.position = soil.map_to_local(_selected)
 		highlight.visible = true
 	else:
@@ -112,11 +118,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not mouse_event.pressed or mouse_event.button_index != MOUSE_BUTTON_LEFT:
 		return
 
-	var cell := soil.local_to_map(soil.to_local(get_global_mouse_position()))
-	if not _plots.has(cell):
+	var local_pos := soil.to_local(get_global_mouse_position())
+	var cell := soil.local_to_map(local_pos)
+	if not _by_cell.has(cell):
 		return
 	# 只响应菱形范围内的点击，避免点到菱形之间的空隙也选中
-	var offset: Vector2 = soil.to_local(get_global_mouse_position()) - soil.map_to_local(cell)
+	var offset: Vector2 = local_pos - soil.map_to_local(cell)
 	var tile_size := Vector2(soil.tile_set.tile_size)
 	if absf(offset.x) / (tile_size.x * 0.5) + absf(offset.y) / (tile_size.y * 0.5) > 1.0:
 		return

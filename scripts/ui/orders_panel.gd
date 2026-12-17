@@ -1,5 +1,5 @@
 extends Control
-## 订单面板（阶段 1）：查询订单并提交，占位 UI。
+## 订单面板：读取 v1 订单列表并交付（需求文案与可交付状态由 Protocol 归一化）。
 
 @onready var _list: VBoxContainer = %OrderList
 @onready var _status: Label = %OrderStatus
@@ -15,16 +15,13 @@ func refresh() -> void:
 
 	var result: Dictionary = await Net.fetch_orders()
 	if not bool(result.get("ok", false)):
-		_status.text = "加载失败：" + str(result.get("message", ""))
+		_status.text = "加载失败：" + str(result.get("msg", ""))
 		return
 
-	var data: Dictionary = result.get("data", {})
-	var orders_any: Variant = data.get("orders", [])
-	var orders: Array = orders_any if typeof(orders_any) == TYPE_ARRAY else []
+	var orders := Protocol.orders(result.get("data", {}))
 	_status.text = "共 %d 个订单" % orders.size() if not orders.is_empty() else "暂无订单"
 	for order_any in orders:
-		if typeof(order_any) == TYPE_DICTIONARY:
-			_list.add_child(_make_row(order_any))
+		_list.add_child(_make_row(order_any))
 
 func _make_row(order: Dictionary) -> Control:
 	var row := HBoxContainer.new()
@@ -32,28 +29,25 @@ func _make_row(order: Dictionary) -> Control:
 
 	var label := Label.new()
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.text = "%s × %d　奖励 %d 金币" % [
-		str(order.get("crop_name", order.get("crop_id", "?"))),
-		int(order.get("amount", 0)),
-		int(order.get("reward_gold", 0)),
-	]
+	label.text = "需求：%s　奖励 %d 金币" % [str(order.get("requirement_text", "—")), int(order.get("reward_coins", 0))]
 	row.add_child(label)
 
 	var order_id := str(order.get("id", ""))
+	var status := str(order.get("status", "open"))
 	var submit := Button.new()
-	submit.text = "提交"
-	submit.disabled = order_id == "" or str(order.get("status", "open")) != "open"
+	submit.text = "已交付" if status == "completed" else "交付"
+	submit.disabled = order_id == "" or status != "open" or not bool(order.get("can_complete", false))
 	submit.pressed.connect(_on_submit_pressed.bind(order_id, submit))
 	row.add_child(submit)
 	return row
 
 func _on_submit_pressed(order_id: String, button: Button) -> void:
 	button.disabled = true
-	_status.text = "提交中…"
-	var result: Dictionary = await Net.submit_order(order_id)
+	_status.text = "交付中…"
+	var result: Dictionary = await Net.complete_order(order_id)
 	if not bool(result.get("ok", false)):
-		_status.text = "提交失败：" + str(result.get("message", ""))
+		_status.text = "交付失败：" + str(result.get("msg", ""))
 		button.disabled = false
 		return
-	_status.text = "订单已提交"
+	_status.text = "订单已交付"
 	await refresh()

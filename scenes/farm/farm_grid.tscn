@@ -10,6 +10,8 @@ script = ExtResource("1_grid")
 [node name="Soil" type="TileMapLayer" parent="."]
 tile_set = ExtResource("2_tileset")
 
+[node name="Locked" type="Node2D" parent="."]
+
 [node name="Crops" type="Node2D" parent="."]
 y_sort_enabled = true
 

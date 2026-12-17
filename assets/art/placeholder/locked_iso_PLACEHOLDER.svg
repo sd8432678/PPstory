@@ -1,0 +1,11 @@
+<svg width="144" height="84" viewBox="0 0 144 84" xmlns="http://www.w3.org/2000/svg">
+  <!-- PLACEHOLDER：锁定地块 144×84，非正式美术资源 -->
+  <path d="M72 1 L143 42 L72 83 L1 42 Z" fill="#2f332e" stroke="#1d211c" stroke-width="2"/>
+  <path d="M72 18 L124 42 L72 66 L20 42 Z" fill="#3a3f37" opacity="0.75"/>
+  <!-- 锁 -->
+  <rect x="64" y="36" width="16" height="13" rx="3" fill="#9aa08c"/>
+  <path d="M68 36v-4a4 4 0 0 1 8 0v4" fill="none" stroke="#9aa08c" stroke-width="2.5"/>
+  <circle cx="72" cy="42" r="2" fill="#2f332e"/>
+  <!-- 洋红角标：占位资源标识，接入正式美术时删除 -->
+  <path d="M105 38L111 42L105 46Z" fill="#ff00d4" opacity="0.65"/>
+</svg>

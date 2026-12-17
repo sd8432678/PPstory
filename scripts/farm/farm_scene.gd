@@ -1,6 +1,6 @@
 extends Node2D
-## 农场场景（阶段 1 核心闭环）：登录态校验 → 查询农场 → 播种 → 收获。
-## 附带订单查询/提交与邻居农场偷菜入口。所有网络请求统一走 Net 单例。
+## 农场场景：登录态校验 → 农场快照 → 播种/收获/解锁 → 订单 → 邻居农场偷菜。
+## 协议字段解析在 Protocol，请求在 Net；本场景只做流程与表现。
 
 const LOGIN_SCENE := "res://scenes/login/login.tscn"
 const DEFAULT_CROP_ID := "wheat"
@@ -23,11 +23,20 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _harvest_button: Button = %HarvestBtn
 @onready var _steal_button: Button = %StealBtn
 @onready var _back_button: Button = %BackBtn
+@onready var _unlock_panel: PanelContainer = %UnlockPanel
+@onready var _unlock_info: Label = %UnlockInfo
+@onready var _unlock_wallet: Label = %UnlockWallet
+@onready var _unlock_confirm: Button = %UnlockConfirmBtn
 
 var _mode: Mode = Mode.MY_FARM
 var _neighbor_id: String = ""
+var _farm: Dictionary = {}
+var _player: Dictionary = {}
 var _busy: bool = false
 var _toast_left: float = 0.0
+var _unlock_index: int = -1
+var _unlock_level: int = 1
+var _unlock_coins: int = 0
 
 func _ready() -> void:
 	Net.unauthorized.connect(_on_unauthorized)
@@ -38,6 +47,8 @@ func _ready() -> void:
 	%LogoutBtn.pressed.connect(_on_logout_pressed)
 	%LoadNeighborBtn.pressed.connect(_on_load_neighbor_pressed)
 	%CancelNeighborBtn.pressed.connect(func() -> void: _neighbor_panel.visible = false)
+	%UnlockCancelBtn.pressed.connect(func() -> void: _unlock_panel.visible = false)
+	_unlock_confirm.pressed.connect(_on_unlock_confirm_pressed)
 	_plant_button.pressed.connect(_on_plant_pressed)
 	_harvest_button.pressed.connect(_on_harvest_pressed)
 	_steal_button.pressed.connect(_on_steal_pressed)
@@ -45,6 +56,7 @@ func _ready() -> void:
 
 	_toast_label.visible = false
 	_neighbor_panel.visible = false
+	_unlock_panel.visible = false
 	_update_action_bar()
 
 	if not Net.is_logged_in():
@@ -67,26 +79,37 @@ func _enter_my_farm() -> void:
 
 func _load_farm(target_id: String) -> void:
 	_set_busy(true)
-	var result: Dictionary = await Net.fetch_farm(target_id)
+	var result: Dictionary
+	if target_id == "":
+		result = await Net.fetch_farm()
+	else:
+		result = await Net.fetch_farm_of(target_id)
 	if not bool(result.get("ok", false)):
 		_set_busy(false)
-		_toast("查询农场失败：" + str(result.get("message", "")))
+		_toast("查询农场失败：" + str(result.get("msg", "")))
 		if target_id != "":
 			await _enter_my_farm()
 		return
-	_apply_farm(result.get("data", {}))
+	_apply_farm(Protocol.farm(result.get("data", {})))
 	_frame_grid()
 	_set_busy(false)
 
 func _apply_farm(farm: Dictionary) -> void:
+	_farm = farm
 	var player: Dictionary = farm.get("player", {})
-	if player.is_empty():
-		player = Net.player
-	var player_name := str(player.get("name", "未知玩家"))
-	var player_id := str(player.get("id", "-"))
-	var prefix := "邻居 · " if _mode == Mode.NEIGHBOR else ""
-	_player_label.text = "%s%s（%s）" % [prefix, player_name, player_id]
-	_gold_label.text = "金币 %d" % int(player.get("gold", 0))
+	if _mode == Mode.MY_FARM:
+		if str(player.get("id", "")) == "":
+			player = Net.player
+		_player = player
+		_player_label.text = "%s · Lv.%d（%s）" % [
+			str(player.get("name", "农夫")),
+			int(player.get("level", 1)),
+			str(player.get("id", "-")),
+		]
+		_gold_label.text = "金币 %d" % int(player.get("coins", 0))
+	else:
+		_player_label.text = "邻居 · %s · Lv.%d" % [str(player.get("name", "邻居")), int(player.get("level", 1))]
+		_gold_label.text = "金币 —"
 	_grid.render_farm(farm)
 	_update_action_bar()
 
@@ -95,24 +118,59 @@ func _frame_grid() -> void:
 	var rect := _grid.content_rect()
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return
-
 	var viewport_size := get_viewport_rect().size
-	# 顶部栏底边 ~90px，底部操作栏顶边 ~560px（720 视口下），取中间安全区居中
 	var safe_top := 96.0
 	var safe_bottom := 176.0
 	var available := Vector2(viewport_size.x - 120.0, viewport_size.y - safe_top - safe_bottom)
 	var zoom := clampf(minf(available.x / rect.size.x, available.y / rect.size.y), 0.5, 2.4)
 	var safe_center_y := safe_top + available.y * 0.5
-	# 安全区中心高于屏幕中心时，相机下移，让内容在屏幕上整体上移
 	var shift := (viewport_size.y * 0.5 - safe_center_y) / zoom
-
 	_camera.zoom = Vector2.ONE * zoom
 	_camera.position = rect.get_center() + Vector2(0.0, shift)
 
-# ---------------------------------------------------------------- 交互
+# ---------------------------------------------------------------- 选中与解锁
 
 func _on_plot_selected(_cell: Vector2i) -> void:
+	var plot := _grid.get_plot(_cell)
+	if plot.is_empty():
+		return
+	if _mode == Mode.MY_FARM and not bool(plot.get("unlocked", true)):
+		_open_unlock_dialog(plot)
 	_update_action_bar()
+
+func _open_unlock_dialog(plot: Dictionary) -> void:
+	_unlock_index = int(plot.get("index", -1))
+	_unlock_level = int(plot.get("unlock_level", 1))
+	_unlock_coins = int(plot.get("unlock_coins", 0))
+	_unlock_info.text = "地块 #%d · 需要等级 Lv.%d · 花费 %d 金币" % [_unlock_index + 1, _unlock_level, _unlock_coins]
+
+	var level_now := int(_player.get("level", 1))
+	var coins_now := int(_player.get("coins", 0))
+	var blockers := PackedStringArray()
+	if level_now < _unlock_level:
+		blockers.append("等级不足")
+	if coins_now < _unlock_coins:
+		blockers.append("金币不足")
+	var suffix := "" if blockers.is_empty() else "（%s）" % "，".join(blockers)
+	_unlock_wallet.text = "当前 Lv.%d · 金币 %d%s" % [level_now, coins_now, suffix]
+	_unlock_confirm.disabled = not blockers.is_empty()
+	_unlock_panel.visible = true
+
+func _on_unlock_confirm_pressed() -> void:
+	var index := _unlock_index
+	_unlock_panel.visible = false
+	if index < 0:
+		return
+	_set_busy(true)
+	var result: Dictionary = await Net.unlock_plot(index)
+	_set_busy(false)
+	if not bool(result.get("ok", false)):
+		_toast("解锁失败：" + str(result.get("msg", "")))
+		return
+	await _load_farm("")
+	_toast("地块 #%d 已解锁" % (index + 1))
+
+# ---------------------------------------------------------------- 交互
 
 func _on_refresh_pressed() -> void:
 	await _load_farm(_neighbor_id if _mode == Mode.NEIGHBOR else "")
@@ -128,7 +186,7 @@ func _on_neighbor_pressed() -> void:
 func _on_load_neighbor_pressed() -> void:
 	var target := _neighbor_edit.text.strip_edges()
 	if target == "":
-		_toast("请输入邻居玩家 ID")
+		_toast("请输入邻居账号 ID")
 		return
 	if target == str(Net.player.get("id", "")):
 		_toast("不能偷自己的菜")
@@ -138,53 +196,46 @@ func _on_load_neighbor_pressed() -> void:
 	_neighbor_id = target
 	_grid.clear_selection()
 	await _load_farm(target)
-	_toast("已进入邻居 %s 的农场" % target)
+	_toast("已进入邻居农场")
 
 func _on_back_pressed() -> void:
 	await _enter_my_farm()
 	_toast("已返回我的农场")
 
 func _on_plant_pressed() -> void:
-	var cell := _grid.selected_cell()
-	var plot := _grid.get_plot(cell)
-	if plot.is_empty() or str(plot.get("state", "")) != "empty":
+	var plot := _selected_plot()
+	if plot.is_empty() or not bool(plot.get("unlocked", true)) or str(plot.get("state", "")) != "empty":
 		return
 	_set_busy(true)
-	var result: Dictionary = await Net.plant(cell.x, cell.y, DEFAULT_CROP_ID)
-	await _handle_action_result(result, "已在地块 %s 播种 %s" % [_plot_name(cell), DEFAULT_CROP_NAME])
+	var result: Dictionary = await Net.plant(int(plot.get("index", 0)), DEFAULT_CROP_ID)
+	await _handle_write_result(result, "已在地块 #%d 播种 %s" % [int(plot.get("index", 0)) + 1, DEFAULT_CROP_NAME])
 
 func _on_harvest_pressed() -> void:
-	var cell := _grid.selected_cell()
-	var plot := _grid.get_plot(cell)
-	if plot.is_empty() or str(plot.get("stage", "")) != "mature":
+	var plot := _selected_plot()
+	if plot.is_empty() or str(plot.get("state", "")) != "ripe":
 		return
 	_set_busy(true)
-	var result: Dictionary = await Net.harvest(cell.x, cell.y)
-	await _handle_action_result(result, "收获成功%s" % _reward_text(result))
+	var result: Dictionary = await Net.harvest(int(plot.get("index", 0)))
+	await _handle_write_result(result, "收获成功%s" % _gained_text(result))
 
 func _on_steal_pressed() -> void:
-	var cell := _grid.selected_cell()
-	var plot := _grid.get_plot(cell)
-	if plot.is_empty() or str(plot.get("stage", "")) != "mature":
+	var plot := _selected_plot()
+	if plot.is_empty() or str(plot.get("state", "")) != "ripe":
 		return
 	_set_busy(true)
-	var result: Dictionary = await Net.steal(_neighbor_id, cell.x, cell.y)
-	await _handle_action_result(result, "偷菜成功%s" % _reward_text(result))
+	var result: Dictionary = await Net.steal(_neighbor_id, int(plot.get("index", 0)))
+	await _handle_write_result(result, "偷菜成功%s" % _gained_text(result))
 
-func _handle_action_result(result: Dictionary, success_message: String) -> void:
+func _handle_write_result(result: Dictionary, success_message: String) -> void:
 	_set_busy(false)
 	if not bool(result.get("ok", false)):
-		_toast("操作失败：" + str(result.get("message", "")))
+		_toast("操作失败：" + str(result.get("msg", "")))
 		return
-	var data: Dictionary = result.get("data", {})
-	if typeof(data.get("farm", null)) == TYPE_DICTIONARY:
-		_apply_farm(data.get("farm", {}))
-	else:
-		await _load_farm(_neighbor_id if _mode == Mode.NEIGHBOR else "")
+	await _load_farm(_neighbor_id if _mode == Mode.NEIGHBOR else "")
 	_toast(success_message)
 
 func _on_logout_pressed() -> void:
-	Net.logout()
+	await Net.logout()
 	_go_login()
 
 func _on_unauthorized() -> void:
@@ -196,54 +247,67 @@ func _go_login() -> void:
 
 # ---------------------------------------------------------------- UI 状态
 
+func _selected_plot() -> Dictionary:
+	return _grid.get_plot(_grid.selected_cell())
+
 func _update_action_bar() -> void:
 	var cell := _grid.selected_cell()
 	var plot := _grid.get_plot(cell)
-	var has_plot: bool = not plot.is_empty()
+	var has_plot := not plot.is_empty()
+	var locked := has_plot and not bool(plot.get("unlocked", true))
 	var state := str(plot.get("state", "empty")) if has_plot else "empty"
-	var stage := str(plot.get("stage", ""))
+	var index := int(plot.get("index", -1))
+	var in_neighbor := _mode == Mode.NEIGHBOR
 
 	if not has_plot:
 		_selection_label.text = "未选中地块（点击地块查看）"
+	elif locked:
+		_selection_label.text = "地块 #%d · 未解锁（Lv.%d / %d 金币）" % [
+			index + 1, int(plot.get("unlock_level", 1)), int(plot.get("unlock_coins", 0)),
+		]
 	elif state == "empty":
-		_selection_label.text = "地块 %s · 空地" % _plot_name(cell)
+		_selection_label.text = "地块 #%d · 空地" % (index + 1)
 	else:
-		var stage_text := str({"seed": "刚播种", "growing": "生长中", "mature": "已成熟"}.get(stage, stage))
 		var crop_name := str(plot.get("crop_name", DEFAULT_CROP_NAME))
-		_selection_label.text = "地块 %s · %s · %s" % [_plot_name(cell), crop_name, stage_text]
+		var stage_text := "生长中"
+		if state == "ripe":
+			stage_text = "已成熟"
+		elif int(plot.get("remain_seconds", 0)) > 0:
+			stage_text = "生长中 · 剩 %d 秒" % int(plot.get("remain_seconds", 0))
+		_selection_label.text = "地块 #%d · %s · %s" % [index + 1, crop_name, stage_text]
 
-	var in_neighbor := _mode == Mode.NEIGHBOR
 	_plant_button.visible = not in_neighbor
 	_harvest_button.visible = not in_neighbor
 	_steal_button.visible = in_neighbor
 	_back_button.visible = in_neighbor
 
-	_plant_button.disabled = _busy or not has_plot or state != "empty"
-	_harvest_button.disabled = _busy or not has_plot or state == "empty" or stage != "mature"
-	_steal_button.disabled = _busy or not has_plot or state == "empty" or stage != "mature"
+	var plantable: bool = has_plot and not locked and state == "empty"
+	var harvestable: bool = has_plot and not locked and state == "ripe"
+	var stealable: bool = has_plot and state == "ripe" and bool(plot.get("stealable", true)) and not bool(plot.get("already_stolen", false))
+
+	_plant_button.disabled = _busy or not plantable
+	_harvest_button.disabled = _busy or not harvestable
+	_steal_button.disabled = _busy or not stealable
 
 	if in_neighbor:
-		_hint_label.text = "偷菜模式：邻居 %s · 仅成熟地块可偷" % _neighbor_id
+		_hint_label.text = "偷菜模式：邻居 %s · 仅成熟的未偷地块可偷" % _neighbor_id
+	elif locked:
+		_hint_label.text = "锁定地块：点击可查看解锁条件并购买"
 	else:
 		_hint_label.text = "选中空地 → 播种（%s）；作物成熟后 → 收获" % DEFAULT_CROP_NAME
 
-func _plot_name(cell: Vector2i) -> String:
-	const LETTERS := "ABCDEFGHIJ"
-	return LETTERS.substr(cell.x % LETTERS.length(), 1) + str(cell.y + 1)
-
-func _reward_text(result: Dictionary) -> String:
+func _gained_text(result: Dictionary) -> String:
 	var data: Dictionary = result.get("data", {})
-	var reward: Variant = data.get("reward", null)
-	if typeof(reward) != TYPE_DICTIONARY:
-		return ""
+	var gained: Variant = data.get("gained", [])
 	var parts := PackedStringArray()
-	if reward.has("gold"):
-		parts.append("金币 +%d" % int(reward.get("gold", 0)))
-	if reward.has("exp"):
-		parts.append("经验 +%d" % int(reward.get("exp", 0)))
+	if typeof(gained) == TYPE_ARRAY:
+		for item_any in gained:
+			if typeof(item_any) != TYPE_DICTIONARY:
+				continue
+			parts.append("%s ×%d" % [str(item_any.get("name", item_any.get("item_id", "?"))), int(item_any.get("qty", 0))])
 	if parts.is_empty():
 		return ""
-	return "（%s）" % "，".join(parts)
+	return "（获得 %s）" % "、".join(parts)
 
 func _set_busy(value: bool) -> void:
 	_busy = value
