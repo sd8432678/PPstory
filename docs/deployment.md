@@ -2,7 +2,7 @@
 
 - 服务器：`150.158.110.58`（OpenCloudOS 9.6）
 - 部署方式：systemd（非容器）
-- 版本：服务端 `0.2.2`，MySQL `8.4.13`，Redis `7.2.15`
+- 版本：服务端 `0.3.0`，MySQL `8.4.13`，Redis `7.2.15`
 - 部署时间：2026-12-17（CST）
 
 ## 1. 目录与文件
@@ -36,7 +36,7 @@ journalctl -u ppstory-server -n 100 --no-pager
 
 ```json
 {"msg":"Redis 已接入","addr":"127.0.0.1:6379","instance_id":"inst_..."}
-{"msg":"PPstory 服务端启动","addr":"0.0.0.0:8080","storage":"mysql","version":"0.2.2"}
+{"msg":"PPstory 服务端启动","addr":"0.0.0.0:8080","storage":"mysql","version":"0.3.0"}
 ```
 
 健康检查：`curl http://127.0.0.1:8080/healthz`
@@ -88,7 +88,8 @@ systemctl start ppstory-server
 
 ## 5. 已验证项（真实 MySQL + Redis）
 
-- 游客登录创建账号：24 块地块、3 个订单，MySQL 落库正确。
+- 游客登录创建账号：24 块总容量、开局 6 块解锁、18 块锁定，3 个订单，MySQL 落库正确。
+- 地块解锁：等级不足返回 `1003`；2 级 + 500 金币解锁第 7 块，扣 300 后余 200、`plot_count=7`；同一幂等键重放不重复扣费。
 - 幂等：同一 `Idempotency-Key` 重复播种，响应完全一致，种子只扣一次；Redis 中结果 TTL 600s。
 - 偷菜：成功后立即重复请求返回 `1007`（Redis 冷却）；冷却结束再偷同一茬返回 `1005`（MySQL 唯一索引防重）；受害者收获产量 = 封盘产量 - 被偷数量。
 - 会话：登录令牌存 Redis，登出即删除；未带令牌返回 `1002`。
