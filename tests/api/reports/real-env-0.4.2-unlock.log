@@ -1,0 +1,11 @@
+start {'id': 'acc_048deea9cc5dd9122e9f', 'nickname': 'D1', 'level': 2, 'coins': 555, 'exp': 426, 'plot_count': 6}
+order ord_8b3ebae324d9a0b79066 200 0 exp 435 level 2
+order ord_32543746c879f960ec58 200 0 exp 437 level 2
+order ord_951f1c4edffd23461fae 200 0 exp 439 level 2
+order ord_09b7d100beed63942513 200 0 exp 450 level 3
+PASS 补单后达到 Lv3: level=3 exp=450 coins=728
+PASS 第 7 块并发解锁: codes=[1005, 0] status=[409, 200]
+PASS 并发解锁金币扣减: 728->428
+PASS 第 7 块解锁后状态: unlocked=True plot_count=7
+PASS 重复解锁: code=1005
+5/5 passed; evidence=tests/api/reports/real-env-0.4.2-unlock.json

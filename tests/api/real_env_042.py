@@ -13,8 +13,8 @@ from datetime import datetime
 import requests
 
 BASE = "http://150.158.110.58:8080"
-NEW_DEVICE = "e2e_8iim11uh_042d1"
-VICTIM_DEVICE = "e2e_8iim11uh_042v"
+NEW_DEVICE = "e2e_8iim11uh_042d2"
+VICTIM_DEVICE = "e2e_8iim11uh_042v2"
 OUT = "tests/api/reports/real-env-0.4.2.json"
 RESULTS = []
 LOG = []
@@ -127,6 +127,13 @@ def main():
     f = farm(tok)
     p = profile(tok)
     seeds = inv_map(f)
+    init_wheat_seed = seeds.get("wheat_seed", 0)
+    init_carrot_seed = seeds.get("carrot_seed", 0)
+    coins_start = p["coins"]
+    planted = {"wheat": 0, "carrot": 0}
+    order_rewards = []
+    sale_coins = 0
+    unlock_paid = 0
     rec("D1 初始种子", "wheat_seed>=30 且 carrot_seed>=10",
         f"wheat_seed={seeds.get('wheat_seed', 0)} carrot_seed={seeds.get('carrot_seed', 0)}",
         seeds.get("wheat_seed", 0) >= 30 and seeds.get("carrot_seed", 0) >= 10,
@@ -155,6 +162,8 @@ def main():
         for idx in targets:
             r = call("POST", f"/api/v1/farm/plots/{idx}/plant", tok,
                      {"crop_id": "wheat"}, "e2e-" + uuid.uuid4().hex)
+            if code(r) == 0:
+                planted["wheat"] += 1
             if code(r) == 0 and not step_plant:
                 step_plant = True
                 rec("7 步链-2 播种", "200/0", f"{r['status']}/{code(r)}", True)
@@ -182,6 +191,7 @@ def main():
                 coins_after = profile(tok)["coins"]
                 if code(r) == 0 and coins_after > coins_before:
                     step_sell = True
+                    sale_coins = coins_after - coins_before
                     rec("7 步链-4 出售", "200/0 且金币增加",
                         f"{r['status']}/{code(r)} coins {coins_before}->{coins_after}", True,
                         {"msg": (r["body"] or {}).get("msg")})
@@ -192,11 +202,13 @@ def main():
             cand = next((o for o in od if o["status"] == "open" and o.get("can_complete")), None)
             if not cand:
                 break
+            cb = profile(tok)["coins"]
             r = call("POST", f"/api/v1/orders/{cand['id']}/complete", tok, None,
                      "e2e-" + uuid.uuid4().hex)
             if code(r) != 0:
                 break
             completed += 1
+            order_rewards.append(profile(tok)["coins"] - cb)
             if not step_first_order:
                 step_first_order = True
                 rec("7 步链-5 首单交付", "200/0",
@@ -215,11 +227,13 @@ def main():
         cand = next((o for o in od if o["status"] == "open" and o.get("can_complete")), None)
         if not cand:
             break
+        cb = profile(tok)["coins"]
         r = call("POST", f"/api/v1/orders/{cand['id']}/complete", tok, None,
                  "e2e-" + uuid.uuid4().hex)
         if code(r) != 0:
             break
         completed += 1
+        order_rewards.append(profile(tok)["coins"] - cb)
         if not step_first_order:
             step_first_order = True
             rec("7 步链-5 首单交付", "200/0",
@@ -232,7 +246,7 @@ def main():
         f"level={p['level']} exp={p['exp']}（本轮收获经验 +{total_exp_gain}）",
         p["level"] >= 2,
         {"cycles": cycles, "orders_completed": completed, "profile": p})
-    rec("至少 8 单可完成", "completed>=8", f"completed={completed}", completed >= 8)
+    rec("至少 8 单可完成（阶段）", "最终 completed>=8", f"当前 completed={completed}", completed >= 8)
 
     # 官方新手链 q1..q7：q7 需要 Lv2 后播种胡萝卜
     def newbie():
@@ -240,13 +254,20 @@ def main():
 
     n = newbie()
     if p["level"] >= 2:
-        f = farm(tok)
-        empty = next((x["index"] for x in f["plots"]
-                      if x["unlocked"] and x["state"] == "empty"), None)
-        if empty is not None:
+        for attempt in range(2):
+            steps_now = {s["id"]: s for s in n.get("steps") or []}
+            if (steps_now.get("q6_level2") or {}).get("done") and (steps_now.get("q7_plant_carrot") or {}).get("done"):
+                break
+            f = farm(tok)
+            empty = next((x["index"] for x in f["plots"]
+                          if x["unlocked"] and x["state"] == "empty"), None)
+            if empty is None:
+                break
             q7 = call("POST", f"/api/v1/farm/plots/{empty}/plant", tok,
                       {"crop_id": "carrot"}, "e2e-" + uuid.uuid4().hex)
-            log(f"q7 播种胡萝卜 plot={empty}: {q7['status']}/{code(q7)}")
+            if code(q7) == 0:
+                planted["carrot"] += 1
+            log(f"q7 播种胡萝卜({attempt + 1}) plot={empty}: {q7['status']}/{code(q7)}")
             time.sleep(1)
             n = newbie()
     steps = {s["id"]: s for s in n.get("steps") or []}
@@ -262,17 +283,23 @@ def main():
 
     # 升到 Lv3：种收胡萝卜并交付订单（胡萝卜经验 5/个，订单经验按作物经验折算）
     def complete_orders(limit=8):
+        nonlocal completed
         done = 0
         for _ in range(limit):
+            if completed >= 8:
+                break
             cand = next((o for o in orders(tok)
                          if o.get("can_complete") and o.get("status") == "open"), None)
             if not cand:
                 break
+            cb = profile(tok)["coins"]
             r = call("POST", f"/api/v1/orders/{cand['id']}/complete", tok, None,
                      "e2e-" + uuid.uuid4().hex)
             if code(r) != 0:
                 break
             done += 1
+            completed += 1
+            order_rewards.append(profile(tok)["coins"] - cb)
 
     level_rounds = []
     for rnd in range(3):
@@ -282,7 +309,7 @@ def main():
         f = farm(tok)
         inv = inv_map(f)
         seeds = {"carrot": inv.get("carrot_seed", 0), "wheat": inv.get("wheat_seed", 0)}
-        planted = []
+        batch = []
         for plot in f["plots"]:
             if not plot["unlocked"] or plot["state"] != "empty":
                 continue
@@ -292,26 +319,31 @@ def main():
             r = call("POST", f"/api/v1/farm/plots/{plot['index']}/plant", tok,
                      {"crop_id": crop}, "e2e-" + uuid.uuid4().hex)
             if code(r) == 0:
-                planted.append((plot["index"], crop))
+                batch.append((plot["index"], crop))
+                planted[crop] += 1
                 seeds[crop] -= 1
-        if not planted:
+        if not batch:
             break
-        grow = max(crops[c]["grow_seconds"] for _, c in planted)
-        log(f"Lv3 第 {rnd + 1} 轮：{planted}，等待 {grow}s")
+        grow = max(crops[c]["grow_seconds"] for _, c in batch)
+        log(f"Lv3 第 {rnd + 1} 轮：{batch}，等待 {grow}s")
         time.sleep(grow + 5)
-        for idx, _ in planted:
-            harvest = call("POST", f"/api/v1/farm/plots/{idx}/harvest", tok, None,
+        for plot in farm(tok)["plots"]:
+            if plot["state"] != "ripe":
+                continue
+            harvest = call("POST", f"/api/v1/farm/plots/{plot['index']}/harvest", tok, None,
                            "e2e-" + uuid.uuid4().hex)
-            log(f"Lv3 收获 plot={idx}: {harvest['status']}/{code(harvest)}")
+            log(f"Lv3 收获 plot={plot['index']}: {harvest['status']}/{code(harvest)}")
         complete_orders()
         p = profile(tok)
-        level_rounds.append({"round": rnd + 1, "planted": planted,
+        level_rounds.append({"round": rnd + 1, "planted": batch,
                              "level": p["level"], "exp": p["exp"], "coins": p["coins"]})
     p = profile(tok)
     rec("D1 达到 Lv3（解锁前置）", "level>=3", f"level={p['level']} exp={p['exp']} coins={p['coins']}",
         p["level"] >= 3, {"rounds": level_rounds})
     rec("D1 达到 Lv2", "level>=2", f"level={p['level']} exp={p['exp']}",
         p["level"] >= 2, {"profile": p})
+    rec("至少 8 单可完成", "completed>=8", f"completed={completed}", completed >= 8,
+        {"order_rewards": order_rewards})
 
     # Lv3 后并发解锁第 7 块地（index=6）
     f = farm(tok)
@@ -323,6 +355,7 @@ def main():
         pair = [x.result(timeout=30) for x in fs]
     codes = [code(x) for x in pair]
     coins_after = profile(tok)["coins"]
+    unlock_paid = coins_before - coins_after
     step_unlock = sum(1 for c in codes if c == 0) == 1
     rec("第 7 块地并发解锁", "1 次 200/0，另 1 次 1005；金币只扣一次",
         f"codes={codes} coins {coins_before}->{coins_after} level={p['level']} "
@@ -354,6 +387,23 @@ def main():
         steal_detail = {"status": r["status"], "code": code(r), "msg": (r["body"] or {}).get("msg"),
                         "victim": victim_id, "plot": victim_plot}
     rec("7 步链-7 偷菜", "200/0", json.dumps(steal_detail, ensure_ascii=False), step_steal)
+
+    # 库存与金币对账（只统计可确定的来源：出售、订单奖励、解锁扣费）
+    final_p = profile(tok)
+    final_inv = inv_map(farm(tok))
+    expected_coins = coins_start + sale_coins + sum(order_rewards) - unlock_paid
+    rec("金币对账", f"初始{coins_start}+出售{sale_coins}+订单{sum(order_rewards)}-解锁{unlock_paid}",
+        f"expected={expected_coins} actual={final_p['coins']}",
+        expected_coins == final_p["coins"],
+        {"order_rewards": order_rewards, "sale_coins": sale_coins, "unlock_paid": unlock_paid})
+    rec("小麦种子对账", f"{init_wheat_seed}-播种{planted['wheat']}",
+        f"expected={init_wheat_seed - planted['wheat']} actual={final_inv.get('wheat_seed', 0)}",
+        init_wheat_seed - planted["wheat"] == final_inv.get("wheat_seed", 0),
+        {"planted": planted})
+    rec("胡萝卜种子对账", f"{init_carrot_seed}-播种{planted['carrot']}",
+        f"expected={init_carrot_seed - planted['carrot']} actual={final_inv.get('carrot_seed', 0)}",
+        init_carrot_seed - planted["carrot"] == final_inv.get("carrot_seed", 0),
+        {"planted": planted})
 
     chain_steps = [step_login, step_plant, step_harvest, step_sell, step_first_order,
                    step_unlock, step_steal]
