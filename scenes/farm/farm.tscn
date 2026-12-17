@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/farm/farm_scene.gd" id="1_scene"]
 [ext_resource type="PackedScene" path="res://scenes/farm/farm_grid.tscn" id="2_grid"]
@@ -24,6 +24,17 @@ content_margin_bottom = 4.0
 
 [sub_resource type="StyleBoxTexture" id="SB_guide"]
 texture = ExtResource("8_guide")
+
+[sub_resource type="StyleBoxFlat" id="SB_toast"]
+content_margin_left = 18.0
+content_margin_top = 6.0
+content_margin_right = 18.0
+content_margin_bottom = 6.0
+bg_color = Color(0, 0, 0, 0.46)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
 
 [sub_resource type="StyleBoxTexture" id="SB_modal"]
 texture = ExtResource("10_modal")
@@ -79,19 +90,19 @@ theme_override_constants/separation = 10
 [node name="PlayerLabel" type="Label" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"HudValue"
+theme_type_variation = &"HudValueDark"
 text = "未登录"
 
 [node name="GoldLabel" type="Label" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"HudValue"
+theme_type_variation = &"HudValueDark"
 text = "金币 0"
 
 [node name="WsLabel" type="Label" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"HudNote"
+theme_type_variation = &"HudNoteDark"
 theme_override_colors/font_color = Color(0.752941, 0.27451, 0.227451, 1)
 text = "连接中…"
 
@@ -199,23 +210,27 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "选中空地 → 播种（小麦）；作物成熟后 → 收获"
 
-[node name="Toast" type="Label" parent="HUD/Root"]
+[node name="ToastBox" type="PanelContainer" parent="HUD/Root"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
 anchors_preset = 0
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -420.0
-offset_top = 158.0
-offset_right = 420.0
-offset_bottom = 194.0
-grow_horizontal = 2
-theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 20
+offset_left = 0.0
+offset_top = 152.0
+offset_right = 0.0
+offset_bottom = 200.0
+grow_horizontal = 3
+theme_override_styles/panel = SubResource("SB_toast")
+
+[node name="Toast" type="Label" parent="HUD/Root/ToastBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HudNote"
 text = ""
 horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="NeighborPanel" type="PanelContainer" parent="HUD/Root"]
 unique_name_in_owner = true
@@ -376,7 +391,7 @@ theme_override_constants/separation = 12
 
 [node name="ExpCaption" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
 layout_mode = 2
-theme_type_variation = &"HudNote"
+theme_type_variation = &"HudNoteDark"
 text = "经验"
 
 [node name="ExpBar" type="ProgressBar" parent="HUD/Root/StatusBar/Margin/HBox"]
@@ -391,14 +406,14 @@ show_percentage = false
 [node name="ExpLabel" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"HudValue"
+theme_type_variation = &"HudValueDark"
 text = "Lv.1 · 0/200"
 
 [node name="NextGoalLabel" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"HudNote"
+theme_type_variation = &"HudNoteDark"
 text = "下一目标：—"
 text_overrun_behavior = 3
 

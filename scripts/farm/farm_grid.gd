@@ -204,9 +204,9 @@ func _add_locked_marker(cell: Vector2i) -> void:
 	label.text = "锁"
 	label.position = center + Vector2(-9, -18)
 	label.add_theme_font_size_override("font_size", 16)
-	label.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	label.add_theme_constant_override("outline_size", 4)
+	label.add_theme_color_override("font_color", Color(1, 0.964706, 0.878431, 1))
+	label.add_theme_color_override("font_outline_color", Color(0.243137, 0.188235, 0.12549, 1))
+	label.add_theme_constant_override("outline_size", 2)
 	locked_layer.add_child(label)
 
 ## 服务端只给 growing + ripe_at，这里按校时后的时间推导显示状态

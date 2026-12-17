@@ -102,7 +102,6 @@ PPstory/
 │  │  │  ├─ skin/             # UI 皮肤 v1：资源条/按钮三态/弹窗/订单/商店/背包底板+单格/引导卡 + ui_skin.tres
 │  │  │  ├─ ui_skin_manifest.json
 │  │  │  └─ typography.md      # 字号/颜色/描边/间距规格
-│  │  ├─ characters/          # 农夫四向静帧（暂未接入）
 │  │  └─ manifest.json        # 美术交付清单（尺寸/锚点/说明）
 │  └─ tiles/farm_tileset.tres # TileSet isometric，tile_size 144×84，region 176×116
 ├─ scenes/
@@ -143,7 +142,8 @@ PPstory/
   - 帧表在 `scripts/farm/farm_grid.gd` 的 `CROP_STAGES`，覆盖服务端 0.4.1 全部 6 种作物（wheat/carrot/corn/tomato/pumpkin/potato）。
   - 实测基线（0.398 缩放后相对格心）：24 帧收边行全部为 156，偏差 0。
 - **导入参数**：Lossless（`compress/mode=0`）、关闭 mipmap、Fix Alpha Border 开启、`detect_3d/compress_to=0`、Filter 采用清单要求的 Linear（项目默认）。
-- **未接入**：`props`（34 件装饰）、`ui` 下的 10 件图标（UI 皮肤 v1 已单独接入，见下节）、`characters`（四向静帧）；选中高亮改为 `Polygon2D + Line2D` 菱形描边，不依赖占位贴图。
+- **未接入**：`props`（34 件装饰）、`ui` 下的 10 件图标（UI 皮肤 v1 已单独接入，见下节）；选中高亮改为 `Polygon2D + Line2D` 菱形描边，不依赖占位贴图。
+- **阶段 1 无角色**：农夫四向静帧（`assets/art/characters/`）已移除，工程内无角色 Sprite/AnimatedSprite 与相关导出配置；场景只保留地块、作物、装饰、建筑和 UI。
 
 ## 验证记录
 
@@ -238,8 +238,8 @@ Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端**实跑（联调�
 | 种子商店 | `ui_shop.png` 620×443 | 固定尺寸 1:1；6 格 124×128（格心 136/309/480 × 172/338），滚动隐藏滚动条，底部木沿放状态、金币、刷新、关闭 |
 | 背包 | `ui_inv_base.png` 660×525 + `ui_inv_slot.png` 101×94 | 底板 + 单格九宫格两层；起点 (110,106)、列距 119、行距 109，4 列 3 行 = 12 格，格数由 `inventory_panel.gd` 的 `COLUMNS × ROWS` 决定（旧 12 格版 `ui_inv.png` 保留未用） |
 
-- **排版（按 `assets/art/ui/typography.md`）**：Noto Sans SC（标题/按钮 700，正文 400）；面板标题 26 `#2A241C`、副标题 17 `#6B5C49`、正文 15 `#3A2A18`（行高 1.6，Label line_spacing 5）、引导卡正文 14、按钮 16 700 `#3E2C18`（悬停/按下同色，只换底图）、小按钮 13 700、订单行标题 15 700 `#5A452E` / 副文案 14 `#6B5C49`（间距 4）、HUD 数值 20 700 `#FFF6E0` + 2px `#3E3020` 描边；资源数值千分位（`Protocol.group_digits`）。
-- **HUD 对比度提醒**：按文档把资源数值做成“奶白 + 2px 深描边”，但 `ui_bar` 的轨道本身是奶油色，顶栏/状态栏文字观感偏软（截图可见）。要更利落的话建议二选一：美术把数值区压深，或文档允许奶油底用深色字。
+- **排版（按 `assets/art/ui/typography.md`）**：Noto Sans SC（标题/按钮 700，正文 400）；面板标题 26 `#2A241C`、副标题 17 `#6B5C49`、正文 15 `#3A2A18`（行高 1.6，Label line_spacing 5）、引导卡正文 14、按钮 16 700 `#3E2C18`（悬停/按下同色，只换底图）、小按钮 13 700、订单行标题 15 700 `#5A452E` / 副文案 14 `#6B5C49`（间距 4）、HUD 数值 20 700，字色按 typography 2.1 的背景明度判定（奶油底 `#3A2A18` 无描边 / 深底 `#FFF6E0` + 2px `#3E3020`）；资源数值千分位（`Protocol.group_digits`）。
+- **字色按背景明度（typography.md 2.1，L 阈值 0.60）**：奶油底（资源条、纸面、背包底板，L≈0.94–0.96）用 `#3A2A18` 无描边；商店木质暗部等深底（L≈0.48）用奶白 `#FFF6E0` + 2px `#3E3020` 描边；任何压在草地上的文字（Toast）先铺 46% 暗衬（L≈0.37）再上奶白字。
 - **背包含义变化**：101×94 的槽内放不下「名称 + 数量 + 单价 + 数量框 + 卖出」，改成**点产物格选中 → 底部工具条里选数量并卖出**，仍支持部分出售/卖光；格内只显示名称、数量、单价。
 - **manifest 已按实测值更新**（商店列心 136/309/480、行心 172/338；订单方槽 y=144/233/324；背包列心 150/270/389/508），本轮已按新值复核，定位一致。
 - **字体说明**：主题用 SystemFont 依次回退 `Noto Sans SC / Noto Sans CJK SC / Source Han Sans SC / 微软雅黑 / PingFang`；没装 Noto Sans SC 的机器会落到本机等价字体，字重仍按 400/700 取。
@@ -249,7 +249,7 @@ Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端**实跑（联调�
 
 | 验证项 | 结果 |
 | --- | --- |
-| 顶栏/状态栏：`ui_bar` 九宫格 96/0/40/0，HUD 数值 20 + 2px 描边，经验条 brass 填充 | 通过 |
+| 顶栏/状态栏：`ui_bar` 九宫格 96/0/40/0，数值 `#3A2A18` 无描边（奶油底 L≈0.95），经验条 brass 填充 | 通过 |
 | 按钮三态：normal / hover / pressed 接入，标准按钮统一 60 高不再压扁 | 通过（主题引用核对 + 实跑渲染） |
 | 新手引导卡：标题 26、正文 15、进度 14，红绸带不被遮挡 | 通过 |
 | 订单面板：行高 89 对齐三行装饰线，44×44 方槽留空，交付按钮 80×36 | 通过 |
@@ -257,7 +257,7 @@ Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端**实跑（联调�
 | 背包：底板 + 单格两层，12 格按 (110,106)/119/109 落位，点选后工具条出现数量与卖出 | 通过 |
 | 弹窗底：解锁、邻居两个弹窗 104 九宫格，标题 26，按钮 60 高 | 通过 |
 
-截图：[换皮前后对比](docs/verification_skin_00_compare.png)、[农场/顶栏/引导卡](docs/verification_skin_01_farm.png)、[订单](docs/verification_skin_02_orders.png)、[种子商店](docs/verification_skin_03_shop.png)、[背包](docs/verification_skin_04_inventory.png)、[解锁弹窗（ui_modal）](docs/verification_skin_05_unlock.png)、[邻居弹窗（ui_modal）](docs/verification_skin_06_neighbor.png)、[背包选中出售格](docs/verification_skin_07_inventory_sell.png)（布局检查：用 `/catalog` 的产物元数据补一格并选中，未真实出售）。
+截图：[换皮前后对比](docs/verification_skin_00_compare.png)、[农场/顶栏/引导卡](docs/verification_skin_01_farm.png)、[订单](docs/verification_skin_02_orders.png)、[种子商店](docs/verification_skin_03_shop.png)、[背包](docs/verification_skin_04_inventory.png)、[解锁弹窗（ui_modal）](docs/verification_skin_05_unlock.png)、[邻居弹窗（ui_modal）](docs/verification_skin_06_neighbor.png)、[背包选中出售格](docs/verification_skin_07_inventory_sell.png)（布局检查：用 `/catalog` 的产物元数据补一格并选中，未真实出售）、[冒烟截图（去角色 + Toast 暗衬）](docs/verification_smoke_01_scene.png)。
 
 > Lv.1 账号服务端只下发小麦 1 种种子，所以商店截图里其余 5 个木槽为空；格位与滚动已按 6 格以上验证。
 
@@ -265,6 +265,6 @@ Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端**实跑（联调�
 
 - 解锁第 7 块的完整成功链路：等服务端提供种子补给/经验曲线调整或测试账号等级后复测。
 - 服务端 `docs/api.md` 升级到 0.4.x 后的逐字段对齐（作物/等级/`plot_unlocks`/错误码表）。
-- `props`/`ui` 图标/`characters` 接入（批次 1 已交付，尚未接入场景；UI 皮肤 v1 已接入）。
+- `props`/`ui` 图标接入（批次 1 已交付，尚未接入场景；UI 皮肤 v1 已接入）。
 - 按作物选择播种（目前播种按钮固定小麦）、邻居偷菜流水展示。
 - 音频与存档；Android 适配与出包、热更。

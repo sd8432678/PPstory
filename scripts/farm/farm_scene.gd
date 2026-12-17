@@ -16,6 +16,7 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _ws_label: Label = %WsLabel
 @onready var _selection_label: Label = %SelectionLabel
 @onready var _hint_label: Label = %HintLabel
+@onready var _toast_box: PanelContainer = %ToastBox
 @onready var _toast_label: Label = %Toast
 @onready var _orders_panel: Control = %OrdersPanel
 @onready var _shop_panel: Control = %SeedShopPanel
@@ -81,7 +82,7 @@ func _ready() -> void:
 	_shop_panel.purchased.connect(_merge_player)
 	_inventory_panel.sold.connect(_on_items_sold)
 
-	_toast_label.visible = false
+	_toast_box.visible = false
 	_neighbor_panel.visible = false
 	_unlock_panel.visible = false
 	_ws_label.text = Ws.status_text()
@@ -98,7 +99,7 @@ func _process(delta: float) -> void:
 	if _toast_left > 0.0:
 		_toast_left -= delta
 		if _toast_left <= 0.0:
-			_toast_label.visible = false
+			_toast_box.visible = false
 
 	_ws_label.text = Ws.status_text()
 	_ws_label.visible = not Ws.is_open()
@@ -656,5 +657,5 @@ func _set_busy(value: bool) -> void:
 
 func _toast(message: String) -> void:
 	_toast_label.text = message
-	_toast_label.visible = true
+	_toast_box.visible = true
 	_toast_left = TOAST_SECONDS
