@@ -41,7 +41,7 @@ func TestConfigAssertionsRejectBadData(t *testing.T) {
 }
 
 // 新手链断言：播种步骤的作物解锁等级不能高于前面步骤累计 XP 所能达到的等级。
-func TestNewbieChainPlantStepMustBeReachable(t *testing.T) {
+func TestTutorialBehaviorStepsMustBeReachable(t *testing.T) {
 	t.Setenv("PPSTORY_MYSQL_DSN", "ppstory:test@tcp(127.0.0.1:3306)/ppstory")
 	cfg, err := Load(filepath.Join("..", "..", "config", "config.json"))
 	if err != nil {
@@ -52,7 +52,7 @@ func TestNewbieChainPlantStepMustBeReachable(t *testing.T) {
 	bad := []domain.QuestStepDef{
 		{ID: "q1", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 10},
 	}
-	if err := validateNewbieChain(NewbieChain{Enabled: true, Steps: bad}, cfg.Game.Crops, cfg.Game.Levels, 0); err == nil {
+	if err := validateTutorial(Tutorial{Enabled: true, Steps: bad}, cfg.Game.Crops, cfg.Game.Levels); err == nil {
 		t.Fatal("播种步骤解锁等级不可达时应断言失败")
 	}
 
@@ -61,7 +61,7 @@ func TestNewbieChainPlantStepMustBeReachable(t *testing.T) {
 		{ID: "q1", Type: domain.QuestTypeHarvest, Target: 1, XP: 230},
 		{ID: "q2", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 70},
 	}
-	if err := validateNewbieChain(NewbieChain{Enabled: true, Steps: ok}, cfg.Game.Crops, cfg.Game.Levels, 0); err != nil {
+	if err := validateTutorial(Tutorial{Enabled: true, Steps: ok}, cfg.Game.Crops, cfg.Game.Levels); err != nil {
 		t.Fatalf("累计 XP 足够时不应断言失败: %v", err)
 	}
 
@@ -69,25 +69,26 @@ func TestNewbieChainPlantStepMustBeReachable(t *testing.T) {
 	badHarvest := []domain.QuestStepDef{
 		{ID: "h1", Type: domain.QuestTypeHarvestCount, Target: 3, CropID: "carrot", XP: 10},
 	}
-	if err := validateNewbieChain(NewbieChain{Enabled: true, Steps: badHarvest}, cfg.Game.Crops, cfg.Game.Levels, 0); err == nil {
+	if err := validateTutorial(Tutorial{Enabled: true, Steps: badHarvest}, cfg.Game.Crops, cfg.Game.Levels); err == nil {
 		t.Fatal("收获步骤引用的作物未解锁时应断言失败")
 	}
-	// 只靠 60 XP 登录礼包也到不了 Lv2（60 < 200），仍应断言失败。
-	if err := validateNewbieChain(NewbieChain{Enabled: true, Steps: badHarvest}, cfg.Game.Crops, cfg.Game.Levels, 60); err == nil {
-		t.Fatal("60 XP 礼包不足以解锁胡萝卜，应断言失败")
+	// 只靠 60 XP 启动经验也到不了 Lv2（60 < 200），仍应断言失败。
+	if err := validateTutorial(Tutorial{Enabled: true, StarterXP: 60, Steps: badHarvest}, cfg.Game.Crops, cfg.Game.Levels); err == nil {
+		t.Fatal("60 XP 启动经验不足以解锁胡萝卜，应断言失败")
 	}
 
-	// 定稿新手链必须合计 300 XP，前 5 步 230 XP。
-	var total, first5 int64
-	for i, step := range cfg.Game.NewbieChain.Steps {
-		total += step.XP
+	// 定稿新手链：7 步，合计 350 金币 / 300 XP，启动经验 60 XP 不计入合计。
+	var totalXP, totalCoins, first5 int64
+	for i, step := range cfg.Game.Tutorial.Steps {
+		totalXP += step.XP
+		totalCoins += step.Coins
 		if i < 5 {
 			first5 += step.XP
 		}
 	}
-	if len(cfg.Game.NewbieChain.Steps) != 7 || total != 300 || first5 != 230 || cfg.Game.LoginGiftXP != 60 {
-		t.Fatalf("新手链应为 7 步 / 合计 300 XP / 前 5 步 230 XP，实际 %d 步 / %d / %d",
-			len(cfg.Game.NewbieChain.Steps), total, first5)
+	if len(cfg.Game.Tutorial.Steps) != 7 || totalXP != 300 || totalCoins != 350 || first5 != 230 || cfg.Game.Tutorial.StarterXP != 60 {
+		t.Fatalf("新手链应为 7 步 / 350 币 / 300 XP（前 5 步 230），实际 %d 步 / %d 币 / %d XP / 前5 %d / starter %d",
+			len(cfg.Game.Tutorial.Steps), totalCoins, totalXP, first5, cfg.Game.Tutorial.StarterXP)
 	}
 }
 

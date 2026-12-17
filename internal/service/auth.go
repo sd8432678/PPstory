@@ -20,8 +20,8 @@ type AccountDefaults struct {
 	MaxPlots         int
 	InitialInventory []domain.ItemQty
 	Levels           []domain.LevelDef
-	// LoginGiftXP 登录礼包经验，一次性、登录即发，不参与新手链。
-	LoginGiftXP int64
+	// StarterXP 创建账号时一次性写入的启动经验，不占新手链步骤。
+	StarterXP int64
 }
 
 // AuthService 负责游客登录、会话令牌校验与登出。
@@ -65,6 +65,7 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 	}
 
 	now := s.now()
+	var starterXP int64
 	acct, created, err := s.store.GetOrCreateAccount(ctx, deviceID, nickname, func(a *domain.Account) error {
 		if a.Nickname == "" {
 			suffix := a.ID
@@ -83,6 +84,13 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 			if item.ItemID != "" && item.Qty > 0 {
 				a.Inventory[item.ItemID] += item.Qty
 			}
+		}
+		// 启动经验在账号创建时写入，用 flag 位保证幂等；不占步骤、不计入步骤合计。
+		if s.defaults.StarterXP > 0 && a.Flags&domain.FlagStarterXPGranted == 0 {
+			a.Flags |= domain.FlagStarterXPGranted
+			a.Exp += s.defaults.StarterXP
+			syncLevel(s.defaults.Levels, a)
+			starterXP = s.defaults.StarterXP
 		}
 		// 第 1 槽固定新手首单（小麦 ×12，不刷新），其余按等级随机。
 		created := 0
@@ -122,36 +130,12 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 		}
 	}
 
-	// 登录礼包：一次性、登录即发、不参与新手链，发放后落库防止重复领取。
-	var giftXP int64
-	if s.defaults.LoginGiftXP > 0 && !acct.LoginGiftClaimed {
-		if err := s.store.Update(ctx, func(tx store.Tx) error {
-			a, err := tx.Account(ctx, acct.ID)
-			if err != nil {
-				return err
-			}
-			if a.LoginGiftClaimed {
-				return nil
-			}
-			a.LoginGiftClaimed = true
-			a.Exp += s.defaults.LoginGiftXP
-			syncLevel(s.defaults.Levels, a)
-			return nil
-		}); err != nil {
-			return nil, "", 0, false, 0, fmt.Errorf("发放登录礼包失败: %w", err)
-		}
-		acct.LoginGiftClaimed = true
-		acct.Exp += s.defaults.LoginGiftXP
-		syncLevel(s.defaults.Levels, acct)
-		giftXP = s.defaults.LoginGiftXP
-	}
-
 	token := idgen.Token()
 	expiresAt := now.Add(s.sessionTTL)
 	if err := s.sessions.Put(ctx, token, acct.ID, s.sessionTTL); err != nil {
 		return nil, "", 0, false, 0, fmt.Errorf("写入会话失败: %w", err)
 	}
-	return acct, token, expiresAt.UnixMilli(), created, giftXP, nil
+	return acct, token, expiresAt.UnixMilli(), created, starterXP, nil
 }
 
 // Authenticate 校验令牌并返回账号 ID。

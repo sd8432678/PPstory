@@ -10,6 +10,8 @@ import (
 type QuestEvent struct {
 	Type   string
 	CropID string
+	// Qty 本次动作的计数：出售按件数累计；播种/收获/交单按 1 次累计。
+	Qty int
 }
 
 // QuestTracker 新手链推进器：步骤严格按顺序完成，完成一步立即发放该步 XP。
@@ -46,9 +48,13 @@ func (t *QuestTracker) Advance(acct *domain.Account, evt QuestEvent) int64 {
 	if acct.QuestCounters == nil {
 		acct.QuestCounters = make(map[string]int64)
 	}
+	qty := evt.Qty
+	if qty <= 0 {
+		qty = 1
+	}
 	for _, step := range t.steps {
 		if stepMatchesEvent(step, evt) {
-			acct.QuestCounters[step.ID]++
+			acct.QuestCounters[step.ID] += int64(qty)
 		}
 	}
 	// 等级快照取本次动作之前的值：“达到等级”步骤只认它，
@@ -67,6 +73,7 @@ func (t *QuestTracker) Advance(acct *domain.Account, evt QuestEvent) int64 {
 			break
 		}
 		acct.QuestStep++
+		acct.Coins += step.Coins
 		acct.Exp += step.XP
 		gained += step.XP
 		syncLevel(t.levels, acct)
@@ -107,6 +114,7 @@ type QuestStepView struct {
 	Type     string `json:"type"`
 	Target   int    `json:"target,omitempty"`
 	CropID   string `json:"crop_id,omitempty"`
+	Coins    int64  `json:"coins"`
 	XP       int64  `json:"xp"`
 	Progress int64  `json:"progress"`
 	Done     bool   `json:"done"`
@@ -114,12 +122,14 @@ type QuestStepView struct {
 
 // NewbieView 新手链进度。
 type NewbieView struct {
-	Enabled   bool            `json:"enabled"`
-	Step      int             `json:"completed_steps"`
-	Total     int             `json:"total_steps"`
-	GrantedXP int64           `json:"granted_xp"`
-	TotalXP   int64           `json:"total_xp"`
-	Steps     []QuestStepView `json:"steps"`
+	Enabled      bool            `json:"enabled"`
+	Step         int             `json:"completed_steps"`
+	Total        int             `json:"total_steps"`
+	GrantedXP    int64           `json:"granted_xp"`
+	TotalXP      int64           `json:"total_xp"`
+	GrantedCoins int64           `json:"granted_coins"`
+	TotalCoins   int64           `json:"total_coins"`
+	Steps        []QuestStepView `json:"steps"`
 }
 
 // Newbie 返回账号的新手链进度。
@@ -141,12 +151,14 @@ func buildNewbieView(t *QuestTracker, acct *domain.Account) *NewbieView {
 	for i, step := range steps {
 		item := QuestStepView{
 			ID: step.ID, Title: step.Title, Type: step.Type,
-			Target: step.Target, CropID: step.CropID, XP: step.XP,
+			Target: step.Target, CropID: step.CropID, Coins: step.Coins, XP: step.XP,
 			Done: i < acct.QuestStep,
 		}
 		view.TotalXP += step.XP
+		view.TotalCoins += step.Coins
 		if item.Done {
 			view.GrantedXP += step.XP
+			view.GrantedCoins += step.Coins
 		}
 		if step.Type != domain.QuestTypeReachLevel {
 			// 累计类步骤展示已累计次数，封顶到目标值。

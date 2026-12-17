@@ -67,8 +67,9 @@ type QuestStepDef struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
 	Type   string `json:"type"`
-	Target int    `json:"target,omitempty"`  // 次数或等级
+	Target int    `json:"target,omitempty"`  // 次数 / 数量 / 等级
 	CropID string `json:"crop_id,omitempty"` // 限定作物，空表示任意
+	Coins  int64  `json:"coins"`             // 完成该步实发的金币
 	XP     int64  `json:"xp"`                // 完成该步实发的经验
 }
 
@@ -123,6 +124,12 @@ type Order struct {
 	CompletedAt  int64     `json:"completed_at,omitempty"`
 }
 
+// 账号标记位。
+const (
+	// FlagStarterXPGranted 新手启动经验（tutorial.starter_xp）已发放。
+	FlagStarterXPGranted uint64 = 1 << 0
+)
+
 // Account 账号聚合根。读取时总是返回副本，避免绕过仓储加锁直接改数据。
 type Account struct {
 	ID        string
@@ -139,8 +146,8 @@ type Account struct {
 	QuestStep int
 	// QuestCounters 新手链计数器（harvest_count 步骤用），键为步骤 ID。
 	QuestCounters map[string]int64
-	// LoginGiftClaimed 登录礼包是否已领取，一次性发放。
-	LoginGiftClaimed bool
+	// Flags 账号标记位，用于一次性奖励等幂等控制。
+	Flags uint64
 	CreatedAt     int64
 	UpdatedAt     int64
 }

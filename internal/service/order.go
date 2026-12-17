@@ -178,7 +178,7 @@ func (s *OrderService) Complete(ctx context.Context, accountID, orderID string) 
 		order.CompletedAt = nowMs
 
 		syncLevel(s.opts.Levels, acct)
-		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypeOrder})
+		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypeOrder, Qty: 1})
 		if err := s.refill(acct, now); err != nil {
 			return err
 		}

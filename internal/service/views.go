@@ -131,8 +131,8 @@ type LoginResult struct {
 	Token     string    `json:"token"`
 	ExpiresAt int64     `json:"expires_at"`
 	Created   bool      `json:"created"`
-	// GiftXP 本次登录发放的礼包经验，0 表示本次没有发放（已领过）。
-	GiftXP int64     `json:"gift_xp,omitempty"`
+	// StarterXP 本次创建账号时写入的启动经验，0 表示本次没有发放（老账号或已发过）。
+	StarterXP int64     `json:"starter_xp,omitempty"`
 	Farm   *FarmView `json:"farm"`
 }
 

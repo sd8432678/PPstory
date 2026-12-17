@@ -7,7 +7,9 @@
     "idle_timeout_sec": 60,
     "shutdown_timeout_sec": 10,
     "max_body_bytes": 1048576,
-    "allowed_origins": ["*"],
+    "allowed_origins": [
+      "*"
+    ],
     "websocket_push_queue_size": 64
   },
   "storage": {
@@ -31,46 +33,204 @@
     "initial_plots": 6,
     "max_plots": 24,
     "plot_unlocks": [
-      { "index": 7, "unlock_level": 3, "price": 300 },
-      { "index": 8, "unlock_level": 3, "price": 450 },
-      { "index": 9, "unlock_level": 5, "price": 700 },
-      { "index": 10, "unlock_level": 5, "price": 1000 },
-      { "index": 11, "unlock_level": 7, "price": 1500 },
-      { "index": 12, "unlock_level": 7, "price": 2300 },
-      { "index": 13, "unlock_level": 9, "price": 3400 },
-      { "index": 14, "unlock_level": 9, "price": 5150 },
-      { "index": 15, "unlock_level": 11, "price": 7700 },
-      { "index": 16, "unlock_level": 11, "price": 11550 },
-      { "index": 17, "unlock_level": 12, "price": 17300 },
-      { "index": 18, "unlock_level": 12, "price": 25950 },
-      { "index": 19, "unlock_level": 13, "price": 38900 },
-      { "index": 20, "unlock_level": 13, "price": 58400 },
-      { "index": 21, "unlock_level": 14, "price": 87550 },
-      { "index": 22, "unlock_level": 14, "price": 131350 },
-      { "index": 23, "unlock_level": 15, "price": 197050 },
-      { "index": 24, "unlock_level": 15, "price": 295600 }
+      {
+        "index": 7,
+        "unlock_level": 3,
+        "price": 300
+      },
+      {
+        "index": 8,
+        "unlock_level": 3,
+        "price": 450
+      },
+      {
+        "index": 9,
+        "unlock_level": 5,
+        "price": 700
+      },
+      {
+        "index": 10,
+        "unlock_level": 5,
+        "price": 1000
+      },
+      {
+        "index": 11,
+        "unlock_level": 7,
+        "price": 1500
+      },
+      {
+        "index": 12,
+        "unlock_level": 7,
+        "price": 2300
+      },
+      {
+        "index": 13,
+        "unlock_level": 9,
+        "price": 3400
+      },
+      {
+        "index": 14,
+        "unlock_level": 9,
+        "price": 5150
+      },
+      {
+        "index": 15,
+        "unlock_level": 11,
+        "price": 7700
+      },
+      {
+        "index": 16,
+        "unlock_level": 11,
+        "price": 11550
+      },
+      {
+        "index": 17,
+        "unlock_level": 12,
+        "price": 17300
+      },
+      {
+        "index": 18,
+        "unlock_level": 12,
+        "price": 25950
+      },
+      {
+        "index": 19,
+        "unlock_level": 13,
+        "price": 38900
+      },
+      {
+        "index": 20,
+        "unlock_level": 13,
+        "price": 58400
+      },
+      {
+        "index": 21,
+        "unlock_level": 14,
+        "price": 87550
+      },
+      {
+        "index": 22,
+        "unlock_level": 14,
+        "price": 131350
+      },
+      {
+        "index": 23,
+        "unlock_level": 15,
+        "price": 197050
+      },
+      {
+        "index": 24,
+        "unlock_level": 15,
+        "price": 295600
+      }
     ],
     "levels": [
-      { "level": 1, "cumulative_xp": 0, "xp_to_next": 200, "plot_cap": 6 },
-      { "level": 2, "cumulative_xp": 200, "xp_to_next": 250, "plot_cap": 6 },
-      { "level": 3, "cumulative_xp": 450, "xp_to_next": 310, "plot_cap": 8 },
-      { "level": 4, "cumulative_xp": 760, "xp_to_next": 390, "plot_cap": 8 },
-      { "level": 5, "cumulative_xp": 1150, "xp_to_next": 490, "plot_cap": 10 },
-      { "level": 6, "cumulative_xp": 1640, "xp_to_next": 610, "plot_cap": 10 },
-      { "level": 7, "cumulative_xp": 2250, "xp_to_next": 765, "plot_cap": 12 },
-      { "level": 8, "cumulative_xp": 3015, "xp_to_next": 955, "plot_cap": 12 },
-      { "level": 9, "cumulative_xp": 3970, "xp_to_next": 1190, "plot_cap": 14 },
-      { "level": 10, "cumulative_xp": 5160, "xp_to_next": 1490, "plot_cap": 14 },
-      { "level": 11, "cumulative_xp": 6650, "xp_to_next": 1865, "plot_cap": 16 },
-      { "level": 12, "cumulative_xp": 8515, "xp_to_next": 2330, "plot_cap": 18 },
-      { "level": 13, "cumulative_xp": 10845, "xp_to_next": 2910, "plot_cap": 20 },
-      { "level": 14, "cumulative_xp": 13755, "xp_to_next": 3640, "plot_cap": 22 },
-      { "level": 15, "cumulative_xp": 17395, "xp_to_next": 4545, "plot_cap": 24 },
-      { "level": 16, "cumulative_xp": 21940, "xp_to_next": null, "plot_cap": 24 }
+      {
+        "level": 1,
+        "cumulative_xp": 0,
+        "xp_to_next": 200,
+        "plot_cap": 6
+      },
+      {
+        "level": 2,
+        "cumulative_xp": 200,
+        "xp_to_next": 250,
+        "plot_cap": 6
+      },
+      {
+        "level": 3,
+        "cumulative_xp": 450,
+        "xp_to_next": 310,
+        "plot_cap": 8
+      },
+      {
+        "level": 4,
+        "cumulative_xp": 760,
+        "xp_to_next": 390,
+        "plot_cap": 8
+      },
+      {
+        "level": 5,
+        "cumulative_xp": 1150,
+        "xp_to_next": 490,
+        "plot_cap": 10
+      },
+      {
+        "level": 6,
+        "cumulative_xp": 1640,
+        "xp_to_next": 610,
+        "plot_cap": 10
+      },
+      {
+        "level": 7,
+        "cumulative_xp": 2250,
+        "xp_to_next": 765,
+        "plot_cap": 12
+      },
+      {
+        "level": 8,
+        "cumulative_xp": 3015,
+        "xp_to_next": 955,
+        "plot_cap": 12
+      },
+      {
+        "level": 9,
+        "cumulative_xp": 3970,
+        "xp_to_next": 1190,
+        "plot_cap": 14
+      },
+      {
+        "level": 10,
+        "cumulative_xp": 5160,
+        "xp_to_next": 1490,
+        "plot_cap": 14
+      },
+      {
+        "level": 11,
+        "cumulative_xp": 6650,
+        "xp_to_next": 1865,
+        "plot_cap": 16
+      },
+      {
+        "level": 12,
+        "cumulative_xp": 8515,
+        "xp_to_next": 2330,
+        "plot_cap": 18
+      },
+      {
+        "level": 13,
+        "cumulative_xp": 10845,
+        "xp_to_next": 2910,
+        "plot_cap": 20
+      },
+      {
+        "level": 14,
+        "cumulative_xp": 13755,
+        "xp_to_next": 3640,
+        "plot_cap": 22
+      },
+      {
+        "level": 15,
+        "cumulative_xp": 17395,
+        "xp_to_next": 4545,
+        "plot_cap": 24
+      },
+      {
+        "level": 16,
+        "cumulative_xp": 21940,
+        "xp_to_next": null,
+        "plot_cap": 24
+      }
     ],
     "initial_inventory": [
-      { "item_id": "wheat_seed", "qty": 30 },
-      { "item_id": "carrot_seed", "qty": 10 }
+      {
+        "item_id": "wheat_seed",
+        "qty": 30
+      },
+      {
+        "item_id": "carrot_seed",
+        "qty": 10
+      }
     ],
     "steal_cooldown_seconds": 5,
     "steal_per_visit": 1,
@@ -80,20 +240,73 @@
     "order_level_scaling": 0.12,
     "order_reward_coin_rate": 1.6,
     "order_reward_exp_rate": 0.6,
-    "login_gift_xp": 60,
     "order_pool_rules": "unlocked_crops_only",
     "order_first_item_id": "wheat",
     "order_first_locked_qty": 12,
-    "newbie_chain": {
+    "tutorial": {
       "enabled": true,
+      "starter_xp": 60,
       "steps": [
-        { "id": "q1_harvest", "title": "收获一次作物", "type": "harvest", "target": 1, "xp": 40 },
-        { "id": "q2_plant", "title": "播种一次", "type": "plant", "target": 1, "xp": 40 },
-        { "id": "q3_sell", "title": "出售一次产物", "type": "sell", "target": 1, "xp": 40 },
-        { "id": "q4_order", "title": "完成 1 个订单", "type": "order", "target": 1, "xp": 60 },
-        { "id": "q5_wheat12", "title": "累计收获 12 次小麦", "type": "harvest_count", "target": 12, "crop_id": "wheat", "xp": 50 },
-        { "id": "q6_plant_carrot", "title": "播种胡萝卜", "type": "plant", "target": 1, "crop_id": "carrot", "xp": 40 },
-        { "id": "q7_harvest_carrot", "title": "收获 3 个胡萝卜", "type": "harvest_count", "target": 3, "crop_id": "carrot", "xp": 30 }
+        {
+          "id": "q1_wheat3",
+          "title": "收获 3 次小麦",
+          "type": "harvest_count",
+          "target": 3,
+          "crop_id": "wheat",
+          "coins": 20,
+          "xp": 40
+        },
+        {
+          "id": "q2_plant6",
+          "title": "播种 6 块地",
+          "type": "plant",
+          "target": 6,
+          "coins": 30,
+          "xp": 40
+        },
+        {
+          "id": "q3_sell10",
+          "title": "出售 10 个产物",
+          "type": "sell",
+          "target": 10,
+          "coins": 50,
+          "xp": 40
+        },
+        {
+          "id": "q4_order",
+          "title": "完成 1 个订单",
+          "type": "order",
+          "target": 1,
+          "coins": 80,
+          "xp": 60
+        },
+        {
+          "id": "q5_wheat12",
+          "title": "累计收获 12 次小麦",
+          "type": "harvest_count",
+          "target": 12,
+          "crop_id": "wheat",
+          "coins": 60,
+          "xp": 50
+        },
+        {
+          "id": "q6_plant_carrot",
+          "title": "播种胡萝卜",
+          "type": "plant",
+          "target": 1,
+          "crop_id": "carrot",
+          "coins": 40,
+          "xp": 40
+        },
+        {
+          "id": "q7_harvest_carrot",
+          "title": "收获 3 次胡萝卜",
+          "type": "harvest_count",
+          "target": 3,
+          "crop_id": "carrot",
+          "coins": 70,
+          "xp": 30
+        }
       ]
     },
     "session_ttl_hours": 720,
@@ -190,18 +403,66 @@
       }
     ],
     "items": [
-      { "id": "wheat_seed", "name": "小麦种子", "type": "seed" },
-      { "id": "wheat", "name": "小麦", "type": "product" },
-      { "id": "carrot_seed", "name": "胡萝卜种子", "type": "seed" },
-      { "id": "carrot", "name": "胡萝卜", "type": "product" },
-      { "id": "potato_seed", "name": "土豆种子", "type": "seed" },
-      { "id": "potato", "name": "土豆", "type": "product" },
-      { "id": "corn_seed", "name": "玉米种子", "type": "seed" },
-      { "id": "corn", "name": "玉米", "type": "product" },
-      { "id": "tomato_seed", "name": "番茄种子", "type": "seed" },
-      { "id": "tomato", "name": "番茄", "type": "product" },
-      { "id": "pumpkin_seed", "name": "南瓜种子", "type": "seed" },
-      { "id": "pumpkin", "name": "南瓜", "type": "product" }
+      {
+        "id": "wheat_seed",
+        "name": "小麦种子",
+        "type": "seed"
+      },
+      {
+        "id": "wheat",
+        "name": "小麦",
+        "type": "product"
+      },
+      {
+        "id": "carrot_seed",
+        "name": "胡萝卜种子",
+        "type": "seed"
+      },
+      {
+        "id": "carrot",
+        "name": "胡萝卜",
+        "type": "product"
+      },
+      {
+        "id": "potato_seed",
+        "name": "土豆种子",
+        "type": "seed"
+      },
+      {
+        "id": "potato",
+        "name": "土豆",
+        "type": "product"
+      },
+      {
+        "id": "corn_seed",
+        "name": "玉米种子",
+        "type": "seed"
+      },
+      {
+        "id": "corn",
+        "name": "玉米",
+        "type": "product"
+      },
+      {
+        "id": "tomato_seed",
+        "name": "番茄种子",
+        "type": "seed"
+      },
+      {
+        "id": "tomato",
+        "name": "番茄",
+        "type": "product"
+      },
+      {
+        "id": "pumpkin_seed",
+        "name": "南瓜种子",
+        "type": "seed"
+      },
+      {
+        "id": "pumpkin",
+        "name": "南瓜",
+        "type": "product"
+      }
     ]
   }
 }

@@ -135,7 +135,7 @@ func (s *FarmService) Plant(ctx context.Context, accountID string, plotIndex int
 		plot.YieldTotal = game.SealedYield(fmt.Sprintf("%s|%d|%d|%s", accountID, plotIndex, nowMs, def.ID), def)
 		plot.StolenQty = 0
 		plot.StealCount = 0
-		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypePlant, CropID: def.ID})
+		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypePlant, CropID: def.ID, Qty: 1})
 		acct.UpdatedAt = nowMs
 		farm = *s.buildFarm(acct, nowMs)
 		return nil
@@ -186,7 +186,7 @@ func (s *FarmService) Harvest(ctx context.Context, accountID string, plotIndex i
 			gained = append(gained, InventoryItem{ItemID: def.YieldItemID, Name: def.Name, Qty: int64(qty)})
 		}
 		*plot = domain.Plot{Index: plot.Index, Unlocked: plot.Unlocked, State: domain.PlotStateEmpty}
-		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypeHarvest, CropID: def.ID})
+		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypeHarvest, CropID: def.ID, Qty: 1})
 		acct.UpdatedAt = nowMs
 		farm = *s.buildFarm(acct, nowMs)
 		return nil
@@ -285,7 +285,7 @@ func (s *FarmService) Sell(ctx context.Context, accountID, itemID string, qty in
 		}
 		coins := int64(qty) * def.SellPrice
 		acct.Coins += coins
-		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypeSell, CropID: def.ID})
+		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypeSell, CropID: def.ID, Qty: qty})
 		acct.UpdatedAt = nowMs
 		sold = SoldView{
 			ItemID:    itemID,

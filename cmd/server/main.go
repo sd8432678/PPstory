@@ -104,7 +104,7 @@ func run(configPath string, logger *slog.Logger) error {
 		CoinRate:     cfg.Game.OrderRewardCoinRate,
 		ExpRate:      cfg.Game.OrderRewardExpRate,
 		Levels:       cfg.Game.Levels,
-		QuestSteps:   cfg.Game.NewbieChain.Steps,
+		QuestSteps:   cfg.Game.Tutorial.Steps,
 		FirstItemID:  cfg.Game.OrderFirstItemID,
 		FirstQty:     cfg.Game.OrderFirstLockedQty,
 	})
@@ -114,14 +114,14 @@ func run(configPath string, logger *slog.Logger) error {
 		MaxPlots:         cfg.Game.MaxPlots,
 		InitialInventory: cfg.Game.InitialInventory,
 		Levels:           cfg.Game.Levels,
-		LoginGiftXP:      cfg.Game.LoginGiftXP,
+		StarterXP:        cfg.Game.Tutorial.StarterXP,
 	}, orderSvc, sessions, time.Duration(cfg.Game.SessionTTLHours)*time.Hour)
 	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
 		StealCooldown: time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,
 		StealPerVisit: cfg.Game.StealPerVisit,
 		Levels:        cfg.Game.Levels,
 		PlotUnlocks:   cfg.Game.PlotUnlocks,
-		QuestSteps:    cfg.Game.NewbieChain.Steps,
+		QuestSteps:    cfg.Game.Tutorial.Steps,
 	}, cooldown)
 
 	hub := ws.NewHub(logger, cfg.HTTP.WebSocketPushQueueSize, cfg.HTTP.AllowedOrigins, presence, instanceID)

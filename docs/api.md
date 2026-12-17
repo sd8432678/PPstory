@@ -111,14 +111,14 @@
   "token": "b0c7...",
   "expires_at": 1799988512312,
   "created": true,
-  "gift_xp": 60,
+  "starter_xp": 60,
   "farm": { "player": {}, "plots": [], "inventory": [], "server_time": 1797486512312 }
 }
 ```
 
 `farm` 结构与 `GET /farm` 相同，登录后可直接渲染，无需二次请求。
 
-`gift_xp`：登录礼包经验，**一次性发放**，仅在实际发放的那次登录返回（值为 60，已领过则字段不出现）。礼包不推进新手链，只加经验，用于不跟链的玩家约 35 分钟到 Lv2。
+`starter_xp`：新手启动经验（60），在**账号创建时**写入，用账号 `flags` 的 `STARTER_XP_GRANTED` 位保证幂等；只有创建账号的那次登录返回，老账号重复登录不出现。它不占 `tutorial.steps`、不计入步骤合计，客户端即使不渲染任务链也会拿到。
 
 ### 4.2 农场快照
 
@@ -393,10 +393,15 @@
              "max_plots": 24, "order_ttl_seconds": 86400, "open_order_count": 3,
              "max_level": 16,
              "order_pool_rules": "unlocked_crops_only",
-             "newbie_chain": [
-               { "id": "q1_harvest", "title": "收获一次作物", "type": "harvest", "target": 1, "xp": 40 },
-               { "id": "q6_plant_carrot", "title": "播种胡萝卜", "type": "plant", "target": 1, "crop_id": "carrot", "xp": 40 },
-               { "id": "q7_harvest_carrot", "title": "收获 3 个胡萝卜", "type": "harvest_count", "target": 3, "crop_id": "carrot", "xp": 30 }
+             "starter_xp": 60,
+             "tutorial": [
+               { "id": "q1_wheat3", "title": "收获 3 次小麦", "type": "harvest_count", "target": 3, "crop_id": "wheat", "coins": 20, "xp": 40 },
+               { "id": "q2_plant6", "title": "播种 6 块地", "type": "plant", "target": 6, "coins": 30, "xp": 40 },
+               { "id": "q3_sell10", "title": "出售 10 个产物", "type": "sell", "target": 10, "coins": 50, "xp": 40 },
+               { "id": "q4_order", "title": "完成 1 个订单", "type": "order", "target": 1, "coins": 80, "xp": 60 },
+               { "id": "q5_wheat12", "title": "累计收获 12 次小麦", "type": "harvest_count", "target": 12, "crop_id": "wheat", "coins": 60, "xp": 50 },
+               { "id": "q6_plant_carrot", "title": "播种胡萝卜", "type": "plant", "target": 1, "crop_id": "carrot", "coins": 40, "xp": 40 },
+               { "id": "q7_harvest_carrot", "title": "收获 3 次胡萝卜", "type": "harvest_count", "target": 3, "crop_id": "carrot", "coins": 70, "xp": 30 }
              ],
              "plot_unlocks": [
                { "index": 7, "unlock_level": 3, "price": 300 },
@@ -438,20 +443,24 @@
   "completed_steps": 3,
   "total_steps": 7,
   "granted_xp": 100,
+  "granted_coins": 50,
   "total_xp": 300,
+  "total_coins": 350,
   "steps": [
-    { "id": "q1_harvest", "title": "收获一次作物", "type": "harvest", "target": 1, "xp": 40, "progress": 1, "done": true },
+    { "id": "q1_wheat3", "title": "收获 3 次小麦", "type": "harvest_count", "target": 3, "crop_id": "wheat",
+      "coins": 20, "xp": 40, "progress": 3, "done": true },
     { "id": "q5_wheat12", "title": "累计收获 12 次小麦", "type": "harvest_count", "target": 12, "crop_id": "wheat",
-      "xp": 50, "progress": 5, "done": false }
+      "coins": 60, "xp": 50, "progress": 5, "done": false }
   ]
 }
 ```
 
-- 7 步按顺序推进，每步完成即实发 XP，单步 40/40/40/60/50/40/30，合计 300 XP。
+- 7 步按顺序推进，每步完成即实发金币与 XP：40/40/40/60/50/40/30 = 300 XP，20/30/50/80/60/40/70 = 350 金币。
 - 前 3 步各 40，首场会话经验条连跳；第 4 步后停在 180，第 5 步 50 XP 跨过 200 到 Lv2。
-- 第 6/7 步是行为条件：播种胡萝卜（40 XP）→ 收获 3 次胡萝卜（30 XP），链条里没有“达到等级”步骤。
-- 登录礼包 60 XP 一次性发放，不占新手链步骤；`login_gift_xp` 只在本次真正发放时出现在登录响应里。
-- 步骤类型：`harvest` / `plant` / `sell` / `order` / `reach_level` / `harvest_count`。
+- 链条里没有“达到等级”条件，全部是行为条件：收获 3 次小麦 → 播种 6 块 → 出售 10 个 → 完成 1 单 → 累计收获 12 次小麦 → 播种胡萝卜 → 收获 3 次胡萝卜。
+- 收获类步骤按**收获事件次数**计数（一次收 3 块地算 3 次），不按单位数；出售按件数累计（`qty` 累加），播种按次数累计。
+- 启动经验 60 XP 在账号创建时发放，不占新手链步骤；`starter_xp` 只出现在创建账号的那次登录响应里。
+- 步骤类型：`plant` / `sell` / `order` / `harvest_count`（`harvest`、`reach_level` 保留兼容，当前配置未使用）。
 - 发放全部在服务端动作事务内完成（收获、播种、出售、交付订单触发），客户端只展示进度，不上报完成。
 - 初始种子：小麦 30、胡萝卜 10。
 

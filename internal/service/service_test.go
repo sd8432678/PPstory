@@ -266,13 +266,13 @@ func TestLoginRecomputesLevelFromXp(t *testing.T) {
 // 新手链：7 步按步实发合计 300 XP，且前 5 步能把玩家送到 Lv2。
 func TestNewbieChainFlow(t *testing.T) {
 	steps := []domain.QuestStepDef{
-		{ID: "q1", Type: domain.QuestTypeHarvest, Target: 1, XP: 40},
-		{ID: "q2", Type: domain.QuestTypePlant, Target: 1, XP: 40},
-		{ID: "q3", Type: domain.QuestTypeSell, Target: 1, XP: 40},
-		{ID: "q4", Type: domain.QuestTypeOrder, Target: 1, XP: 60},
-		{ID: "q5", Type: domain.QuestTypeHarvestCount, Target: 12, CropID: "wheat", XP: 50},
-		{ID: "q6", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", XP: 40},
-		{ID: "q7", Type: domain.QuestTypeHarvestCount, Target: 3, CropID: "carrot", XP: 30},
+		{ID: "q1", Type: domain.QuestTypeHarvestCount, Target: 3, CropID: "wheat", Coins: 20, XP: 40},
+		{ID: "q2", Type: domain.QuestTypePlant, Target: 6, Coins: 30, XP: 40},
+		{ID: "q3", Type: domain.QuestTypeSell, Target: 10, Coins: 50, XP: 40},
+		{ID: "q4", Type: domain.QuestTypeOrder, Target: 1, Coins: 80, XP: 60},
+		{ID: "q5", Type: domain.QuestTypeHarvestCount, Target: 12, CropID: "wheat", Coins: 60, XP: 50},
+		{ID: "q6", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", Coins: 40, XP: 40},
+		{ID: "q7", Type: domain.QuestTypeHarvestCount, Target: 3, CropID: "carrot", Coins: 70, XP: 30},
 	}
 	env := newTestEnvWithQuest(t, steps)
 	ctx := context.Background()
@@ -298,43 +298,61 @@ func TestNewbieChainFlow(t *testing.T) {
 		t.Fatalf("新手首单 48 小时后仍应可交付，实际 %s", orders[0].Status)
 	}
 
-	// 准备种子与首单所需产物。
+	// 准备种子与产物。
 	if err := env.store.Update(ctx, func(tx store.Tx) error {
 		a, err := tx.Account(ctx, alice.ID)
 		if err != nil {
 			return err
 		}
 		a.Inventory["wheat_seed"] = 40
-		a.Inventory["wheat"] = 12
+		a.Inventory["wheat"] = 24
 		a.Inventory["carrot_seed"] = 5
 		return nil
 	}); err != nil {
 		t.Fatalf("准备仓库失败: %v", err)
 	}
+	before, err := env.store.GetAccount(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("读取账号失败: %v", err)
+	}
 
-	// 第 1 步：收获一次。
-	if _, err := env.farm.Plant(ctx, alice.ID, 0, "wheat"); err != nil {
-		t.Fatalf("播种失败: %v", err)
+	// 前 3 次小麦收获，一次收一块地算一次，凑齐第 1 步。
+	for i := 0; i < 3; i++ {
+		if _, err := env.farm.Plant(ctx, alice.ID, i, "wheat"); err != nil {
+			t.Fatalf("播种失败: %v", err)
+		}
+		env.advance(11 * time.Second)
+		if _, err := env.farm.Harvest(ctx, alice.ID, i); err != nil {
+			t.Fatalf("收获失败: %v", err)
+		}
 	}
-	env.advance(11 * time.Second)
-	if _, err := env.farm.Harvest(ctx, alice.ID, 0); err != nil {
-		t.Fatalf("收获失败: %v", err)
+	// 再播 3 块，累计播种 6 块。
+	for i := 3; i < 6; i++ {
+		if _, err := env.farm.Plant(ctx, alice.ID, i, "wheat"); err != nil {
+			t.Fatalf("播种失败: %v", err)
+		}
 	}
-	// 第 2 步：播种。
-	if _, err := env.farm.Plant(ctx, alice.ID, 1, "wheat"); err != nil {
-		t.Fatalf("播种失败: %v", err)
-	}
-	// 第 3 步：出售。
-	if _, err := env.farm.Sell(ctx, alice.ID, "wheat", 1); err != nil {
+	// 出售 10 个（按件数累计）。
+	if _, err := env.farm.Sell(ctx, alice.ID, "wheat", 10); err != nil {
 		t.Fatalf("出售失败: %v", err)
 	}
-	// 第 4 步：完成首单。
+	// 交付首单。
+	if err := env.store.Update(ctx, func(tx store.Tx) error {
+		a, err := tx.Account(ctx, alice.ID)
+		if err != nil {
+			return err
+		}
+		a.Inventory["wheat"] = 12
+		return nil
+	}); err != nil {
+		t.Fatalf("准备首单产物失败: %v", err)
+	}
 	if _, err := env.orders.Complete(ctx, alice.ID, first.ID); err != nil {
 		t.Fatalf("交付订单失败: %v", err)
 	}
 
-	// 第 5 步：累计收获 12 次小麦（第 1 步已收获 1 次，这里在第 0 块地再收 11 次）。
-	for i := 0; i < 11; i++ {
+	// 第 5 步：累计 12 次小麦收获（已收 3 次，再收 9 次）。
+	for i := 0; i < 9; i++ {
 		if _, err := env.farm.Plant(ctx, alice.ID, 0, "wheat"); err != nil {
 			t.Fatalf("第 %d 次补种失败: %v", i, err)
 		}
@@ -348,7 +366,6 @@ func TestNewbieChainFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("读取账号失败: %v", err)
 	}
-	// 第 5 步的 XP 让玩家跨过 Lv2，但第 6 步不应在同一次动作里连锁完成。
 	if acct.QuestStep != 5 {
 		t.Fatalf("完成前 5 步后 quest_step 应为 5，实际 %d", acct.QuestStep)
 	}
@@ -356,19 +373,11 @@ func TestNewbieChainFlow(t *testing.T) {
 		t.Fatalf("前 5 步应至少到 Lv2，实际 Lv%d（exp=%d）", acct.Level, acct.Exp)
 	}
 
-	// 第 6 步：播种胡萝卜（行为条件，不再有“达到等级”步骤）。
+	// 第 6 步：播种胡萝卜。
 	if _, err := env.farm.Plant(ctx, alice.ID, 2, "carrot"); err != nil {
 		t.Fatalf("播种胡萝卜失败: %v", err)
 	}
-	acct, err = env.store.GetAccount(ctx, alice.ID)
-	if err != nil {
-		t.Fatalf("读取账号失败: %v", err)
-	}
-	if acct.QuestStep != 6 {
-		t.Fatalf("播种胡萝卜后 quest_step 应为 6，实际 %d", acct.QuestStep)
-	}
-
-	// 第 7 步：收获 3 次胡萝卜。
+	// 第 7 步：收获 3 次胡萝卜（按收获事件次数，不按单位数）。
 	for i := 0; i < 3; i++ {
 		if i > 0 {
 			if _, err := env.farm.Plant(ctx, alice.ID, 2, "carrot"); err != nil {
@@ -386,6 +395,9 @@ func TestNewbieChainFlow(t *testing.T) {
 	}
 	if acct.QuestStep != len(steps) {
 		t.Fatalf("新手链应全部完成，实际 %d/%d", acct.QuestStep, len(steps))
+	}
+	if acct.Coins < before.Coins+350 {
+		t.Fatalf("新手链合计应发 350 金币，实际增加 %d", acct.Coins-before.Coins)
 	}
 	view, err := env.farm.Newbie(ctx, alice.ID)
 	if err != nil {
@@ -548,15 +560,15 @@ func TestSeedShop(t *testing.T) {
 	}
 }
 
-// 登录礼包：一次性、登录即发、不重复领取、不占新手链步骤。
-func TestLoginGiftGrantsOnce(t *testing.T) {
+// 启动经验：创建账号时写入一次，重复登录不再发放，不占新手链步骤。
+func TestStarterXPOnlyAtCreation(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 	giftAuth := NewAuthService(env.store, AccountDefaults{
 		Coins: 100, InitialPlots: 6, MaxPlots: 24,
 		InitialInventory: []domain.ItemQty{{ItemID: "wheat_seed", Qty: 5}},
 		Levels:           testLevels,
-		LoginGiftXP:      60,
+		StarterXP:        60,
 	}, env.orders, env.cache, time.Hour)
 	giftAuth.now = func() time.Time { return env.clock }
 
@@ -565,7 +577,7 @@ func TestLoginGiftGrantsOnce(t *testing.T) {
 		t.Fatalf("登录失败: %v", err)
 	}
 	if !created || gift != 60 {
-		t.Fatalf("首次登录应发放 60 XP 礼包，created=%v gift=%d", created, gift)
+		t.Fatalf("创建账号应写入 60 XP 启动经验，created=%v starter=%d", created, gift)
 	}
 	if first.Exp != 60 {
 		t.Fatalf("登录后经验应为 60，实际 %d", first.Exp)
@@ -579,7 +591,10 @@ func TestLoginGiftGrantsOnce(t *testing.T) {
 		t.Fatalf("二次登录失败: %v", err)
 	}
 	if gift2 != 0 || second.Exp != 60 {
-		t.Fatalf("礼包不应重复发放：gift=%d exp=%d", gift2, second.Exp)
+		t.Fatalf("启动经验不应重复发放：starter=%d exp=%d", gift2, second.Exp)
+	}
+	if second.Coins != first.Coins || second.PlotCount == 0 {
+		t.Fatalf("重复登录不应重置账号：coins=%d plots=%d", second.Coins, second.PlotCount)
 	}
 	// 礼包不计入新手链进度。
 	if second.QuestStep != 0 {

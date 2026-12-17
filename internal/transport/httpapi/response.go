@@ -37,7 +37,8 @@ type gameRules struct {
 	MaxLevel             int                    `json:"max_level"`
 	Levels               []domain.LevelDef      `json:"levels"`
 	OrderPoolRules       string                 `json:"order_pool_rules"`
-	NewbieChain          []domain.QuestStepDef  `json:"newbie_chain"`
+	TutorialSteps        []domain.QuestStepDef  `json:"tutorial"`
+	StarterXP            int64                  `json:"starter_xp"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, env protocol.Envelope) {
