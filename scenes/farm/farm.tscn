@@ -43,7 +43,7 @@ theme_override_constants/margin_bottom = 8
 
 [node name="HBox" type="HBoxContainer" parent="HUD/Root/TopBar/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 
 [node name="PlayerLabel" type="Label" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
@@ -69,7 +69,7 @@ size_flags_horizontal = 3
 [node name="RefreshBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "刷新农场"
+text = "刷新"
 
 [node name="OrdersBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
@@ -79,7 +79,7 @@ text = "订单"
 [node name="ShopBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "种子商店"
+text = "商店"
 
 [node name="InventoryBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
@@ -89,12 +89,12 @@ text = "背包"
 [node name="NeighborBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "邻居农场"
+text = "邻居"
 
 [node name="LogoutBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "退出登录"
+text = "退出"
 
 [node name="ActionBar" type="PanelContainer" parent="HUD/Root"]
 layout_mode = 1
@@ -350,12 +350,13 @@ theme_override_font_sizes/font_size = 14
 text = "下一目标：—"
 
 [node name="NewbiePanel" type="PanelContainer" parent="HUD/Root"]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 0
 offset_left = 16.0
 offset_top = 132.0
-offset_right = 420.0
-offset_bottom = 262.0
+offset_right = 336.0
+offset_bottom = 252.0
 
 [node name="Margin" type="MarginContainer" parent="HUD/Root/NewbiePanel"]
 layout_mode = 2

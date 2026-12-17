@@ -246,11 +246,13 @@ static func newbie(data: Dictionary) -> Dictionary:
 			steps.append({
 				"id": str(step.get("id", "")),
 				"title": str(step.get("title", "")),
+				"condition": str(step.get("condition", step.get("condition_text", ""))),
 				"type": str(step.get("type", "")),
 				"target": int(step.get("target", 1)),
 				"progress": int(step.get("progress", 0)),
 				"done": bool(step.get("done", false)),
 				"xp": int(step.get("xp", 0)),
+				"coins": int(step.get("coins", 0)),
 			})
 	var current: Dictionary = {}
 	for step_any in steps:

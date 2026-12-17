@@ -150,6 +150,7 @@ func _remain_seconds(plot: Dictionary) -> int:
 func _enter_my_farm() -> void:
 	_mode = Mode.MY_FARM
 	_neighbor_id = ""
+	%NewbiePanel.visible = true
 	await _ensure_catalog()
 	await _load_farm("")
 	await _refresh_newbie()
@@ -237,9 +238,24 @@ func _update_newbie_ui() -> void:
 	var target := maxi(int(current.get("target", 1)), 1)
 	var progress := clampi(int(current.get("progress", 0)), 0, target)
 	_newbie_step.text = "当前：%s" % str(current.get("title", ""))
-	_newbie_progress.text = "进度 %d/%d · 奖励 +%d 经验" % [progress, target, int(current.get("xp", 0))]
+	var condition := str(current.get("condition", ""))
+	var condition_text := condition + " · " if condition != "" else ""
+	_newbie_progress.text = "%s进度 %d/%d · %s" % [
+		condition_text, progress, target, _reward_text(current),
+	]
 	_newbie_bar.max_value = float(target)
 	_newbie_bar.value = float(progress)
+
+## 奖励只展示服务端给的数值（0.4.5 起可能同时有经验与金币）
+func _reward_text(step: Dictionary) -> String:
+	var parts := PackedStringArray()
+	if int(step.get("xp", 0)) > 0:
+		parts.append("+%d 经验" % int(step.get("xp", 0)))
+	if int(step.get("coins", 0)) > 0:
+		parts.append("+%d 金币" % int(step.get("coins", 0)))
+	if parts.is_empty():
+		return "无额外奖励"
+	return "奖励 " + " ".join(parts)
 
 ## 顶栏经验条：按 /catalog 等级表与 player.exp（累计经验）计算
 func _update_progress_ui() -> void:
@@ -277,8 +293,8 @@ func _update_next_goal() -> void:
 	if not current.is_empty() and bool(_newbie.get("enabled", true)):
 		var target := maxi(int(current.get("target", 1)), 1)
 		var progress := clampi(int(current.get("progress", 0)), 0, target)
-		_next_goal_label.text = "下一目标：%s（%d/%d，还差 %d）· 奖励 +%d 经验" % [
-			str(current.get("title", "")), progress, target, maxi(target - progress, 0), int(current.get("xp", 0)),
+		_next_goal_label.text = "下一目标：%s（%d/%d，还差 %d）· %s" % [
+			str(current.get("title", "")), progress, target, maxi(target - progress, 0), _reward_text(current),
 		]
 		return
 	_next_goal_label.text = "下一目标：%s" % _level_goal_text()
@@ -306,12 +322,13 @@ func _frame_grid() -> void:
 	var viewport_size := get_viewport_rect().size
 	var safe_top := 136.0
 	var safe_bottom := 176.0
-	var available := Vector2(viewport_size.x - 120.0, viewport_size.y - safe_top - safe_bottom)
+	var safe_left := 336.0 if _mode == Mode.MY_FARM else 40.0
+	var available := Vector2(viewport_size.x - safe_left - 60.0, viewport_size.y - safe_top - safe_bottom)
 	var zoom := clampf(minf(available.x / rect.size.x, available.y / rect.size.y), 0.5, 2.4)
-	var safe_center_y := safe_top + available.y * 0.5
-	var shift := (viewport_size.y * 0.5 - safe_center_y) / zoom
+	var safe_center := Vector2(safe_left + available.x * 0.5, safe_top + available.y * 0.5)
+	var shift := (viewport_size * 0.5 - safe_center) / zoom
 	_camera.zoom = Vector2.ONE * zoom
-	_camera.position = rect.get_center() + Vector2(0.0, shift)
+	_camera.position = rect.get_center() + shift
 
 # ---------------------------------------------------------------- 选中与解锁
 
@@ -401,6 +418,7 @@ func _on_load_neighbor_pressed() -> void:
 	_neighbor_panel.visible = false
 	_mode = Mode.NEIGHBOR
 	_neighbor_id = target
+	%NewbiePanel.visible = false
 	_grid.clear_selection()
 	await _load_farm(target)
 	_toast("已进入邻居农场")
@@ -442,7 +460,6 @@ func _handle_write_result(result: Dictionary, success_message: String) -> void:
 	if _mode == Mode.MY_FARM:
 		await _refresh_newbie()
 	_toast(success_message)
-
 func _on_order_delivered() -> void:
 	# 交付后金币/仓库变化：拉一次自己的农场（邻居视图下不打断当前画面）
 	if _mode == Mode.MY_FARM:
