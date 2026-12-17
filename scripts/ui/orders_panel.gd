@@ -11,21 +11,33 @@ const GROUP_CLOSED := "closed"
 @onready var _list: VBoxContainer = %OrderList
 @onready var _status: Label = %OrderStatus
 
+var _refresh_seq: int = 0
+
 func _ready() -> void:
 	%RefreshBtn.pressed.connect(refresh)
 	%CloseBtn.pressed.connect(func() -> void: visible = false)
 
-func refresh() -> void:
-	_status.text = "加载中…"
+## 立即清空，避免多次刷新（手动 / 交付 / 推送）在同一帧残留旧行
+func _clear_list() -> void:
 	for child in _list.get_children():
+		_list.remove_child(child)
 		child.queue_free()
 
+func refresh() -> void:
+	_refresh_seq += 1
+	var seq := _refresh_seq
+	_status.text = "加载中…"
+	_clear_list()
+
 	var result: Dictionary = await Net.fetch_orders()
+	if seq != _refresh_seq:
+		return
 	if not bool(result.get("ok", false)):
 		_status.text = "加载失败：" + str(result.get("msg", ""))
 		return
 
 	var orders := Protocol.orders(result.get("data", {}))
+	_clear_list()
 	if orders.is_empty():
 		_status.text = "暂无订单"
 		return
