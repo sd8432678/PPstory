@@ -5,14 +5,14 @@
     "code": 0,
     "msg": "ok",
     "data": {
-      "uid": "u_88cdb2403a",
-      "token": "u_88cdb2403a.1797497155.5961c6a85968a35d8b19201c",
+      "uid": "u_2c776d5b8b",
+      "token": "u_2c776d5b8b.1797500025.16a78d3a402d28ceccb468ef",
       "nickname": "A",
       "level": 1,
       "exp": 0,
       "coins": 100,
       "is_new": true,
-      "server_time": 1797497155
+      "server_time": 1797500025
     }
   },
   {
@@ -29,7 +29,10 @@
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": false,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 2,
@@ -39,7 +42,10 @@
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": false,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 3,
@@ -49,7 +55,10 @@
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": false,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 4,
@@ -59,7 +68,10 @@
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": false,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 5,
@@ -69,7 +81,10 @@
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": false,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 6,
@@ -79,187 +94,244 @@
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": false,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 7,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 8,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 70,
+          "unlock_level": 2
         },
         {
           "plot_id": 9,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 90,
+          "unlock_level": 2
         },
         {
           "plot_id": 10,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 110,
+          "unlock_level": 2
         },
         {
           "plot_id": 11,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 130,
+          "unlock_level": 3
         },
         {
           "plot_id": 12,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 150,
+          "unlock_level": 3
         },
         {
           "plot_id": 13,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 170,
+          "unlock_level": 3
         },
         {
           "plot_id": 14,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 190,
+          "unlock_level": 4
         },
         {
           "plot_id": 15,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 210,
+          "unlock_level": 4
         },
         {
           "plot_id": 16,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 230,
+          "unlock_level": 4
         },
         {
           "plot_id": 17,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 250,
+          "unlock_level": 5
         },
         {
           "plot_id": 18,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 270,
+          "unlock_level": 5
         },
         {
           "plot_id": 19,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 290,
+          "unlock_level": 5
         },
         {
           "plot_id": 20,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 310,
+          "unlock_level": 6
         },
         {
           "plot_id": 21,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 330,
+          "unlock_level": 6
         },
         {
           "plot_id": 22,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 350,
+          "unlock_level": 6
         },
         {
           "plot_id": 23,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 370,
+          "unlock_level": 7
         },
         {
           "plot_id": 24,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 390,
+          "unlock_level": 7
         }
       ]
     }
@@ -270,14 +342,14 @@
     "code": 0,
     "msg": "ok",
     "data": {
-      "uid": "u_529261f9d8",
-      "token": "u_529261f9d8.1797497155.6b6d921549ebda002d1b0da0",
+      "uid": "u_0bf8218bfe",
+      "token": "u_0bf8218bfe.1797500025.2117a84e965127249f65f148",
       "nickname": "B",
       "level": 1,
       "exp": 0,
       "coins": 100,
       "is_new": true,
-      "server_time": 1797497155
+      "server_time": 1797500025
     }
   },
   {
@@ -290,15 +362,18 @@
         "plot_id": 1,
         "state": "growing",
         "crop_id": 1,
-        "planted_at": 1797497155,
-        "mature_at": 1797497215,
+        "planted_at": 1797500025,
+        "mature_at": 1797500085,
         "remaining_seconds": 60,
         "remaining_yield": 0,
-        "stolen": 0
+        "stolen": 0,
+        "locked": false,
+        "unlock_cost": 50,
+        "unlock_level": 1
       },
       "cost": 10,
       "coins": 90,
-      "server_time": 1797497155
+      "server_time": 1797500025
     }
   },
   {
@@ -390,7 +465,7 @@
     "http_status": 200,
     "code": 0,
     "data": {
-      "uid": "u_88cdb2403a",
+      "uid": "u_2c776d5b8b",
       "nickname": "A",
       "level": 1,
       "exp": 14,
@@ -398,7 +473,7 @@
       "coins": 146,
       "steal_count_today": 0,
       "steal_daily_limit": 5,
-      "server_time": 1797497278
+      "server_time": 1797500148
     }
   },
   {
@@ -407,7 +482,7 @@
     "code": 0,
     "msg": "ok",
     "data": {
-      "target_uid": "u_529261f9d8",
+      "target_uid": "u_0bf8218bfe",
       "plot_id": 1,
       "crop_id": 1,
       "amount": 1,
@@ -423,7 +498,7 @@
     "code": 0,
     "msg": "ok",
     "data": {
-      "target_uid": "u_529261f9d8",
+      "target_uid": "u_0bf8218bfe",
       "plot_id": 1,
       "crop_id": 1,
       "amount": 1,
@@ -455,27 +530,33 @@
     "http_status": 200,
     "code": 0,
     "data": {
-      "uid": "u_529261f9d8",
+      "uid": "u_0bf8218bfe",
       "plots": [
         {
           "plot_id": 1,
           "state": "mature",
           "crop_id": 1,
-          "planted_at": 1797497278,
-          "mature_at": 1797497338,
+          "planted_at": 1797500148,
+          "mature_at": 1797500208,
           "remaining_seconds": 0,
           "remaining_yield": 2,
-          "stolen": 1
+          "stolen": 1,
+          "locked": false,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 2,
           "state": "mature",
           "crop_id": 1,
-          "planted_at": 1797497278,
-          "mature_at": 1797497338,
+          "planted_at": 1797500148,
+          "mature_at": 1797500208,
           "remaining_seconds": 0,
           "remaining_yield": 3,
-          "stolen": 0
+          "stolen": 0,
+          "locked": false,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 3,
@@ -485,7 +566,10 @@
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": false,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 4,
@@ -495,7 +579,10 @@
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": false,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 5,
@@ -505,7 +592,10 @@
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": false,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 6,
@@ -515,189 +605,297 @@
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": false,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 7,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 50,
+          "unlock_level": 1
         },
         {
           "plot_id": 8,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 70,
+          "unlock_level": 2
         },
         {
           "plot_id": 9,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 90,
+          "unlock_level": 2
         },
         {
           "plot_id": 10,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 110,
+          "unlock_level": 2
         },
         {
           "plot_id": 11,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 130,
+          "unlock_level": 3
         },
         {
           "plot_id": 12,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 150,
+          "unlock_level": 3
         },
         {
           "plot_id": 13,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 170,
+          "unlock_level": 3
         },
         {
           "plot_id": 14,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 190,
+          "unlock_level": 4
         },
         {
           "plot_id": 15,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 210,
+          "unlock_level": 4
         },
         {
           "plot_id": 16,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 230,
+          "unlock_level": 4
         },
         {
           "plot_id": 17,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 250,
+          "unlock_level": 5
         },
         {
           "plot_id": 18,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 270,
+          "unlock_level": 5
         },
         {
           "plot_id": 19,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 290,
+          "unlock_level": 5
         },
         {
           "plot_id": 20,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 310,
+          "unlock_level": 6
         },
         {
           "plot_id": 21,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 330,
+          "unlock_level": 6
         },
         {
           "plot_id": 22,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 350,
+          "unlock_level": 6
         },
         {
           "plot_id": 23,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 370,
+          "unlock_level": 7
         },
         {
           "plot_id": 24,
-          "state": "empty",
+          "state": "locked",
           "crop_id": null,
           "planted_at": null,
           "mature_at": null,
           "remaining_seconds": 0,
           "remaining_yield": 0,
-          "stolen": 0
+          "stolen": 0,
+          "locked": true,
+          "unlock_cost": 390,
+          "unlock_level": 7
         }
       ]
+    }
+  },
+  {
+    "step": "A 播种锁定地 plot8",
+    "http_status": 409,
+    "code": 2019,
+    "msg": "地块未解锁",
+    "data": {
+      "unlock_cost": 70,
+      "unlock_level": 2
+    }
+  },
+  {
+    "step": "A 解锁 plot7",
+    "http_status": 200,
+    "code": 0,
+    "msg": "ok",
+    "data": {
+      "plot": {
+        "plot_id": 7,
+        "state": "empty",
+        "crop_id": null,
+        "planted_at": null,
+        "mature_at": null,
+        "remaining_seconds": 0,
+        "remaining_yield": 0,
+        "stolen": 0,
+        "locked": false,
+        "unlock_cost": 50,
+        "unlock_level": 1
+      },
+      "cost": 50,
+      "coins": 96,
+      "level": 1
+    }
+  },
+  {
+    "step": "A 重复解锁 plot7",
+    "http_status": 409,
+    "code": 2018,
+    "msg": "地块已解锁，无需重复解锁",
+    "data": {}
+  },
+  {
+    "step": "A 解锁 plot8(等级不足)",
+    "http_status": 403,
+    "code": 3002,
+    "msg": "解锁该地块需要等级 2",
+    "data": {
+      "need_level": 2,
+      "level": 1
     }
   }
 ]
