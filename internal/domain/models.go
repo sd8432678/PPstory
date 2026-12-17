@@ -24,12 +24,20 @@ const (
 	OrderItemReward  = "reward"
 )
 
-// LevelDef 等级配置：exp_required 为达到该等级的累计经验，max_plots 为该等级可解锁的地块总数。
-// 数值由策划的 levels 表维护，服务端启动时从配置加载。
+// LevelDef 等级配置：cumulative_xp 为达到该等级的累计经验，xp_to_next 仅用于客户端进度条，
+// plot_cap 为该等级最多可拥有的地块数。判级只使用 cumulative_xp。
 type LevelDef struct {
-	Level       int   `json:"level"`
-	ExpRequired int64 `json:"exp_required"`
-	MaxPlots    int   `json:"max_plots"`
+	Level        int    `json:"level"`
+	CumulativeXP int64  `json:"cumulative_xp"`
+	XPToNext     *int64 `json:"xp_to_next"`
+	PlotCap      int    `json:"plot_cap"`
+}
+
+// PlotUnlockDef 地块解锁配置。Index 为地块序号 k（7..24），与 0 基 plot_index 相差 1。
+type PlotUnlockDef struct {
+	Index       int   `json:"index"`
+	UnlockLevel int   `json:"unlock_level"`
+	Price       int64 `json:"price"`
 }
 
 // CropDef 作物配置。由配置中心/配置文件下发，不入库。

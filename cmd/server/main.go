@@ -116,7 +116,7 @@ func run(configPath string, logger *slog.Logger) error {
 		StealCooldown: time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,
 		StealPerVisit: cfg.Game.StealPerVisit,
 		Levels:        cfg.Game.Levels,
-		UnlockPrices:  cfg.Game.PlotUnlockPrices,
+		PlotUnlocks:   cfg.Game.PlotUnlocks,
 	}, cooldown)
 
 	hub := ws.NewHub(logger, cfg.HTTP.WebSocketPushQueueSize, cfg.HTTP.AllowedOrigins, presence, instanceID)

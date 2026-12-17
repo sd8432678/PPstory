@@ -130,7 +130,7 @@
         "steal_count": 1
       },
       { "index": 6, "unlocked": false, "state": "empty", "stolen_qty": 0, "remaining_yield": 0,
-        "steal_count": 0, "required_level": 2, "unlock_cost": 300 }
+        "steal_count": 0, "required_level": 3, "unlock_cost": 300 }
     ],
     "inventory": [
       { "item_id": "wheat", "name": "小麦", "qty": 8 },
@@ -187,19 +187,20 @@
 
 ```json
 {
-  "player": { "id": "acc_...", "level": 2, "coins": 200, "plot_count": 7 },
+  "player": { "id": "acc_...", "level": 3, "coins": 200, "plot_count": 7 },
   "farm": { "plots": [ { "index": 6, "unlocked": true, "state": "empty" } ] },
   "cost": 300
 }
 ```
 
-解锁规则：
+解锁规则（价格与门槛均由服务端下发，客户端不要自行计算）：
 
-- 地块序号 `k = index + 1`，第 7..24 块可购买；价格 = `300 × 1.5^(k−7)`，四舍五入到 50 的整数倍。
-- 例如：第 7 块 300、第 8 块 450、第 9 块 700、第 24 块 295600。
-- 等级门槛取 `levels` 表：该等级的 `max_plots` 覆盖到 `k` 才允许解锁（第 7/8 块要 2 级，第 9/10 块要 3 级，依此类推）。
+- 前 6 块免费；第 7..24 块价格与 `unlock_level` 见 `/catalog` 的 `rules.plot_unlocks`。
+- 校验顺序：`plot_count < 当前等级 plot_cap` → `level >= unlock_level` → `coins >= price`，任一不满足即失败且不扣费。
+- 达到当前等级 `plot_cap` 时必须先升级，不能用金币绕过容量上限。
+- 价格表：7-8 级门槛 Lv3，300/450；9-10 Lv5，700/1000；11-12 Lv7，1500/2300；13-14 Lv9，3400/5150；15-16 Lv11，7700/11550；17-18 Lv12，17300/25950；19-20 Lv13，38900/58400；21-22 Lv14，87550/131350；23-24 Lv15，197050/295600。
 - 不要求按顺序解锁；价格只与地块序号有关。
-- 失败返回：重复解锁 `1005`、等级不足 `1003`、金币不足 `1006`、下标越界 `1004`。
+- 失败返回：重复解锁 `1005`、容量/等级不足 `1003`、金币不足 `1006`、下标越界 `1004`。
 - 成功后服务端扣金币、`plot_count+1`，返回最新农场；WS 推送 `farm.updated`（`reason=unlock`）。
 
 ### 4.6 拜访他人农场
@@ -306,13 +307,24 @@
   "items": [ { "id": "wheat_seed", "name": "小麦种子", "type": "seed" } ],
   "rules": { "steal_cooldown_seconds": 5, "steal_per_visit": 1, "initial_plots": 6,
              "max_plots": 24, "order_ttl_seconds": 86400, "open_order_count": 3,
-             "plot_unlock_base_price": 300, "plot_unlock_growth": 1.5, "plot_unlock_round": 50,
-             "levels": [ { "level": 1, "exp_required": 0, "max_plots": 6 },
-                         { "level": 2, "exp_required": 10, "max_plots": 8 },
-                         { "level": 10, "exp_required": 320, "max_plots": 24 } ] },
-  "server": { "version": "0.1.0-dev" }
+             "max_level": 16,
+             "plot_unlocks": [
+               { "index": 7, "unlock_level": 3, "price": 300 },
+               { "index": 8, "unlock_level": 3, "price": 450 },
+               { "index": 24, "unlock_level": 15, "price": 295600 }
+             ],
+             "levels": [
+               { "level": 1, "cumulative_xp": 0, "xp_to_next": 200, "plot_cap": 6 },
+               { "level": 2, "cumulative_xp": 200, "xp_to_next": 250, "plot_cap": 6 },
+               { "level": 3, "cumulative_xp": 450, "xp_to_next": 310, "plot_cap": 8 },
+               { "level": 16, "cumulative_xp": 21940, "xp_to_next": null, "plot_cap": 24 }
+             ] },
+  "server": { "version": "0.4.0" }
 }
 ```
+
+作物 `unlock_level`：小麦 1、胡萝卜 2、土豆 4、玉米 6、番茄 9、南瓜 12。
+判级只使用 `cumulative_xp`；`xp_to_next` 仅供客户端画进度条。
 
 ## 5. WebSocket 协议
 

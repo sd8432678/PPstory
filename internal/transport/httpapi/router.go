@@ -40,7 +40,7 @@ func NewRouter(d Deps) http.Handler {
 			MaxPlots:             d.Game.MaxPlots,
 			OrderTTLSeconds:      d.Game.OrderTTLSeconds,
 			OpenOrderCount:       d.Game.OpenOrderCount,
-			PlotUnlockPrices:     d.Game.PlotUnlockPrices,
+			PlotUnlocks:          d.Game.PlotUnlocks,
 			MaxLevel:             len(d.Game.Levels),
 			Levels:               d.Game.Levels,
 		},

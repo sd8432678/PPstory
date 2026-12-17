@@ -55,24 +55,24 @@ type Storage struct {
 
 // Game 玩法与经济配置。作物定义放配置而非数据库，便于灰度调参。
 type Game struct {
-	InitialCoins         int64             `json:"initial_coins"`
-	InitialPlots         int               `json:"initial_plots"`
-	MaxPlots             int               `json:"max_plots"`
-	InitialInventory     []domain.ItemQty  `json:"initial_inventory"`
-	StealCooldownSeconds int               `json:"steal_cooldown_seconds"`
-	StealPerVisit        int               `json:"steal_per_visit"`
-	OpenOrderCount       int               `json:"open_order_count"`
-	OrderTTLSeconds      int               `json:"order_ttl_seconds"`
-	OrderQtyMin          int               `json:"order_qty_min"`
-	OrderQtyMax          int               `json:"order_qty_max"`
-	OrderRewardCoinsMin  int64             `json:"order_reward_coins_min"`
-	OrderRewardCoinsMax  int64             `json:"order_reward_coins_max"`
-	OrderRewardExp       int64             `json:"order_reward_exp"`
-	SessionTTLHours      int               `json:"session_ttl_hours"`
-	PlotUnlockPrices     []int64           `json:"plot_unlock_prices"`
-	Levels               []domain.LevelDef `json:"levels"`
-	Crops                []domain.CropDef  `json:"crops"`
-	Items                []domain.ItemDef  `json:"items"`
+	InitialCoins         int64                  `json:"initial_coins"`
+	InitialPlots         int                    `json:"initial_plots"`
+	MaxPlots             int                    `json:"max_plots"`
+	InitialInventory     []domain.ItemQty       `json:"initial_inventory"`
+	StealCooldownSeconds int                    `json:"steal_cooldown_seconds"`
+	StealPerVisit        int                    `json:"steal_per_visit"`
+	OpenOrderCount       int                    `json:"open_order_count"`
+	OrderTTLSeconds      int                    `json:"order_ttl_seconds"`
+	OrderQtyMin          int                    `json:"order_qty_min"`
+	OrderQtyMax          int                    `json:"order_qty_max"`
+	OrderRewardCoinsMin  int64                  `json:"order_reward_coins_min"`
+	OrderRewardCoinsMax  int64                  `json:"order_reward_coins_max"`
+	OrderRewardExp       int64                  `json:"order_reward_exp"`
+	SessionTTLHours      int                    `json:"session_ttl_hours"`
+	PlotUnlocks          []domain.PlotUnlockDef `json:"plot_unlocks"`
+	Levels               []domain.LevelDef      `json:"levels"`
+	Crops                []domain.CropDef       `json:"crops"`
+	Items                []domain.ItemDef       `json:"items"`
 }
 
 // Load 读取配置文件并应用环境变量覆盖。
@@ -159,8 +159,8 @@ func (c *Config) applyDefaults() {
 	if c.Game.StealPerVisit <= 0 {
 		c.Game.StealPerVisit = 1
 	}
-	if len(c.Game.PlotUnlockPrices) == 0 {
-		c.Game.PlotUnlockPrices = defaultPlotUnlockPrices()
+	if len(c.Game.PlotUnlocks) == 0 {
+		c.Game.PlotUnlocks = defaultPlotUnlocks()
 	}
 	if len(c.Game.Levels) == 0 {
 		c.Game.Levels = defaultLevels(c.Game.InitialPlots, c.Game.MaxPlots)
@@ -259,103 +259,133 @@ func (c *Config) Validate() error {
 	if err := validateLevels(c.Game.Levels, c.Game.InitialPlots, c.Game.MaxPlots); err != nil {
 		return err
 	}
-	if err := validatePlotPrices(c.Game.PlotUnlockPrices, c.Game.InitialPlots, c.Game.MaxPlots); err != nil {
+	if err := validatePlotUnlocks(c.Game.PlotUnlocks, c.Game.Levels, c.Game.InitialPlots, c.Game.MaxPlots); err != nil {
 		return err
 	}
+	for _, crop := range c.Game.Crops {
+		if crop.UnlockLevel < 1 || crop.UnlockLevel > len(c.Game.Levels) {
+			return fmt.Errorf("作物 %s 的 unlock_level 必须在 1..%d", crop.ID, len(c.Game.Levels))
+		}
+	}
 	return nil
 }
 
-// defaultPlotUnlockPrices 策划定稿价目，对应第 7..24 块。
-func defaultPlotUnlockPrices() []int64 {
-	return []int64{
-		300, 450, 700, 1000, 1500, 2300, 3400, 5150, 7700,
-		11550, 17300, 25950, 38900, 58400, 87550, 131350, 197050, 295600,
-	}
-}
-
-// defaultLevels 生成 16 级占位表；exp_required 在 XP 曲线定稿前仅用于联调。
+// defaultLevels 策划定稿的 16 级表。判级只用 cumulative_xp，xp_to_next 仅给客户端画进度条。
 func defaultLevels(initial, maxPlots int) []domain.LevelDef {
+	cum := []int64{0, 200, 450, 760, 1150, 1640, 2250, 3015, 3970, 5160, 6650, 8515, 10845, 13755, 17395, 21940}
+	next := []int64{200, 250, 310, 390, 490, 610, 765, 955, 1190, 1490, 1865, 2330, 2910, 3640, 4545}
 	caps := []int{6, 6, 8, 8, 10, 10, 12, 12, 14, 14, 16, 18, 20, 22, 24, 24}
-	exp := []int64{0, 10, 25, 45, 70, 100, 140, 190, 250, 320, 400, 490, 590, 700, 820, 950}
-	levels := make([]domain.LevelDef, 0, len(exp))
-	for i := range exp {
-		plots := caps[i]
-		if plots < initial {
-			plots = initial
+	levels := make([]domain.LevelDef, 0, len(cum))
+	for i := range cum {
+		item := domain.LevelDef{Level: i + 1, CumulativeXP: cum[i], PlotCap: caps[i]}
+		if i < len(next) {
+			v := next[i]
+			item.XPToNext = &v
 		}
-		if plots > maxPlots {
-			plots = maxPlots
-		}
-		levels = append(levels, domain.LevelDef{Level: i + 1, ExpRequired: exp[i], MaxPlots: plots})
+		levels = append(levels, item)
 	}
 	if len(levels) > 0 {
-		levels[0].MaxPlots = initial
-		levels[len(levels)-1].MaxPlots = maxPlots
+		levels[0].PlotCap = initial
+		levels[len(levels)-1].PlotCap = maxPlots
 	}
 	return levels
 }
 
-func validatePlotPrices(prices []int64, initial, maxPlots int) error {
-	want := maxPlots - initial
-	if want <= 0 {
-		return nil
+func defaultPlotUnlocks() []domain.PlotUnlockDef {
+	return []domain.PlotUnlockDef{
+		{Index: 7, UnlockLevel: 3, Price: 300},
+		{Index: 8, UnlockLevel: 3, Price: 450},
+		{Index: 9, UnlockLevel: 5, Price: 700},
+		{Index: 10, UnlockLevel: 5, Price: 1000},
+		{Index: 11, UnlockLevel: 7, Price: 1500},
+		{Index: 12, UnlockLevel: 7, Price: 2300},
+		{Index: 13, UnlockLevel: 9, Price: 3400},
+		{Index: 14, UnlockLevel: 9, Price: 5150},
+		{Index: 15, UnlockLevel: 11, Price: 7700},
+		{Index: 16, UnlockLevel: 11, Price: 11550},
+		{Index: 17, UnlockLevel: 12, Price: 17300},
+		{Index: 18, UnlockLevel: 12, Price: 25950},
+		{Index: 19, UnlockLevel: 13, Price: 38900},
+		{Index: 20, UnlockLevel: 13, Price: 58400},
+		{Index: 21, UnlockLevel: 14, Price: 87550},
+		{Index: 22, UnlockLevel: 14, Price: 131350},
+		{Index: 23, UnlockLevel: 15, Price: 197050},
+		{Index: 24, UnlockLevel: 15, Price: 295600},
 	}
-	if len(prices) != want {
-		return fmt.Errorf("game.plot_unlock_prices 应有 %d 个价格（第 %d..%d 块），实际 %d", want, initial+1, maxPlots, len(prices))
-	}
-	for i, price := range prices {
-		if price <= 0 {
-			return fmt.Errorf("第 %d 块解锁价格必须大于 0", initial+1+i)
-		}
-		if i > 0 && price < prices[i-1] {
-			return fmt.Errorf("第 %d 块解锁价格不能低于前一块", initial+1+i)
-		}
-	}
-	return nil
-}
-
-// defaultLevels 在未配置 levels 时生成 10 级占位表，容量从 initial 均匀增长到 max。
-func defaultLevels(initial, maxPlots int) []domain.LevelDef {
-	exp := []int64{0, 10, 25, 45, 70, 100, 140, 190, 250, 320}
-	levels := make([]domain.LevelDef, 0, len(exp))
-	for i := range exp {
-		plots := initial
-		if len(exp) > 1 && maxPlots > initial {
-			plots = initial + (maxPlots-initial)*i/(len(exp)-1)
-		}
-		levels = append(levels, domain.LevelDef{Level: i + 1, ExpRequired: exp[i], MaxPlots: plots})
-	}
-	if len(levels) > 0 {
-		levels[len(levels)-1].MaxPlots = maxPlots
-	}
-	return levels
 }
 
 func validateLevels(levels []domain.LevelDef, initial, maxPlots int) error {
-	if len(levels) == 0 {
-		return errors.New("game.levels 不能为空")
+	if len(levels) != 16 {
+		return fmt.Errorf("game.levels 必须为 16 级，实际 %d", len(levels))
 	}
-	prevPlots := 0
+	prevCap := 0
 	for i, lv := range levels {
 		if lv.Level != i+1 {
 			return fmt.Errorf("game.levels 等级必须从 1 连续递增，第 %d 行是 %d", i+1, lv.Level)
 		}
-		if lv.ExpRequired < 0 {
-			return fmt.Errorf("level %d 的 exp_required 不能为负", lv.Level)
+		if i == 0 {
+			if lv.CumulativeXP != 0 {
+				return errors.New("level 1 的 cumulative_xp 必须为 0")
+			}
+		} else if lv.CumulativeXP <= levels[i-1].CumulativeXP {
+			return fmt.Errorf("level %d 的 cumulative_xp 必须严格大于上一级", lv.Level)
 		}
-		if i > 0 && lv.ExpRequired < levels[i-1].ExpRequired {
-			return fmt.Errorf("level %d 的 exp_required 必须单调不减", lv.Level)
+		if i < len(levels)-1 {
+			if lv.XPToNext == nil {
+				return fmt.Errorf("level %d 缺少 xp_to_next", lv.Level)
+			}
+			diff := levels[i+1].CumulativeXP - lv.CumulativeXP
+			if *lv.XPToNext != diff {
+				return fmt.Errorf("level %d 的 xp_to_next(%d) 与累计 XP 差值(%d) 不一致", lv.Level, *lv.XPToNext, diff)
+			}
+		} else if lv.XPToNext != nil {
+			return errors.New("最高级的 xp_to_next 必须为 null")
 		}
-		if lv.MaxPlots < prevPlots || lv.MaxPlots > maxPlots {
-			return fmt.Errorf("level %d 的 max_plots 必须在 %d..%d 内且单调不减", lv.Level, prevPlots, maxPlots)
+		if lv.PlotCap < prevCap || lv.PlotCap > maxPlots {
+			return fmt.Errorf("level %d 的 plot_cap 必须在 %d..%d 内且单调不减", lv.Level, prevCap, maxPlots)
 		}
-		prevPlots = lv.MaxPlots
+		prevCap = lv.PlotCap
 	}
-	if levels[0].MaxPlots != initial {
-		return fmt.Errorf("level 1 的 max_plots(%d) 必须等于 initial_plots(%d)", levels[0].MaxPlots, initial)
+	if levels[0].PlotCap != initial {
+		return fmt.Errorf("level 1 的 plot_cap(%d) 必须等于 freePlotCount(%d)", levels[0].PlotCap, initial)
 	}
-	if levels[len(levels)-1].MaxPlots != maxPlots {
-		return fmt.Errorf("最高等级的 max_plots(%d) 必须等于 max_plots(%d)", levels[len(levels)-1].MaxPlots, maxPlots)
+	if levels[len(levels)-1].PlotCap != maxPlots {
+		return fmt.Errorf("最高级的 plot_cap(%d) 必须等于总容量(%d)", levels[len(levels)-1].PlotCap, maxPlots)
+	}
+	return nil
+}
+
+func validatePlotUnlocks(defs []domain.PlotUnlockDef, levels []domain.LevelDef, initial, maxPlots int) error {
+	if initial != 6 || len(defs) != 18 {
+		return fmt.Errorf("freePlotCount 必须为 6、可购买地块必须为 18，实际 %d/%d", initial, len(defs))
+	}
+	if initial+len(defs) != maxPlots {
+		return fmt.Errorf("freePlotCount(%d) + 可购买地块(%d) 必须等于总容量(%d)", initial, len(defs), maxPlots)
+	}
+	prevPrice := int64(0)
+	prevLevel := 0
+	for i, def := range defs {
+		wantIndex := initial + 1 + i
+		if def.Index != wantIndex {
+			return fmt.Errorf("plot_unlocks 第 %d 行地块序号应为 %d，实际 %d", i+1, wantIndex, def.Index)
+		}
+		if def.UnlockLevel < 1 || def.UnlockLevel > len(levels) {
+			return fmt.Errorf("第 %d 块 unlock_level 必须在 1..%d", def.Index, len(levels))
+		}
+		if levels[def.UnlockLevel-1].PlotCap < def.Index {
+			return fmt.Errorf("level %d 的 plot_cap=%d 不足以解锁第 %d 块", def.UnlockLevel, levels[def.UnlockLevel-1].PlotCap, def.Index)
+		}
+		if def.Price <= 0 {
+			return fmt.Errorf("第 %d 块解锁价格必须大于 0", def.Index)
+		}
+		if def.Price < prevPrice {
+			return fmt.Errorf("第 %d 块解锁价格不能低于前一块", def.Index)
+		}
+		if def.UnlockLevel < prevLevel {
+			return fmt.Errorf("第 %d 块 unlock_level 不能低于前一块", def.Index)
+		}
+		prevPrice = def.Price
+		prevLevel = def.UnlockLevel
 	}
 	return nil
 }

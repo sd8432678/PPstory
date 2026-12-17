@@ -103,6 +103,9 @@ CONSTRAINT fk_plots_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON 
 ```
 
 - 账号创建时把 `0..max_plots-1` 全部预置，避免运行期插行与索引分裂；未解锁行 `unlocked=0`。
+- `levels` 表字段：`level / cumulative_xp / xp_to_next / plot_cap`；判级只用 `cumulative_xp`，最高级 `xp_to_next=NULL`。
+- 地块购买配置：`index(7..24) / unlock_level / price`；购买要求 `plot_count < 当前等级 plot_cap`、`level >= unlock_level`、金币足够。
+- 作物解锁等级：小麦 1、胡萝卜 2、土豆 4、玉米 6、番茄 9、南瓜 12。
 - 按 `account_id` 聚簇读取整块农场，读放大可控。
 - 注意：如果以后调大 `max_plots`，需要写迁移给存量账号补地块行。
 
@@ -191,7 +194,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ppstory.* TO 'ppstory'@'%';
 | 好友/拜访关系 | 无，邻居列表临时返回其他玩家 | 新增 `friendships(account_id, friend_id, status, created_at)` |
 | 支付订单 | 未实现 | 独立 `pay_orders` 表，渠道单号唯一，回调幂等发货，不复用游戏订单 |
 | 道具/作物配置 | 配置文件 | 后续可入库并加版本，或接配置中心 |
-| 地块解锁 | 已实现：6 格初始 + 18 格等级/金币解锁，见 `levels` 表与 0003 迁移 | 价格公式在服务端，配置仅存基准值 |
+| 地块解锁 | 已实现：6 格初始 + 18 格等级/金币解锁，见 `levels` 表、`plot_unlocks` 配置与 0003/0005 迁移 | 价格与门槛均在服务端配置，客户端只读下发值 |
 | 偷菜冷却 | 已迁移 Redis（`SET NX EX`） | 多实例共享，无需额外表 |
 | 数据归档 | 无 | 偷菜流水按月归档/分区，避免无限增长 |
 | 软删除/合规 | 无 | 账号注销需脱敏 device_id、保留必要流水 |

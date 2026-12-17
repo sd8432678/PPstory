@@ -55,7 +55,7 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 	}, orderSvc, mc, time.Hour)
 	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
 		StealCooldown: 5 * time.Second, StealPerVisit: 1,
-		Levels: testLevels, UnlockPrices: testPrices,
+		Levels: testLevels, PlotUnlocks: testUnlocks,
 	}, mc)
 
 	router := NewRouter(Deps{
@@ -63,7 +63,7 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 		Game: config.Game{
 			StealCooldownSeconds: 5, StealPerVisit: 1, InitialPlots: 6, MaxPlots: 24,
 			OrderTTLSeconds: 3600, OpenOrderCount: 3,
-			PlotUnlockPrices: testPrices, Levels: testLevels,
+			PlotUnlocks: testUnlocks, Levels: testLevels,
 		},
 		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Version:        "test",
@@ -77,27 +77,43 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 }
 
 var testLevels = []domain.LevelDef{
-	{Level: 1, ExpRequired: 0, MaxPlots: 6},
-	{Level: 2, ExpRequired: 10, MaxPlots: 6},
-	{Level: 3, ExpRequired: 25, MaxPlots: 8},
-	{Level: 4, ExpRequired: 45, MaxPlots: 8},
-	{Level: 5, ExpRequired: 70, MaxPlots: 10},
-	{Level: 6, ExpRequired: 100, MaxPlots: 10},
-	{Level: 7, ExpRequired: 140, MaxPlots: 12},
-	{Level: 8, ExpRequired: 190, MaxPlots: 12},
-	{Level: 9, ExpRequired: 250, MaxPlots: 14},
-	{Level: 10, ExpRequired: 320, MaxPlots: 14},
-	{Level: 11, ExpRequired: 400, MaxPlots: 16},
-	{Level: 12, ExpRequired: 490, MaxPlots: 18},
-	{Level: 13, ExpRequired: 590, MaxPlots: 20},
-	{Level: 14, ExpRequired: 700, MaxPlots: 22},
-	{Level: 15, ExpRequired: 820, MaxPlots: 24},
-	{Level: 16, ExpRequired: 950, MaxPlots: 24},
+	{Level: 1, CumulativeXP: 0, PlotCap: 6},
+	{Level: 2, CumulativeXP: 200, PlotCap: 6},
+	{Level: 3, CumulativeXP: 450, PlotCap: 8},
+	{Level: 4, CumulativeXP: 760, PlotCap: 8},
+	{Level: 5, CumulativeXP: 1150, PlotCap: 10},
+	{Level: 6, CumulativeXP: 1640, PlotCap: 10},
+	{Level: 7, CumulativeXP: 2250, PlotCap: 12},
+	{Level: 8, CumulativeXP: 3015, PlotCap: 12},
+	{Level: 9, CumulativeXP: 3970, PlotCap: 14},
+	{Level: 10, CumulativeXP: 5160, PlotCap: 14},
+	{Level: 11, CumulativeXP: 6650, PlotCap: 16},
+	{Level: 12, CumulativeXP: 8515, PlotCap: 18},
+	{Level: 13, CumulativeXP: 10845, PlotCap: 20},
+	{Level: 14, CumulativeXP: 13755, PlotCap: 22},
+	{Level: 15, CumulativeXP: 17395, PlotCap: 24},
+	{Level: 16, CumulativeXP: 21940, PlotCap: 24},
 }
 
-var testPrices = []int64{
-	300, 450, 700, 1000, 1500, 2300, 3400, 5150, 7700,
-	11550, 17300, 25950, 38900, 58400, 87550, 131350, 197050, 295600,
+var testUnlocks = []domain.PlotUnlockDef{
+	{Index: 7, UnlockLevel: 3, Price: 300},
+	{Index: 8, UnlockLevel: 3, Price: 450},
+	{Index: 9, UnlockLevel: 5, Price: 700},
+	{Index: 10, UnlockLevel: 5, Price: 1000},
+	{Index: 11, UnlockLevel: 7, Price: 1500},
+	{Index: 12, UnlockLevel: 7, Price: 2300},
+	{Index: 13, UnlockLevel: 9, Price: 3400},
+	{Index: 14, UnlockLevel: 9, Price: 5150},
+	{Index: 15, UnlockLevel: 11, Price: 7700},
+	{Index: 16, UnlockLevel: 11, Price: 11550},
+	{Index: 17, UnlockLevel: 12, Price: 17300},
+	{Index: 18, UnlockLevel: 12, Price: 25950},
+	{Index: 19, UnlockLevel: 13, Price: 38900},
+	{Index: 20, UnlockLevel: 13, Price: 58400},
+	{Index: 21, UnlockLevel: 14, Price: 87550},
+	{Index: 22, UnlockLevel: 14, Price: 131350},
+	{Index: 23, UnlockLevel: 15, Price: 197050},
+	{Index: 24, UnlockLevel: 15, Price: 295600},
 }
 
 func doRequest(t *testing.T, method, url, token, idemKey string, body any) (int, envelope) {

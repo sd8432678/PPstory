@@ -26,15 +26,15 @@ type api struct {
 
 // gameRules catalog 接口下发的规则参数。
 type gameRules struct {
-	StealCooldownSeconds int               `json:"steal_cooldown_seconds"`
-	StealPerVisit        int               `json:"steal_per_visit"`
-	InitialPlots         int               `json:"initial_plots"`
-	MaxPlots             int               `json:"max_plots"`
-	OrderTTLSeconds      int               `json:"order_ttl_seconds"`
-	OpenOrderCount       int               `json:"open_order_count"`
-	PlotUnlockPrices     []int64           `json:"plot_unlock_prices"`
-	MaxLevel             int               `json:"max_level"`
-	Levels               []domain.LevelDef `json:"levels"`
+	StealCooldownSeconds int                    `json:"steal_cooldown_seconds"`
+	StealPerVisit        int                    `json:"steal_per_visit"`
+	InitialPlots         int                    `json:"initial_plots"`
+	MaxPlots             int                    `json:"max_plots"`
+	OrderTTLSeconds      int                    `json:"order_ttl_seconds"`
+	OpenOrderCount       int                    `json:"open_order_count"`
+	PlotUnlocks          []domain.PlotUnlockDef `json:"plot_unlocks"`
+	MaxLevel             int                    `json:"max_level"`
+	Levels               []domain.LevelDef      `json:"levels"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, env protocol.Envelope) {
