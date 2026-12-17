@@ -28,7 +28,8 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _newbie_progress: Label = %NewbieProgress
 @onready var _newbie_bar: ProgressBar = %NewbieBar
 @onready var _neighbor_panel: PanelContainer = %NeighborPanel
-@onready var _neighbor_edit: LineEdit = %NeighborEdit
+@onready var _neighbor_list: VBoxContainer = %NeighborList
+@onready var _neighbor_status: Label = %NeighborStatus
 @onready var _plant_button: Button = %PlantBtn
 @onready var _harvest_button: Button = %HarvestBtn
 @onready var _steal_button: Button = %StealBtn
@@ -40,6 +41,7 @@ enum Mode { MY_FARM, NEIGHBOR }
 
 var _mode: Mode = Mode.MY_FARM
 var _neighbor_id: String = ""
+var _neighbor_name: String = ""
 var _farm: Dictionary = {}
 var _player: Dictionary = {}
 var _busy: bool = false
@@ -67,7 +69,7 @@ func _ready() -> void:
 	%InventoryBtn.pressed.connect(_on_inventory_pressed)
 	%NeighborBtn.pressed.connect(_on_neighbor_pressed)
 	%LogoutBtn.pressed.connect(_on_logout_pressed)
-	%LoadNeighborBtn.pressed.connect(_on_load_neighbor_pressed)
+	%NeighborRefreshBtn.pressed.connect(_refresh_neighbors)
 	%CancelNeighborBtn.pressed.connect(func() -> void: _neighbor_panel.visible = false)
 	%UnlockCancelBtn.pressed.connect(func() -> void: _unlock_panel.visible = false)
 	_unlock_confirm.pressed.connect(_on_unlock_confirm_pressed)
@@ -83,6 +85,7 @@ func _ready() -> void:
 	_neighbor_panel.visible = false
 	_unlock_panel.visible = false
 	_ws_label.text = Ws.status_text()
+	_ws_label.visible = not Ws.is_open()
 	_update_action_bar()
 
 	if not Net.is_logged_in():
@@ -98,6 +101,7 @@ func _process(delta: float) -> void:
 			_toast_label.visible = false
 
 	_ws_label.text = Ws.status_text()
+	_ws_label.visible = not Ws.is_open()
 
 	# 倒计时只用 server_time 校准后的时间；每秒推进一次成熟判定与文案
 	var second := int(Net.server_now_ms() / 1000)
@@ -180,10 +184,9 @@ func _apply_farm(farm: Dictionary) -> void:
 		if str(player.get("id", "")) == "":
 			player = Net.player
 		_player = player
-		_player_label.text = "%s · Lv.%d（%s）" % [
+		_player_label.text = "%s · Lv.%d" % [
 			str(player.get("name", "农夫")),
 			int(player.get("level", 1)),
-			str(player.get("id", "-")),
 		]
 		_gold_label.text = "金币 %d · 地块 %d/%d" % [
 			int(player.get("coins", 0)),
@@ -405,23 +408,55 @@ func _on_items_sold(player: Dictionary) -> void:
 
 func _on_neighbor_pressed() -> void:
 	_neighbor_panel.visible = true
-	_neighbor_edit.grab_focus()
+	await _refresh_neighbors()
 
-func _on_load_neighbor_pressed() -> void:
-	var target := _neighbor_edit.text.strip_edges()
-	if target == "":
-		_toast("请输入邻居账号 ID")
+## 邻居推荐：直接读服务端列表，客户端不暴露账号 ID
+func _refresh_neighbors() -> void:
+	for child in _neighbor_list.get_children():
+		child.queue_free()
+	_neighbor_status.text = "加载中…"
+	var result: Dictionary = await Net.fetch_players()
+	if not bool(result.get("ok", false)):
+		_neighbor_status.text = "邻居列表加载失败：" + str(result.get("msg", ""))
 		return
-	if target == str(Net.player.get("id", "")):
+	var my_id := str(_player.get("id", Net.player.get("id", "")))
+	var rows := 0
+	for player_any in Protocol.players(result.get("data", {})):
+		var neighbor: Dictionary = player_any
+		if str(neighbor.get("id", "")) == "" or str(neighbor.get("id", "")) == my_id:
+			continue
+		_neighbor_list.add_child(_make_neighbor_row(neighbor))
+		rows += 1
+	_neighbor_status.text = "推荐 %d 位邻居 · 点击「去串门」查看对方农场" % rows if rows > 0 else "暂时没有其他玩家，稍后再来"
+
+func _make_neighbor_row(neighbor: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var label := Label.new()
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.text = "%s · Lv.%d · 地块 %d" % [
+		str(neighbor.get("name", "农夫")), int(neighbor.get("level", 1)), int(neighbor.get("plot_count", 0)),
+	]
+	row.add_child(label)
+	var visit := Button.new()
+	visit.text = "去串门"
+	visit.pressed.connect(_on_neighbor_chosen.bind(neighbor))
+	row.add_child(visit)
+	return row
+
+func _on_neighbor_chosen(neighbor: Dictionary) -> void:
+	var target := str(neighbor.get("id", ""))
+	if target == "" or target == str(Net.player.get("id", "")):
 		_toast("不能偷自己的菜")
 		return
 	_neighbor_panel.visible = false
 	_mode = Mode.NEIGHBOR
 	_neighbor_id = target
+	_neighbor_name = str(neighbor.get("name", "邻居"))
 	%NewbiePanel.visible = false
 	_grid.clear_selection()
 	await _load_farm(target)
-	_toast("已进入邻居农场")
+	_toast("已进入 %s 的农场" % str(neighbor.get("name", "邻居")))
 
 func _on_back_pressed() -> void:
 	await _enter_my_farm()
@@ -485,6 +520,7 @@ func _go_login() -> void:
 
 func _on_ws_connected(reconnected: bool) -> void:
 	_ws_label.text = Ws.status_text()
+	_ws_label.visible = not Ws.is_open()
 	if not reconnected:
 		return
 	# 推送队列可能丢弃事件，重连成功必须按文档做全量校准
@@ -496,6 +532,7 @@ func _on_ws_connected(reconnected: bool) -> void:
 
 func _on_ws_disconnected() -> void:
 	_ws_label.text = Ws.status_text()
+	_ws_label.visible = not Ws.is_open()
 
 func _on_ws_event(type: String, data: Dictionary) -> void:
 	match type:
@@ -535,10 +572,9 @@ func _merge_player(player_data: Variant) -> void:
 		_apply_player_labels()
 
 func _apply_player_labels() -> void:
-	_player_label.text = "%s · Lv.%d（%s）" % [
+	_player_label.text = "%s · Lv.%d" % [
 		str(_player.get("name", "农夫")),
 		int(_player.get("level", 1)),
-		str(_player.get("id", "-")),
 	]
 	_gold_label.text = "金币 %d · 地块 %d/%d" % [
 		int(_player.get("coins", 0)),
@@ -592,7 +628,7 @@ func _update_action_bar() -> void:
 	_steal_button.disabled = _busy or not stealable
 
 	if in_neighbor:
-		_hint_label.text = "偷菜模式：邻居 %s · 仅成熟的未偷地块可偷" % _neighbor_id
+		_hint_label.text = "偷菜模式：%s · 仅成熟的未偷地块可偷" % _neighbor_name
 	elif locked:
 		_hint_label.text = "锁定地块：点击可查看解锁条件并购买"
 	else:

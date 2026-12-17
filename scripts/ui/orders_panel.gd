@@ -1,8 +1,12 @@
 extends Control
-## 订单面板：读取 v1 订单列表并交付（需求文案与可交付状态由 Protocol 归一化）。
+## 订单面板：按「可交付 / 筹备中 / 已结束」分组展示，已交付与过期订单置灰。
 
 signal order_delivered
 ## 交付成功：由农场场景刷新金币/仓库
+
+const GROUP_DELIVER := "deliver"
+const GROUP_PENDING := "pending"
+const GROUP_CLOSED := "closed"
 
 @onready var _list: VBoxContainer = %OrderList
 @onready var _status: Label = %OrderStatus
@@ -22,11 +26,40 @@ func refresh() -> void:
 		return
 
 	var orders := Protocol.orders(result.get("data", {}))
-	_status.text = "共 %d 个订单" % orders.size() if not orders.is_empty() else "暂无订单"
-	for order_any in orders:
-		_list.add_child(_make_row(order_any))
+	if orders.is_empty():
+		_status.text = "暂无订单"
+		return
 
-func _make_row(order: Dictionary) -> Control:
+	var deliver: Array = []
+	var pending: Array = []
+	var closed: Array = []
+	for order_any in orders:
+		var order: Dictionary = order_any
+		var status := str(order.get("status", "open"))
+		if status != "open":
+			closed.append(order)
+		elif bool(order.get("can_complete", false)):
+			deliver.append(order)
+		else:
+			pending.append(order)
+
+	_status.text = "可交付 %d · 筹备中 %d · 已结束 %d" % [deliver.size(), pending.size(), closed.size()]
+	_add_group("可交付", deliver, GROUP_DELIVER)
+	_add_group("筹备中", pending, GROUP_PENDING)
+	_add_group("已交付 / 已过期", closed, GROUP_CLOSED)
+
+func _add_group(title: String, orders: Array, kind: String) -> void:
+	if orders.is_empty():
+		return
+	var header := Label.new()
+	header.text = "%s（%d）" % [title, orders.size()]
+	header.add_theme_font_size_override("font_size", 15)
+	header.add_theme_color_override("font_color", Color(0.960784, 0.85098, 0.462745, 1) if kind == GROUP_DELIVER else Color(0.78, 0.8, 0.74, 1))
+	_list.add_child(header)
+	for order_any in orders:
+		_list.add_child(_make_row(order_any, kind))
+
+func _make_row(order: Dictionary, kind: String) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 
@@ -36,12 +69,20 @@ func _make_row(order: Dictionary) -> Control:
 	row.add_child(label)
 
 	var order_id := str(order.get("id", ""))
-	var status := str(order.get("status", "open"))
-	var submit := Button.new()
-	submit.text = "已交付" if status == "completed" else "交付"
-	submit.disabled = order_id == "" or status != "open" or not bool(order.get("can_complete", false))
-	submit.pressed.connect(_on_submit_pressed.bind(order_id, submit))
-	row.add_child(submit)
+	var button := Button.new()
+	match kind:
+		GROUP_DELIVER:
+			button.text = "交付"
+			button.add_theme_color_override("font_color", Color(0.65098, 0.85098, 0.509804, 1))
+			button.pressed.connect(_on_submit_pressed.bind(order_id, button))
+		GROUP_PENDING:
+			button.text = "材料不足"
+			button.disabled = true
+		_:
+			button.text = "已交付" if str(order.get("status", "")) == "completed" else "已过期"
+			button.disabled = true
+			row.modulate = Color(1, 1, 1, 0.5)
+	row.add_child(button)
 	return row
 
 func _on_submit_pressed(order_id: String, button: Button) -> void:

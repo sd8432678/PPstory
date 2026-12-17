@@ -64,13 +64,13 @@ func is_open() -> bool:
 func status_text() -> String:
 	match _state:
 		State.OPEN:
-			return "WS 已连接"
+			return "已连接"
 		State.CONNECTING:
-			return "WS 连接中…"
+			return "连接中…"
 		State.WAITING_RECONNECT:
-			return "WS 重连中（%d）" % int(ceilf(_wait_left))
+			return "网络中断，正在重连…"
 		_:
-			return "WS 未连接"
+			return "未连接"
 
 func _process(delta: float) -> void:
 	if _state == State.IDLE:

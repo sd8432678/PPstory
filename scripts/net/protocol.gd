@@ -272,6 +272,23 @@ static func newbie(data: Dictionary) -> Dictionary:
 		"current": current,
 	}
 
+## 邻居列表（/players，临时实现）：[{id, name, level, plot_count}]
+static func players(data: Dictionary) -> Array:
+	var result: Array = []
+	var raw_items: Variant = data.get("items", [])
+	if typeof(raw_items) == TYPE_ARRAY:
+		for item_any in raw_items:
+			if typeof(item_any) != TYPE_DICTIONARY:
+				continue
+			var item: Dictionary = item_any
+			result.append({
+				"id": str(item.get("id", "")),
+				"name": str(item.get("nickname", "农夫")),
+				"level": int(item.get("level", 1)),
+				"plot_count": int(item.get("plot_count", 0)),
+			})
+	return result
+
 ## 目录：等级表、物品类型、产物售价（客户端只做展示，价格仍以服务端计算为准）
 static func catalog(data: Dictionary) -> Dictionary:
 	var levels: Array = []

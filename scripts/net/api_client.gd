@@ -28,6 +28,7 @@ const PATH_SEED_BUY := "/api/v1/shop/seeds/buy"
 const PATH_NEWBIE := "/api/v1/newbie"
 const PATH_INVENTORY := "/api/v1/inventory"
 const PATH_SELL := "/api/v1/warehouse/sell"
+const PATH_PLAYERS := "/api/v1/players"
 
 var base_url: String = DEFAULT_BASE_URL
 var request_timeout: float = 10.0
@@ -144,6 +145,10 @@ func fetch_inventory() -> Dictionary:
 ## 出售仓库产物：{item_id, qty}，单价与总额由服务端计算
 func sell_item(item_id: String, qty: int) -> Dictionary:
 	return await _request(HTTPClient.METHOD_POST, PATH_SELL, {"item_id": item_id, "qty": qty})
+
+## 邻居列表（服务端临时实现，供推荐列表使用）
+func fetch_players() -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, PATH_PLAYERS)
 
 # ---------------------------------------------------------------- 内部实现
 

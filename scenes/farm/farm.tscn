@@ -58,9 +58,9 @@ text = "金币 0"
 [node name="WsLabel" type="Label" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.65098, 0.780392, 0.509804, 1)
+theme_override_colors/font_color = Color(0.905882, 0.6, 0.478431, 1)
 theme_override_font_sizes/font_size = 14
-text = "WS 未连接"
+text = "连接中…"
 
 [node name="Spacer" type="Control" parent="HUD/Root/TopBar/Margin/HBox"]
 layout_mode = 2
@@ -193,10 +193,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -250.0
-offset_top = -120.0
-offset_right = 250.0
-offset_bottom = 40.0
+offset_left = -260.0
+offset_top = -190.0
+offset_right = 260.0
+offset_bottom = 190.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -209,37 +209,44 @@ theme_override_constants/margin_bottom = 14
 
 [node name="VBox" type="VBoxContainer" parent="HUD/Root/NeighborPanel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="Title" type="Label" parent="HUD/Root/NeighborPanel/Margin/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "偷菜：输入邻居账号 ID"
+text = "邻居推荐"
 
-[node name="NeighborEdit" type="LineEdit" parent="HUD/Root/NeighborPanel/Margin/VBox"]
+[node name="NeighborStatus" type="Label" parent="HUD/Root/NeighborPanel/Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-placeholder_text = "例如 acc_5b45..."
+theme_override_colors/font_color = Color(0.780392, 0.8, 0.74, 1)
+theme_override_font_sizes/font_size = 13
+text = "选择一位邻居去串门"
+
+[node name="Scroll" type="ScrollContainer" parent="HUD/Root/NeighborPanel/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="NeighborList" type="VBoxContainer" parent="HUD/Root/NeighborPanel/Margin/VBox/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
 
 [node name="Buttons" type="HBoxContainer" parent="HUD/Root/NeighborPanel/Margin/VBox"]
 layout_mode = 2
+alignment = 2
 theme_override_constants/separation = 10
 
-[node name="LoadNeighborBtn" type="Button" parent="HUD/Root/NeighborPanel/Margin/VBox/Buttons"]
+[node name="NeighborRefreshBtn" type="Button" parent="HUD/Root/NeighborPanel/Margin/VBox/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "加载邻居农场"
+text = "换一批"
 
 [node name="CancelNeighborBtn" type="Button" parent="HUD/Root/NeighborPanel/Margin/VBox/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "取消"
-
-[node name="Note" type="Label" parent="HUD/Root/NeighborPanel/Margin/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "按 v1 拜访接口 GET /api/v1/farms/{account_id} 读取对方农场。"
-autowrap_mode = 3
+text = "关闭"
 
 [node name="UnlockPanel" type="PanelContainer" parent="HUD/Root"]
 unique_name_in_owner = true

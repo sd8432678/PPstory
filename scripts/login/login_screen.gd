@@ -5,13 +5,11 @@ const FARM_SCENE := "res://scenes/farm/farm.tscn"
 
 @onready var _server_edit: LineEdit = %ServerEdit
 @onready var _nick_edit: LineEdit = %NickEdit
-@onready var _device_label: Label = %DeviceLabel
 @onready var _login_button: Button = %LoginBtn
 @onready var _status_label: Label = %StatusLabel
 
 func _ready() -> void:
 	_server_edit.text = Net.base_url
-	_device_label.text = "设备号：%s" % Net.device_id
 	_login_button.pressed.connect(_on_login_pressed)
 	_nick_edit.text_submitted.connect(func(_text: String) -> void: _on_login_pressed())
 

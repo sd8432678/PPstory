@@ -38,16 +38,16 @@ theme_override_constants/separation = 10
 [node name="Title" type="Label" parent="Center/Panel/Margin/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 26
-text = "PPstory · 农场（阶段 1）"
+text = "PPstory 农场"
 
 [node name="Subtitle" type="Label" parent="Center/Panel/Margin/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "Godot 4.5.1 · 等距 144×84 · 4 列 × 6 行 · 占位 UI 与占位美术"
+text = "种下今天，收获明天"
 
 [node name="ServerLabel" type="Label" parent="Center/Panel/Margin/VBox"]
 layout_mode = 2
-text = "服务端地址"
+text = "服务器"
 
 [node name="ServerEdit" type="LineEdit" parent="Center/Panel/Margin/VBox"]
 unique_name_in_owner = true
@@ -64,12 +64,6 @@ unique_name_in_owner = true
 layout_mode = 2
 placeholder_text = "农夫"
 
-[node name="DeviceLabel" type="Label" parent="Center/Panel/Margin/VBox"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "设备号：—"
-
 [node name="LoginBtn" type="Button" parent="Center/Panel/Margin/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 40)
@@ -80,11 +74,5 @@ text = "游客登录"
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "按服务端 v1 协议游客登录（设备号即账号）"
-autowrap_mode = 3
-
-[node name="Note" type="Label" parent="Center/Panel/Margin/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "美术：地块与作物已接入批次 1 正式资源；UI 图标与角色帧待后续批次。"
+text = "输入昵称即可开始，进度自动保存"
 autowrap_mode = 3
