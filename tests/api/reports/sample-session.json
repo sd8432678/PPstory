@@ -1,0 +1,334 @@
+[
+  {
+    "step": "A 登录",
+    "http_status": 200,
+    "code": 0,
+    "msg": "ok",
+    "data": {
+      "uid": "u_b851fab0a2",
+      "token": "u_b851fab0a2.1797496777.2038ec5dc827af336b18952a",
+      "nickname": "A",
+      "level": 1,
+      "exp": 0,
+      "coins": 100,
+      "is_new": true,
+      "server_time": 1797496777
+    }
+  },
+  {
+    "step": "B 登录",
+    "http_status": 200,
+    "code": 0,
+    "msg": "ok",
+    "data": {
+      "uid": "u_5e7d29e8b9",
+      "token": "u_5e7d29e8b9.1797496777.3d01d42df6d841109632aecb",
+      "nickname": "B",
+      "level": 1,
+      "exp": 0,
+      "coins": 100,
+      "is_new": true,
+      "server_time": 1797496777
+    }
+  },
+  {
+    "step": "A 播种小麦 plot1",
+    "http_status": 200,
+    "code": 0,
+    "msg": "ok",
+    "data": {
+      "plot": {
+        "plot_id": 1,
+        "state": "growing",
+        "crop_id": 1,
+        "planted_at": 1797496777,
+        "mature_at": 1797496837,
+        "remaining_seconds": 60,
+        "remaining_yield": 0,
+        "stolen": 0
+      },
+      "cost": 10,
+      "coins": 90,
+      "server_time": 1797496777
+    }
+  },
+  {
+    "step": "61s 后 A 收获 plot1",
+    "http_status": 200,
+    "code": 0,
+    "msg": "ok",
+    "data": {
+      "plot_id": 1,
+      "crop_id": 1,
+      "amount": 3,
+      "exp_gain": 2,
+      "exp": 2,
+      "level": 1,
+      "coins": 90,
+      "inventory": [
+        {
+          "crop_id": 1,
+          "qty": 3
+        }
+      ]
+    }
+  },
+  {
+    "step": "A 交付订单1(小麦x3)",
+    "http_status": 200,
+    "code": 0,
+    "msg": "ok",
+    "data": {
+      "order_id": 1,
+      "status": "delivered",
+      "reward_coins": 50,
+      "reward_exp": 10,
+      "coins": 140,
+      "exp": 12,
+      "level": 1
+    }
+  },
+  {
+    "step": "A 再次收获 plot1(新rid)",
+    "http_status": 409,
+    "code": 2003,
+    "msg": "地块为空，无可收获作物",
+    "data": {}
+  },
+  {
+    "step": "A 播种 plot2 无 request_id",
+    "http_status": 400,
+    "code": 1002,
+    "msg": "request_id 必填",
+    "data": {}
+  },
+  {
+    "step": "A 收获 plot2",
+    "http_status": 200,
+    "code": 0,
+    "msg": "ok",
+    "data": {
+      "plot_id": 2,
+      "crop_id": 1,
+      "amount": 3,
+      "exp_gain": 2,
+      "exp": 14,
+      "level": 1,
+      "coins": 130,
+      "inventory": [
+        {
+          "crop_id": 1,
+          "qty": 3
+        }
+      ]
+    }
+  },
+  {
+    "step": "A 出售 2 小麦",
+    "http_status": 200,
+    "code": 0,
+    "msg": "ok",
+    "data": {
+      "crop_id": 1,
+      "qty": 2,
+      "unit_price": 8,
+      "coins_gained": 16,
+      "coins": 146
+    }
+  },
+  {
+    "step": "A 个人信息",
+    "http_status": 200,
+    "code": 0,
+    "data": {
+      "uid": "u_b851fab0a2",
+      "nickname": "A",
+      "level": 1,
+      "exp": 14,
+      "next_level_exp": 20,
+      "coins": 146,
+      "steal_count_today": 0,
+      "steal_daily_limit": 5,
+      "server_time": 1797496900
+    }
+  },
+  {
+    "step": "A 偷 B plot1",
+    "http_status": 200,
+    "code": 0,
+    "msg": "ok",
+    "data": {
+      "target_uid": "u_5e7d29e8b9",
+      "plot_id": 1,
+      "crop_id": 1,
+      "amount": 1,
+      "remaining_stealable": 0,
+      "steal_count_today": 1,
+      "steal_daily_limit": 5,
+      "cooldown_seconds": 30
+    }
+  },
+  {
+    "step": "A 用同一 rid 重放偷菜",
+    "http_status": 200,
+    "code": 0,
+    "msg": "ok",
+    "data": {
+      "target_uid": "u_5e7d29e8b9",
+      "plot_id": 1,
+      "crop_id": 1,
+      "amount": 1,
+      "remaining_stealable": 0,
+      "steal_count_today": 1,
+      "steal_daily_limit": 5,
+      "cooldown_seconds": 30,
+      "replayed": true
+    }
+  },
+  {
+    "step": "A 立即偷 B plot2(冷却中)",
+    "http_status": 429,
+    "code": 2011,
+    "msg": "偷菜冷却中",
+    "data": {
+      "retry_after": 30
+    }
+  },
+  {
+    "step": "A 偷自己",
+    "http_status": 409,
+    "code": 2012,
+    "msg": "不能偷自己的菜",
+    "data": {}
+  },
+  {
+    "step": "A 查看 B 地块剩余",
+    "http_status": 200,
+    "code": 0,
+    "data": {
+      "uid": "u_5e7d29e8b9",
+      "plots": [
+        {
+          "plot_id": 1,
+          "state": "mature",
+          "crop_id": 1,
+          "planted_at": 1797496900,
+          "mature_at": 1797496960,
+          "remaining_seconds": 0,
+          "remaining_yield": 2,
+          "stolen": 1
+        },
+        {
+          "plot_id": 2,
+          "state": "mature",
+          "crop_id": 1,
+          "planted_at": 1797496900,
+          "mature_at": 1797496960,
+          "remaining_seconds": 0,
+          "remaining_yield": 3,
+          "stolen": 0
+        },
+        {
+          "plot_id": 3,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 4,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 5,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 6,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 7,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 8,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 9,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 10,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 11,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        },
+        {
+          "plot_id": 12,
+          "state": "empty",
+          "crop_id": null,
+          "planted_at": null,
+          "mature_at": null,
+          "remaining_seconds": 0,
+          "remaining_yield": 0,
+          "stolen": 0
+        }
+      ]
+    }
+  }
+]
