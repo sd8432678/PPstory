@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ylxd0gmd1fy3"
-path="res://.godot/imported/crop_cabbage_s4.png-5a4296fb1cbcbdc2ce596662f292d75a.ctex"
+uid="uid://b355jutneni3w"
+path="res://.godot/imported/crop_potato_s4.png-5df3f10f52387c46648c762d5af119e5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/crops/crop_cabbage_s4.png"
-dest_files=["res://.godot/imported/crop_cabbage_s4.png-5a4296fb1cbcbdc2ce596662f292d75a.ctex"]
+source_file="res://assets/art/crops/crop_potato_s4.png"
+dest_files=["res://.godot/imported/crop_potato_s4.png-5df3f10f52387c46648c762d5af119e5.ctex"]
 
 [params]
 
@@ -31,7 +31,7 @@ process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
 process/channel_remap/alpha=3
-process/fix_alpha_border=false
+process/fix_alpha_border=true
 process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false

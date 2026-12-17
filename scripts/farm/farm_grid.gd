@@ -14,9 +14,9 @@ const ATLAS_PLOW_B := Vector2i(1, 0)
 const ATLAS_GRASS_A := Vector2i(4, 0)
 const ATLAS_GRASS_B := Vector2i(5, 0)
 
-## 作物帧：128×160，底部基线 (64,157)，交付统一缩放 0.398
+## 作物帧：128×160，底部锚点 (64,156)，交付统一缩放 0.398
 const CROP_SCALE := 0.398
-const CROP_OFFSET := Vector2(-64.0, -157.0)
+const CROP_OFFSET := Vector2(-64.0, -156.0)
 const CROP_STAGE_COUNT := 4
 const CROP_STAGES := {
 	"wheat": [
@@ -49,14 +49,14 @@ const CROP_STAGES := {
 		preload("res://assets/art/crops/crop_pumpkin_s3.png"),
 		preload("res://assets/art/crops/crop_pumpkin_s4.png"),
 	],
-	"cabbage": [
-		preload("res://assets/art/crops/crop_cabbage_s1.png"),
-		preload("res://assets/art/crops/crop_cabbage_s2.png"),
-		preload("res://assets/art/crops/crop_cabbage_s3.png"),
-		preload("res://assets/art/crops/crop_cabbage_s4.png"),
+	"potato": [
+		preload("res://assets/art/crops/crop_potato_s1.png"),
+		preload("res://assets/art/crops/crop_potato_s2.png"),
+		preload("res://assets/art/crops/crop_potato_s3.png"),
+		preload("res://assets/art/crops/crop_potato_s4.png"),
 	],
 }
-## 服务端有、批次 1 未交付的作物（potato）先用小麦帧兜底，待美术补图后替换
+## 服务端存在但美术未交付的作物才走兜底；0.4.1 的 6 种作物均已覆盖
 const CROP_FALLBACK := "wheat"
 
 @export var columns: int = 4

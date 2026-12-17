@@ -85,9 +85,12 @@ token 失效时 `/ws` 返回 401；客户端已改为“未登录不建连、重
 
 `docs/api.md`（0.3.0）仍写 wheat 20s、carrot 45s 等旧值。客户端只用 `ripe_at` / `remain_seconds` 倒计时，不硬编码生长时间，因此不受影响；但数值验收需要文档同步。
 
-## P2-4 美术与服务端作物清单不一致
+## P2-4 作物清单已对齐（美术 `bdec17d`）
 
-美术批次 1 交付 6 种作物：`wheat/carrot/corn/tomato/pumpkin/cabbage`；服务端 0.4.1 的作物是 `wheat/carrot/corn/tomato/potato/pumpkin`。即**有 `potato` 无美术、有 `cabbage` 无服务端配置**。客户端当前对 `potato` 用小麦帧兜底并已在 ReadMe 标注，需要美术补 `potato` 四阶段（或服务端确认删除 potato）。
+`bdec17d` 已将白菜四帧替换为 `crop_potato_s1..s4`，客户端已接入 potato，服务端 0.4.1 的 6 种作物均有对应美术。遗留两点小差异（不影响验收）：
+
+- manifest 中 potato 的缩放系数写 `0.217`，与其余作物的 `0.398` 不一致；实测 s4 内容高 150px 与其余一致，客户端统一按 `0.398` 渲染。
+- potato 的不透明像素最低行为 `y=155`，其余 5 种为 `y=156`；统一 `offset=(−64,−156)` 后土豆基线高约 0.4px（亚像素），如需严格一致可由美术把土豆整体下移 1px。
 
 ## 实测通过项（供服务端对照）
 

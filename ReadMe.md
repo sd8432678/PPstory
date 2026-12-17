@@ -118,15 +118,16 @@ PPstory/
 
 ## 美术资源（批次 1）
 
-来源：分支 `trae/art-batch1`（commit `69541ba`，80 张 PNG + `manifest.json`）。
+来源：分支 `trae/art-batch1`（commit `bdec17d`，80 张 PNG + `manifest.json`；`bdec17d` 把白菜四帧替换为土豆）。
 
-- **地块**：源图 176×116 = 144×84 菱形 + 四周 16px 透明外扩；菱形在贴图内居中，因此 TileSet 的 `texture_origin` 保持 `(0,0)`（交付说明里的“+16”指外扩像素，不是偏移量；已用格心洋红点验证对齐）。
+- **地块**：源图 176×116 = 144×84 菱形 + 四周 16px 透明外扩；菱形在贴图内居中，因此 TileSet 的 `texture_origin` 保持 `(0,0)`（manifest 的 `spec.godot_tileset` 已明确 `texture_origin=(0,0)`；“+16”指外扩像素，不是偏移量）。
 - **TileSet**：`assets/tiles/farm_tileset.tres`，`tile_shape = isometric`、`tile_size = 144×84`、`texture_region_size = 176×116`；8 格图集 `tiles_atlas.png`（plow/dry/grass/wet × a/b）。
   - 已解锁：`plow`（a/b 按格交替）；锁定：`grass`（a/b 交替）+ 半透明压暗 + “锁”字标记。
-- **作物**：128×160，底部基线 `(64,157)`；`Sprite2D.centered = false`、`offset = (-64,-157)`、`scale = 0.398`，落点为地块菱形中心。
+- **作物**：128×160，底部锚点 `(64,156)`；`Sprite2D.centered = false`、`offset = (-64,-156)`、`scale = 0.398`，落点为地块菱形中心。
   - 四阶段按 `planted_at → ripe_at` 进度切帧（1..4），成熟固定第 4 帧；拜访他人农场缺 `planted_at` 时用第 2 帧。
-  - 帧表在 `scripts/farm/farm_grid.gd` 的 `CROP_STAGES`，服务端 0.4.1 的 `potato` 暂无美术（批次 1 交付的是 `cabbage`），先用小麦帧兜底并标注。
-- **导入参数**：Lossless（`compress/mode=0`）、关闭 mipmap、关闭 Fix Alpha Border、`detect_3d/compress_to=0`、全局默认纹理过滤 Nearest。
+  - 帧表在 `scripts/farm/farm_grid.gd` 的 `CROP_STAGES`，覆盖服务端 0.4.1 全部 6 种作物（wheat/carrot/corn/tomato/pumpkin/potato）。
+  - 实测基线（0.398 缩放后相对格心）：5 种作物底部落点 0.0px，土豆 -0.4px（其内容高 1px，属亚像素差异）。
+- **导入参数**：Lossless（`compress/mode=0`）、关闭 mipmap、Fix Alpha Border 开启、`detect_3d/compress_to=0`、Filter 采用清单要求的 Linear（项目默认）。
 - **未接入**：`props`（34 件装饰）、`ui`（10 件图标）、`characters`（四向静帧）；选中高亮改为 `Polygon2D + Line2D` 菱形描边，不依赖占位贴图。
 
 ## 验证记录
@@ -160,7 +161,7 @@ Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端**实跑（联调�
 | --- | --- |
 | 24 格拼装：4×6、6 格耕地 + 18 格草地锁定，无透明缝隙/错位 | 通过（含 2× 放大接缝检查） |
 | TileSet：region 176×116、tile 144×84、菱形居中，`texture_origin=(0,0)` 对齐 | 通过 |
-| 6 种作物 × 4 阶段同基线（底边 (64,157)、scale 0.398） | 通过 |
+| 6 种作物 × 4 阶段同基线（锚点 (64,156)、offset -156、scale 0.398） | 通过（土豆与其余 5 种亚像素级一致） |
 | 实机（真实服务端）：6 块小麦同屏出现阶段 4/3/3/2/1/1 | 通过 |
 | 无网络写操作时作物阶段自动推进（1→2，每秒按 `ripe_at` 刷新） | 通过 |
 | 锁定地块：草地 + 压暗 + “锁”字标记；点击弹出真实解锁条件 | 通过 |
@@ -171,6 +172,6 @@ Godot 4.5.1（Linux + Xvfb 软件渲染）对**真实服务端**实跑（联调�
 
 - 解锁第 7 块的完整成功链路：等服务端提供种子补给/经验曲线调整或测试账号等级后复测。
 - 服务端 `docs/api.md` 升级到 0.4.x 后的逐字段对齐（作物/等级/`plot_unlocks`/错误码表）。
-- `potato` 作物美术（批次 1 交付的是 `cabbage`）、`props`/`ui`/`characters` 接入。
+- `props`/`ui`/`characters` 接入（批次 1 已交付，尚未接入场景）。
 - 完整仓库/出售、等级经验展示、音频与存档。
 - Android 适配与出包、热更。
