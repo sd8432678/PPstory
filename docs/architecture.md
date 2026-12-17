@@ -7,7 +7,7 @@
 | 语言 | Go 1.25 | 单二进制部署、并发模型简单、团队有 Go 背景 |
 | HTTP | 标准库 `net/http`（Go 1.22 路由语法） | 不引第三方框架，减少依赖；`POST /api/v1/farm/plots/{index}/plant` 直接取 `PathValue` |
 | WebSocket | `github.com/gorilla/websocket` | 成熟稳定，只做推送与心跳 |
-| 数据库 | MySQL 8.0（已确认） | InnoDB，utf8mb4；时间统一存 Unix 毫秒 `BIGINT` |
+| 数据库 | MySQL 8.x（已确认，线上 8.4.13） | InnoDB，utf8mb4；时间统一存 Unix 毫秒 `BIGINT` |
 | 缓存 | **建议 Redis，尚未引入，待确认** | 见第 5 节 |
 | 日志 | 标准库 `log/slog` JSON 输出 | 便于后续接入采集 |
 | 配置 | JSON + 环境变量覆盖 | 无额外依赖，启动时强校验 |

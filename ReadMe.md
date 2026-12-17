@@ -1,6 +1,6 @@
 # PPstory 服务端
 
-农场游戏 MVP 服务端骨架，技术栈 **Go 1.25 + MySQL 8.0**。当前可运行的核心链路：
+农场游戏 MVP 服务端骨架，技术栈 **Go 1.25 + MySQL 8.x（线上 8.4.13）**。当前可运行的核心链路：
 游客登录、农场快照、播种、收获、拜访、偷菜、偷菜流水、订单交付与补单、WebSocket 事件推送。
 
 客户端为 Godot 2D，协议与数据契约见文档。
@@ -40,6 +40,7 @@ export PPSTORY_MYSQL_DSN='ppstory:ppstory@tcp(127.0.0.1:3306)/ppstory?charset=ut
 - [工程结构与选型](docs/architecture.md)：分层、存储/缓存建议、启动与部署、一致性与回滚
 - [接口与协议初稿](docs/api.md)：HTTP/WebSocket 取舍、接口清单、错误码、Godot 接入建议
 - [数据模型初稿](docs/data-model.md)：核心结构、结算不变量、MySQL 表与索引
+- [云服务器 MySQL/Redis 部署记录](docs/server-provision.md)：盘点、安装、验证、凭据路径与回滚
 - 建表脚本：[deploy/sql/0001_init.sql](deploy/sql/0001_init.sql)
 
 ## 验证状态
@@ -51,7 +52,7 @@ export PPSTORY_MYSQL_DSN='ppstory:ppstory@tcp(127.0.0.1:3306)/ppstory?charset=ut
 | `go test ./...` | 通过（服务层结算流 + HTTP 幂等/鉴权） |
 | 实际启动 + curl 全链路 | 通过（登录/种植/收获/偷菜/订单/记录/邻居） |
 | WebSocket | 通过（hello / ping-pong / farm.updated / steal.received） |
-| MySQL 仓储实机验证 | **未验证**：当前沙箱无 MySQL 实例，仅完成编译与 SQL 设计 |
+| MySQL 仓储实机验证 | 通过：150.158.110.58 上 MySQL 8.4.13 完成建表、注册/播种/收获/订单落库验证 |
 
 真实 MySQL 联调前需要确认实例、账号权限与备份策略。
 
