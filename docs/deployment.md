@@ -2,7 +2,7 @@
 
 - 服务器：`150.158.110.58`（OpenCloudOS 9.6）
 - 部署方式：systemd（非容器）
-- 版本：线上 `0.4.0`；代码 `0.4.1` 待部署（SSH 22 端口当前不可达，见第 7 节）
+- 版本：线上 `0.4.1`（2026-12-17 18:32 部署）
 - MySQL `8.4.13`，Redis `7.2.15`
 - 部署时间：2026-12-17（CST）
 
@@ -89,7 +89,7 @@ systemctl start ppstory-server
 
 ## 5. 已验证项（真实 MySQL + Redis）
 
-- 游客登录创建账号：24 块总容量、开局 6 块解锁、18 块锁定，3 个订单，MySQL 落库正确。
+- 游客登录创建账号：24 块总容量、开局 6 块解锁、18 块锁定，初始种子小麦 30 / 胡萝卜 10，3 个订单（首单固定小麦 ×12），MySQL 落库正确。
 - 地块解锁：按策划 16 级表校验；Lv2 因 `plot_cap=6` 被拒（`1003`）；Lv3 + 500 金币解锁第 7 块，扣 300 后余 200、`plot_count=7`；同一幂等键重放不重复扣费。
 - 第 24 块下发 `required_level=15, unlock_cost=295600`；`/catalog` 返回 `max_level=16` 与 16 级完整表。
 - 幂等：同一 `Idempotency-Key` 重复播种，响应完全一致，种子只扣一次；Redis 中结果 TTL 600s。
@@ -109,15 +109,27 @@ systemctl start ppstory-server
 - 当前作物生长时间为联调值（20/45/90/180 秒），上线前需调整。
 - WebSocket 断线后指数退避重连，重连成功先拉一次 `/farm` 与 `/orders` 校准。
 
-## 7. 0.4.1 待部署（当前阻塞）
+## 7. 0.4.1 部署记录（2026-12-17 18:32）
 
-代码已提交（commit `f6bc786`，分支 `trae/agent-6c14666572681060`），单测全绿，二进制已按 `0.4.1` 构建。
-**当前 SSH `150.158.110.58:22` 从自动部署环境连接超时**（8080 正常返回 0.4.0），因此以下步骤尚未执行：
+部署前：`mysqldump` 全库备份 `backups/ppstory_before_0.4.1_2026-12-17_1828.sql`（47KB），旧二进制备份 `backups/ppstory-server.prev_2026-12-17_1825`，旧配置备份 `backups/config.json.prev_2026-12-17_1830`。
 
-1. 备份：`mysqldump --single-transaction --routines ppstory > /root/ppstory-deploy/backups/ppstory_before_0.4.1_$(date +%F_%H%M).sql`，并 `cp -p /opt/ppstory/bin/ppstory-server{,.prev}`。
-2. 迁移（按序）：`0006_order_reward_exp.sql`、`0007_recalc_account_level.sql`、`0008_newbie_chain.sql`。
-3. 替换二进制（`-ldflags "-X main.version=0.4.1"`）→ `systemctl restart ppstory-server`。
-4. 核对：`curl 127.0.0.1:8080/healthz` 应为 `0.4.1`；`journalctl -u ppstory-server -n 50` 无断言失败。
-5. 清理测试账号：`device_id LIKE 'e2e_8iim11uh_%'`，先删 `steal_records` 再删 `accounts`，复核残留 0。
+执行顺序：`0006_order_reward_exp` → `0007_recalc_account_level` → `0008_newbie_chain` → 替换二进制（0.4.1）→ 替换 `/etc/ppstory/config.json` → `systemctl restart`。
 
-SSH 恢复后按上述顺序执行即可；断言失败会直接拒绝启动，不会带错误配置上线。
+启动日志：
+
+```json
+{"msg":"Redis 已接入","addr":"127.0.0.1:6379","instance_id":"inst_d4bb..."}
+{"msg":"PPstory 服务端启动","addr":"0.0.0.0:8080","storage":"mysql","version":"0.4.1"}
+```
+
+线上验证（`127.0.0.1:8080`）：
+
+- `/healthz` → `version 0.4.1`，8080 正常监听。
+- `/catalog`：6 种作物参数（120/900/3600/14400/28800/57600 秒，确定产量，种子价/售价/XP 全对）；`max_level=16`；`order_pool_rules=unlocked_crops_only`；新手链 7 步 XP `[40,40,40,60,50,30,40]`。
+- 新账号：6 块解锁、初始种子 30/10、首单小麦 ×12 且 `expires_at=0`（58 币）。
+- 仓库出售：`POST /api/v1/warehouse/sell` 5 个小麦 → 15 币，单价来自服务端；超库存 `1006`；种子 `1001`（接口不再 404）。
+- 偷菜冷却：连续三次偷未成熟地块均返回 `1005`，没有变成 `1007`，失败不消耗冷却。
+- 老账号等级：`exp=61, level=2` 的账号登录后返回 `level=1`；迁移 0007 也把存量账号统一按累计 XP 重算（原 `exp=61` 账号落库为 1 级）。
+- 测试账号清理：`e2e_8iim11uh_%` 三条已删（先删 `steal_records` 再删 `accounts`），`accounts/plots/orders/inventory_items/steal_records` 残留均为 0；本轮验证账号 `e2e_041_verify_%` 同样已清理。
+
+回滚：二进制用 `backups/ppstory-server.prev_2026-12-17_1825`，配置用 `backups/config.json.prev_2026-12-17_1830`；0008/0007/0006 为向后兼容新增（多列/多表列），回滚旧二进制前建议先恢复备份库。
