@@ -41,6 +41,9 @@ type PlotUnlockDef struct {
 }
 
 // CropDef 作物配置。由配置中心/配置文件下发，不入库。
+// YieldMin == YieldMax 表示确定产量（策划定稿的 6 种作物都是确定产量），不做随机。
+// OrderQtyMin/OrderQtyMax 是该作物订单量的下界/上界：下界为解锁等级时的量，上界为满级时的量，
+// 实际下单量由服务端按等级现算，不是随机区间。
 type CropDef struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
@@ -49,6 +52,9 @@ type CropDef struct {
 	GrowSeconds int    `json:"grow_seconds"`
 	YieldMin    int    `json:"yield_min"`
 	YieldMax    int    `json:"yield_max"`
+	SeedPrice   int64  `json:"seed_price"` // 种子价格（金币）
+	SellPrice   int64  `json:"sell_price"` // 产物售价（金币/个）
+	Exp         int64  `json:"exp"`        // 单次收获经验
 	UnlockLevel int    `json:"unlock_level"`
 	OrderQtyMin int    `json:"order_qty_min"`
 	OrderQtyMax int    `json:"order_qty_max"`
@@ -81,12 +87,14 @@ type Plot struct {
 }
 
 // Order 订单。requirements / reward_items 在 MySQL 中拆到 order_items 表。
+// RewardCoins/RewardExp 在生成订单时一次性封盘，之后不再随配置变化。
 type Order struct {
 	ID           string    `json:"id"`
 	AccountID    string    `json:"account_id"`
 	Status       string    `json:"status"`
 	Requirements []ItemQty `json:"requirements"`
 	RewardCoins  int64     `json:"reward_coins"`
+	RewardExp    int64     `json:"reward_exp"`
 	RewardItems  []ItemQty `json:"reward_items"`
 	CreatedAt    int64     `json:"created_at"`
 	ExpiresAt    int64     `json:"expires_at"`

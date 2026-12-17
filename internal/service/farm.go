@@ -174,7 +174,8 @@ func (s *FarmService) Harvest(ctx context.Context, accountID string, plotIndex i
 		}
 		if qty > 0 {
 			acct.Inventory[def.YieldItemID] += int64(qty)
-			acct.Exp += int64(qty)
+			// 经验按作物配置单次结算，与产量多少无关。
+			acct.Exp += def.Exp
 			if lv := game.LevelForExp(s.opts.Levels, acct.Exp); lv > acct.Level {
 				acct.Level = lv
 			}

@@ -81,7 +81,7 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 			}
 		}
 		for i := 0; i < s.orders.OpenCount(); i++ {
-			order, oErr := s.orders.NewOrder(a.ID, now)
+			order, oErr := s.orders.NewOrder(a.ID, a.Level, now)
 			if oErr != nil {
 				return fmt.Errorf("初始化订单失败: %w", oErr)
 			}

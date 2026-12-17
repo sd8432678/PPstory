@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"time"
 
 	"github.com/ppstory/server/internal/domain"
@@ -16,14 +15,13 @@ import (
 
 // OrderOptions 订单玩法参数。
 type OrderOptions struct {
-	OpenCount      int
-	TTL            time.Duration
-	QtyMin         int
-	QtyMax         int
-	RewardCoinsMin int64
-	RewardCoinsMax int64
-	RewardExp      int64
-	Levels         []domain.LevelDef
+	OpenCount    int
+	TTL          time.Duration
+	QuantityMode string
+	LevelScaling float64
+	CoinRate     float64
+	ExpRate      float64
+	Levels       []domain.LevelDef
 }
 
 // OrderService 订单生成与结算。所有校验与扣减都在服务端事务内完成。
@@ -50,22 +48,25 @@ func NewOrderService(st store.Store, catalog *game.Catalog, bus *events.Bus, opt
 func (s *OrderService) OpenCount() int { return s.opts.OpenCount }
 
 // NewOrder 生成一个订单（不落库，由调用方放进事务/账号聚合）。
-func (s *OrderService) NewOrder(accountID string, now time.Time) (domain.Order, error) {
-	reqs, err := s.catalog.RandomOrder(s.opts.QtyMin, s.opts.QtyMax)
+// 需求数量按玩家当前等级现算，金币/经验在生成时封盘。
+func (s *OrderService) NewOrder(accountID string, level int, now time.Time) (domain.Order, error) {
+	draft, err := s.catalog.BuildOrder(level, game.OrderOptions{
+		QuantityMode: s.opts.QuantityMode,
+		LevelScaling: s.opts.LevelScaling,
+		CoinRate:     s.opts.CoinRate,
+		ExpRate:      s.opts.ExpRate,
+	})
 	if err != nil {
 		return domain.Order{}, err
-	}
-	coins := s.opts.RewardCoinsMin
-	if span := s.opts.RewardCoinsMax - s.opts.RewardCoinsMin; span > 0 {
-		coins += rand.Int64N(span + 1)
 	}
 	nowMs := now.UnixMilli()
 	return domain.Order{
 		ID:           idgen.New("ord"),
 		AccountID:    accountID,
 		Status:       domain.OrderStatusOpen,
-		Requirements: reqs,
-		RewardCoins:  coins,
+		Requirements: draft.Requirements,
+		RewardCoins:  draft.RewardCoins,
+		RewardExp:    draft.RewardExp,
 		CreatedAt:    nowMs,
 		ExpiresAt:    nowMs + s.opts.TTL.Milliseconds(),
 	}, nil
@@ -122,7 +123,7 @@ func (s *OrderService) Complete(ctx context.Context, accountID, orderID string) 
 			acct.Inventory[req.ItemID] -= req.Qty
 		}
 		acct.Coins += order.RewardCoins
-		acct.Exp += s.opts.RewardExp
+		acct.Exp += order.RewardExp
 		if lv := game.LevelForExp(s.opts.Levels, acct.Exp); lv > acct.Level {
 			acct.Level = lv
 		}
@@ -171,7 +172,7 @@ func (s *OrderService) refill(acct *domain.Account, now time.Time) error {
 		}
 	}
 	for open < s.opts.OpenCount {
-		o, err := s.NewOrder(acct.ID, now)
+		o, err := s.NewOrder(acct.ID, acct.Level, now)
 		if err != nil {
 			return fmt.Errorf("生成补单失败: %w", err)
 		}
