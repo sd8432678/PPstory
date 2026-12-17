@@ -58,8 +58,8 @@ func newTestEnv(t *testing.T) *testEnv {
 	env.orders.now = now
 	env.auth = NewAuthService(st, AccountDefaults{
 		Coins:        100,
-		InitialPlots: 2,
-		MaxPlots:     4,
+		InitialPlots: 24,
+		MaxPlots:     24,
 		InitialInventory: []domain.ItemQty{
 			{ItemID: "wheat_seed", Qty: 5},
 		},
@@ -97,7 +97,7 @@ func TestFarmFlowAndSteal(t *testing.T) {
 	if !created {
 		t.Fatal("首次登录应创建账号")
 	}
-	if alice.Coins != 100 || alice.PlotCount != 2 || len(alice.Plots) != 4 {
+	if alice.Coins != 100 || alice.PlotCount != 24 || len(alice.Plots) != 24 {
 		t.Fatalf("初始账号数据不符合预期: coins=%d plots=%d/%d", alice.Coins, alice.PlotCount, len(alice.Plots))
 	}
 	if alice.Inventory["wheat_seed"] != 5 {

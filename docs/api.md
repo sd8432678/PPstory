@@ -111,7 +111,7 @@
 {
   "code": 0,
   "data": {
-    "player": { "id": "acc_5b45...", "nickname": "Alice", "level": 1, "coins": 200, "exp": 4, "plot_count": 6 },
+    "player": { "id": "acc_5b45...", "nickname": "Alice", "level": 1, "coins": 200, "exp": 4, "plot_count": 24 },
     "plots": [
       {
         "index": 0,
@@ -127,7 +127,7 @@
         "remaining_yield": 4,
         "steal_count": 1
       },
-      { "index": 6, "unlocked": false, "state": "empty", "stolen_qty": 0, "remaining_yield": 0, "steal_count": 0 }
+      { "index": 23, "unlocked": true, "state": "empty", "stolen_qty": 0, "remaining_yield": 0, "steal_count": 0 }
     ],
     "inventory": [
       { "item_id": "wheat", "name": "小麦", "qty": 8 },
@@ -139,6 +139,7 @@
 ```
 
 `state` 取值：`empty` / `growing` / `ripe`（`ripe` 由 `ripe_at` 推导，服务端不存该状态）。
+农场为 **4×6=24 块**地块，初始全部解锁（`plot_count=24`）；客户端可按 24 列固定网格渲染。
 `yield_total`、`remaining_yield` 只在自己的农场返回。
 
 ### 4.3 播种
@@ -153,7 +154,7 @@
 
 ```json
 {
-  "player": { "id": "acc_...", "coins": 200, "exp": 4, "plot_count": 6 },
+  "player": { "id": "acc_...", "coins": 200, "exp": 4, "plot_count": 24 },
   "farm": { "player": {}, "plots": [], "inventory": [], "server_time": 1797486512472 }
 }
 ```
@@ -278,8 +279,8 @@
                "grow_seconds": 20, "yield_min": 3, "yield_max": 5, "unlock_level": 1,
                "order_qty_min": 4, "order_qty_max": 8 } ],
   "items": [ { "id": "wheat_seed", "name": "小麦种子", "type": "seed" } ],
-  "rules": { "steal_cooldown_seconds": 5, "steal_per_visit": 1, "initial_plots": 6,
-             "max_plots": 9, "order_ttl_seconds": 86400, "open_order_count": 3 },
+  "rules": { "steal_cooldown_seconds": 5, "steal_per_visit": 1, "initial_plots": 24,
+             "max_plots": 24, "order_ttl_seconds": 86400, "open_order_count": 3 },
   "server": { "version": "0.1.0-dev" }
 }
 ```

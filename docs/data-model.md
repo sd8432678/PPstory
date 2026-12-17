@@ -27,7 +27,7 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 | level | int | 等级，MVP 固定 1，作物解锁用 |
 | coins | int64 | 金币（软货币） |
 | exp | int64 | 经验；收获 1 点/个，订单 10 点 |
-| plot_count | int | 已解锁地块数；`Plots` 预置到最大地块数 |
+| plot_count | int | 已解锁地块数，默认 **24（4×6）**；`Plots` 预置到最大地块数 |
 | created_at / updated_at | int64 | Unix 毫秒 |
 
 ### Plot 地块

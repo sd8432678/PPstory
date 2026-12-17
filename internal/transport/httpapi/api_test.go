@@ -48,7 +48,7 @@ func newTestAPI(t *testing.T) *httptest.Server {
 		RewardCoinsMin: 50, RewardCoinsMax: 50, RewardExp: 10,
 	})
 	authSvc := service.NewAuthService(st, service.AccountDefaults{
-		Coins: 100, InitialPlots: 2, MaxPlots: 4,
+		Coins: 100, InitialPlots: 24, MaxPlots: 24,
 		InitialInventory: []domain.ItemQty{{ItemID: "wheat_seed", Qty: 5}},
 	}, orderSvc, mc, time.Hour)
 	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{StealCooldown: 5 * time.Second, StealPerVisit: 1}, mc)
@@ -56,7 +56,7 @@ func newTestAPI(t *testing.T) *httptest.Server {
 	router := NewRouter(Deps{
 		Auth: authSvc, Farm: farmSvc, Orders: orderSvc, Catalog: catalog,
 		Game: config.Game{
-			StealCooldownSeconds: 5, StealPerVisit: 1, InitialPlots: 2, MaxPlots: 4,
+			StealCooldownSeconds: 5, StealPerVisit: 1, InitialPlots: 24, MaxPlots: 24,
 			OrderTTLSeconds: 3600, OpenOrderCount: 3,
 		},
 		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -138,7 +138,7 @@ func TestHTTPFlowAndIdempotency(t *testing.T) {
 	if login.Token == "" || !login.Created {
 		t.Fatalf("登录返回异常: %+v", login)
 	}
-	if len(login.Farm.Plots) != 4 || login.Farm.Player.Coins != 100 {
+	if len(login.Farm.Plots) != 24 || login.Farm.Player.Coins != 100 {
 		t.Fatalf("初始农场异常: plots=%d coins=%d", len(login.Farm.Plots), login.Farm.Player.Coins)
 	}
 	token := login.Token

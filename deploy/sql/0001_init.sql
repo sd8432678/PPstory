@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     level       INT          NOT NULL DEFAULT 1,
     coins       BIGINT       NOT NULL DEFAULT 0,
     exp         BIGINT       NOT NULL DEFAULT 0,
-    plot_count  INT          NOT NULL DEFAULT 6,
+    plot_count  INT          NOT NULL DEFAULT 24,
     created_at  BIGINT       NOT NULL,
     updated_at  BIGINT       NOT NULL,
     PRIMARY KEY (id),

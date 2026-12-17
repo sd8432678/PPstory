@@ -28,8 +28,8 @@
   },
   "game": {
     "initial_coins": 200,
-    "initial_plots": 6,
-    "max_plots": 9,
+    "initial_plots": 24,
+    "max_plots": 24,
     "initial_inventory": [
       { "item_id": "wheat_seed", "qty": 8 },
       { "item_id": "carrot_seed", "qty": 4 }
