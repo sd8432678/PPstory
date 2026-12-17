@@ -252,6 +252,51 @@ func (s *FarmService) UnlockPlot(ctx context.Context, accountID string, plotInde
 	return &ActionResult{Player: farm.Player, Farm: &farm, Cost: cost}, nil
 }
 
+// Sell 出售仓库产物：单价取服务端作物配置，客户端只上报 item_id 与数量。
+func (s *FarmService) Sell(ctx context.Context, accountID, itemID string, qty int) (*ActionResult, error) {
+	if qty <= 0 {
+		return nil, InvalidParam("出售数量必须大于 0")
+	}
+	def, ok := s.catalog.CropByProduct(itemID)
+	if !ok || def.SellPrice <= 0 {
+		return nil, InvalidParam("该物品不可出售")
+	}
+	nowMs := s.now().UnixMilli()
+	var farm FarmView
+	var sold SoldView
+	err := s.store.Update(ctx, func(tx store.Tx) error {
+		acct, err := tx.Account(ctx, accountID)
+		if err != nil {
+			return mapStoreErr(err)
+		}
+		have := acct.Inventory[itemID]
+		if have < int64(qty) {
+			return Insufficient("%s 不足，当前 %d 个", s.catalog.ItemName(itemID), have)
+		}
+		acct.Inventory[itemID] = have - int64(qty)
+		if acct.Inventory[itemID] <= 0 {
+			delete(acct.Inventory, itemID)
+		}
+		coins := int64(qty) * def.SellPrice
+		acct.Coins += coins
+		acct.UpdatedAt = nowMs
+		sold = SoldView{
+			ItemID:    itemID,
+			Name:      s.catalog.ItemName(itemID),
+			Qty:       int64(qty),
+			UnitPrice: def.SellPrice,
+			Coins:     coins,
+		}
+		farm = *s.buildFarm(acct, nowMs)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.bus.Publish(accountID, EventAccountUpdated, AccountUpdatedData{Player: farm.Player, Inventory: farm.Inventory})
+	return &ActionResult{Player: farm.Player, Inventory: farm.Inventory, Sold: &sold}, nil
+}
+
 // Visit 拜访他人农场。只暴露“是否可偷”，不返回产量细节。
 func (s *FarmService) Visit(ctx context.Context, viewerID, targetID string) (*VisitView, error) {
 	target, err := s.store.GetAccount(ctx, targetID)
@@ -308,15 +353,23 @@ func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotI
 	}
 	now := s.now()
 	nowMs := now.UnixMilli()
-	if err := s.acquireStealSlot(ctx, thiefID); err != nil {
+	acquired, err := s.acquireStealSlot(ctx, thiefID)
+	if err != nil {
 		return nil, err
+	}
+	if !acquired {
+		wait := int((s.opts.StealCooldown + time.Second - 1) / time.Second)
+		if wait < 1 {
+			wait = 1
+		}
+		return nil, RateLimited("偷菜太频繁，请 %d 秒后再试", wait)
 	}
 
 	var record domain.StealRecord
 	var gained []InventoryItem
 	var thiefFarm FarmView
 	var victimPlots []OwnerPlotView
-	err := s.store.Update(ctx, func(tx store.Tx) error {
+	err = s.store.Update(ctx, func(tx store.Tx) error {
 		thief, err := tx.Account(ctx, thiefID)
 		if err != nil {
 			return mapStoreErr(err)
@@ -382,11 +435,12 @@ func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotI
 		return nil
 	})
 	if err != nil {
+		// 偷菜失败（空地、未成熟、已偷过等）退还冷却，不白锁玩家。
+		s.releaseStealSlot(ctx, thiefID)
 		return nil, err
 	}
-
-	s.bus.Publish(thiefID, EventAccountUpdated, AccountUpdatedData{Player: thiefFarm.Player, Inventory: thiefFarm.Inventory})
 	recView := toStealRecordView(record, s.catalog)
+	s.bus.Publish(thiefID, EventAccountUpdated, AccountUpdatedData{Player: thiefFarm.Player, Inventory: thiefFarm.Inventory})
 	s.bus.Publish(victimID, EventFarmUpdated, FarmUpdatedData{Reason: "steal", Plots: victimPlots})
 	s.bus.Publish(victimID, EventStealReceived, StealReceivedData{Record: recView, Plots: victimPlots})
 	return &ActionResult{
@@ -421,23 +475,25 @@ func (s *FarmService) StealRecords(ctx context.Context, accountID, role string, 
 	return out, nil
 }
 
-// acquireStealSlot 通过 Cache 的原子 SETNX 做冷却，多实例共享同一限制。
-func (s *FarmService) acquireStealSlot(ctx context.Context, accountID string) error {
+// acquireStealSlot 通过 Cache 的原子 SETNX 占用冷却名额，多实例共享同一限制。
+// 返回 false 表示仍在冷却期内；调用方在结算失败时必须 releaseStealSlot 退还。
+func (s *FarmService) acquireStealSlot(ctx context.Context, accountID string) (bool, error) {
 	if s.cooldown == nil || s.opts.StealCooldown <= 0 {
-		return nil
+		return true, nil
 	}
 	ok, err := s.cooldown.Acquire(ctx, "steal:"+accountID, s.opts.StealCooldown)
 	if err != nil {
-		return fmt.Errorf("偷菜冷却检查失败: %w", err)
+		return false, fmt.Errorf("偷菜冷却检查失败: %w", err)
 	}
-	if !ok {
-		wait := int((s.opts.StealCooldown + time.Second - 1) / time.Second)
-		if wait < 1 {
-			wait = 1
-		}
-		return RateLimited("偷菜太频繁，请 %d 秒后再试", wait)
+	return ok, nil
+}
+
+// releaseStealSlot 退还本次冷却占用。失败不影响业务错误返回（最差是多锁一次冷却）。
+func (s *FarmService) releaseStealSlot(ctx context.Context, accountID string) {
+	if s.cooldown == nil || s.opts.StealCooldown <= 0 {
+		return
 	}
-	return nil
+	_ = s.cooldown.Release(ctx, "steal:"+accountID)
 }
 
 func (s *FarmService) buildFarm(acct *domain.Account, nowMs int64) *FarmView {

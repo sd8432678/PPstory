@@ -16,6 +16,7 @@ import (
 type Catalog struct {
 	crops    map[string]domain.CropDef
 	items    map[string]domain.ItemDef
+	products map[string]domain.CropDef // 产物 item_id → 作物
 	cropList []domain.CropDef
 	itemList []domain.ItemDef
 }
@@ -26,8 +27,9 @@ func NewCatalog(crops []domain.CropDef, items []domain.ItemDef) (*Catalog, error
 		return nil, errors.New("catalog: 作物配置为空")
 	}
 	c := &Catalog{
-		crops: make(map[string]domain.CropDef, len(crops)),
-		items: make(map[string]domain.ItemDef, len(items)),
+		crops:    make(map[string]domain.CropDef, len(crops)),
+		items:    make(map[string]domain.ItemDef, len(items)),
+		products: make(map[string]domain.CropDef, len(crops)),
 	}
 	for _, def := range crops {
 		if def.ID == "" || def.SeedItemID == "" || def.YieldItemID == "" {
@@ -39,7 +41,11 @@ func NewCatalog(crops []domain.CropDef, items []domain.ItemDef) (*Catalog, error
 		if _, dup := c.crops[def.ID]; dup {
 			return nil, fmt.Errorf("catalog: 作物 id 重复: %s", def.ID)
 		}
+		if _, dup := c.products[def.YieldItemID]; dup {
+			return nil, fmt.Errorf("catalog: 产物 item_id 重复: %s", def.YieldItemID)
+		}
 		c.crops[def.ID] = def
+		c.products[def.YieldItemID] = def
 		c.cropList = append(c.cropList, def)
 	}
 	for _, def := range items {
@@ -60,6 +66,12 @@ func NewCatalog(crops []domain.CropDef, items []domain.ItemDef) (*Catalog, error
 // Crop 查询作物定义。
 func (c *Catalog) Crop(id string) (domain.CropDef, bool) {
 	def, ok := c.crops[id]
+	return def, ok
+}
+
+// CropByProduct 按产物 item_id 反查作物，用于仓库出售定价。
+func (c *Catalog) CropByProduct(itemID string) (domain.CropDef, bool) {
+	def, ok := c.products[itemID]
 	return def, ok
 }
 
@@ -109,6 +121,19 @@ type OrderOptions struct {
 // OrderQtyModeLevelScaled 按等级现算下单量。
 const OrderQtyModeLevelScaled = "level_scaled"
 
+// 订单经济默认系数：与策划公式保持一致。
+const (
+	DefaultOrderLevelScaling = 0.12
+	DefaultOrderCoinRate     = 1.6
+	DefaultOrderExpRate      = 0.6
+)
+
+// roundPercent 计算 value×rate 并按百分比四舍五入（rate 为倍率，1.6 表示 160%）。
+func roundPercent(value int64, rate float64) int64 {
+	pct := int64(math.Round(rate * 100))
+	return (2*value*pct + 100) / 200
+}
+
 // OrderQty 按等级现算某作物的下单量：
 //
 //	Q = round(qty_base × (1 + scaling × (Lv−1)))，再夹到 [order_qty_min, order_qty_max]
@@ -116,6 +141,8 @@ const OrderQtyModeLevelScaled = "level_scaled"
 // qty_base 由 order_qty_min 反解（保证解锁等级时正好等于下界）：
 //
 //	qty_base = order_qty_min / (1 + scaling × (unlock_level−1))
+//
+// 取整用百分比整数运算，避免浮点尾差导致 7.5 被算成 7。
 func OrderQty(def domain.CropDef, level int, scaling float64) int {
 	if def.OrderQtyMin <= 0 {
 		return 0
@@ -124,10 +151,13 @@ func OrderQty(def domain.CropDef, level int, scaling float64) int {
 		level = def.UnlockLevel
 	}
 	if scaling <= 0 {
-		scaling = 0.12
+		scaling = DefaultOrderLevelScaling
 	}
-	base := float64(def.OrderQtyMin) / (1 + scaling*float64(def.UnlockLevel-1))
-	qty := int(math.Round(base * (1 + scaling*float64(level-1))))
+	step := int64(math.Round(scaling * 100))
+	cur := 100 + step*int64(level-1)
+	base := 100 + step*int64(def.UnlockLevel-1)
+	// (2·min·cur + base) / (2·base)：四舍五入的整数写法。
+	qty := int((2*int64(def.OrderQtyMin)*cur + base) / (2 * base))
 	if qty < def.OrderQtyMin {
 		qty = def.OrderQtyMin
 	}
@@ -153,6 +183,15 @@ func (c *Catalog) BuildOrder(level int, opts OrderOptions) (OrderDraft, error) {
 	if opts.QuantityMode != OrderQtyModeLevelScaled {
 		return OrderDraft{}, fmt.Errorf("catalog: 不支持的订单数量模式: %s", opts.QuantityMode)
 	}
+	if opts.LevelScaling <= 0 {
+		opts.LevelScaling = DefaultOrderLevelScaling
+	}
+	if opts.CoinRate <= 0 {
+		opts.CoinRate = DefaultOrderCoinRate
+	}
+	if opts.ExpRate <= 0 {
+		opts.ExpRate = DefaultOrderExpRate
+	}
 	available := make([]domain.CropDef, 0, len(c.cropList))
 	for _, def := range c.cropList {
 		if def.UnlockLevel <= level && def.OrderQtyMin > 0 {
@@ -175,8 +214,8 @@ func (c *Catalog) BuildOrder(level int, opts OrderOptions) (OrderDraft, error) {
 			continue
 		}
 		draft.Requirements = append(draft.Requirements, domain.ItemQty{ItemID: def.YieldItemID, Qty: int64(qty)})
-		draft.RewardCoins += int64(math.Round(float64(qty) * float64(def.SellPrice) * opts.CoinRate))
-		draft.RewardExp += int64(math.Round(float64(qty) * float64(def.Exp) * opts.ExpRate))
+		draft.RewardCoins += roundPercent(int64(qty)*def.SellPrice, opts.CoinRate)
+		draft.RewardExp += roundPercent(int64(qty)*def.Exp, opts.ExpRate)
 	}
 	if len(draft.Requirements) == 0 {
 		return OrderDraft{}, fmt.Errorf("catalog: 等级 %d 生成订单失败", level)

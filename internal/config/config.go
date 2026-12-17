@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ppstory/server/internal/domain"
+	"github.com/ppstory/server/internal/game"
 )
 
 // Config 顶层配置。
@@ -63,11 +64,10 @@ type Game struct {
 	StealPerVisit        int                    `json:"steal_per_visit"`
 	OpenOrderCount       int                    `json:"open_order_count"`
 	OrderTTLSeconds      int                    `json:"order_ttl_seconds"`
-	OrderQtyMin          int                    `json:"order_qty_min"`
-	OrderQtyMax          int                    `json:"order_qty_max"`
-	OrderRewardCoinsMin  int64                  `json:"order_reward_coins_min"`
-	OrderRewardCoinsMax  int64                  `json:"order_reward_coins_max"`
-	OrderRewardExp       int64                  `json:"order_reward_exp"`
+	OrderQuantityMode    string                 `json:"order_quantity_mode"`    // level_scaled：下单量按等级现算
+	OrderLevelScaling    float64                `json:"order_level_scaling"`    // 每级增量系数
+	OrderRewardCoinRate  float64                `json:"order_reward_coin_rate"` // 订单金币倍率（相对产物售价）
+	OrderRewardExpRate   float64                `json:"order_reward_exp_rate"`  // 订单经验倍率（相对单次收获经验）
 	SessionTTLHours      int                    `json:"session_ttl_hours"`
 	PlotUnlocks          []domain.PlotUnlockDef `json:"plot_unlocks"`
 	Levels               []domain.LevelDef      `json:"levels"`
@@ -174,20 +174,17 @@ func (c *Config) applyDefaults() {
 	if c.Game.OrderTTLSeconds <= 0 {
 		c.Game.OrderTTLSeconds = 86400
 	}
-	if c.Game.OrderQtyMin <= 0 {
-		c.Game.OrderQtyMin = 3
+	if c.Game.OrderQuantityMode == "" {
+		c.Game.OrderQuantityMode = "level_scaled"
 	}
-	if c.Game.OrderQtyMax <= 0 {
-		c.Game.OrderQtyMax = 8
+	if c.Game.OrderLevelScaling <= 0 {
+		c.Game.OrderLevelScaling = 0.12
 	}
-	if c.Game.OrderRewardCoinsMin <= 0 {
-		c.Game.OrderRewardCoinsMin = 40
+	if c.Game.OrderRewardCoinRate <= 0 {
+		c.Game.OrderRewardCoinRate = 1.6
 	}
-	if c.Game.OrderRewardCoinsMax <= c.Game.OrderRewardCoinsMin {
-		c.Game.OrderRewardCoinsMax = c.Game.OrderRewardCoinsMin * 3
-	}
-	if c.Game.OrderRewardExp <= 0 {
-		c.Game.OrderRewardExp = 10
+	if c.Game.OrderRewardExpRate <= 0 {
+		c.Game.OrderRewardExpRate = 0.6
 	}
 	if c.Game.SessionTTLHours <= 0 {
 		c.Game.SessionTTLHours = 720
@@ -231,6 +228,12 @@ func (c *Config) Validate() error {
 	default:
 		return fmt.Errorf("不支持的 storage.driver: %s", c.Storage.Driver)
 	}
+	if c.Game.OrderQuantityMode != game.OrderQtyModeLevelScaled {
+		return fmt.Errorf("game.order_quantity_mode 目前仅支持 %s，实际 %s", game.OrderQtyModeLevelScaled, c.Game.OrderQuantityMode)
+	}
+	if c.Game.OrderLevelScaling <= 0 || c.Game.OrderRewardCoinRate <= 0 || c.Game.OrderRewardExpRate <= 0 {
+		return errors.New("订单等级系数与奖励倍率必须大于 0")
+	}
 	if len(c.Game.Crops) == 0 {
 		return errors.New("game.crops 不能为空")
 	}
@@ -249,8 +252,14 @@ func (c *Config) Validate() error {
 		if crop.YieldMin <= 0 || crop.YieldMax < crop.YieldMin {
 			return fmt.Errorf("作物 %s 的产量区间非法", crop.ID)
 		}
+		if crop.SeedPrice <= 0 || crop.SellPrice <= 0 || crop.Exp <= 0 {
+			return fmt.Errorf("作物 %s 的 seed_price/sell_price/exp 必须大于 0", crop.ID)
+		}
 		if crop.SeedItemID == "" || crop.YieldItemID == "" {
 			return fmt.Errorf("作物 %s 缺少种子或产物 item_id", crop.ID)
+		}
+		if crop.OrderQtyMin <= 0 || crop.OrderQtyMax < crop.OrderQtyMin {
+			return fmt.Errorf("作物 %s 的 order_qty_min/order_qty_max 非法", crop.ID)
 		}
 	}
 	if c.Game.InitialPlots > c.Game.MaxPlots {
@@ -265,6 +274,16 @@ func (c *Config) Validate() error {
 	for _, crop := range c.Game.Crops {
 		if crop.UnlockLevel < 1 || crop.UnlockLevel > len(c.Game.Levels) {
 			return fmt.Errorf("作物 %s 的 unlock_level 必须在 1..%d", crop.ID, len(c.Game.Levels))
+		}
+		// order_qty_min/max 是下单量区间的下界与上界：解锁等级时等于下界，满级时等于上界。
+		if got := game.OrderQty(crop, crop.UnlockLevel, c.Game.OrderLevelScaling); got != crop.OrderQtyMin {
+			return fmt.Errorf("作物 %s 在解锁等级 %d 的下单量应为 order_qty_min(%d)，按公式算得 %d",
+				crop.ID, crop.UnlockLevel, crop.OrderQtyMin, got)
+		}
+		maxLevel := len(c.Game.Levels)
+		if got := game.OrderQty(crop, maxLevel, c.Game.OrderLevelScaling); got != crop.OrderQtyMax {
+			return fmt.Errorf("作物 %s 在满级 %d 的下单量应为 order_qty_max(%d)，按公式算得 %d",
+				crop.ID, maxLevel, crop.OrderQtyMax, got)
 		}
 	}
 	return nil

@@ -86,6 +86,13 @@ func (c *Cache) Acquire(ctx context.Context, key string, ttl time.Duration) (boo
 	return true, nil
 }
 
+func (c *Cache) Release(ctx context.Context, key string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.cooldown, key)
+	return nil
+}
+
 func (c *Cache) Begin(ctx context.Context, key string, ttl time.Duration) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

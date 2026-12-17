@@ -97,14 +97,13 @@ func run(configPath string, logger *slog.Logger) error {
 	defer closeCache()
 
 	orderSvc := service.NewOrderService(st, catalog, bus, service.OrderOptions{
-		OpenCount:      cfg.Game.OpenOrderCount,
-		TTL:            time.Duration(cfg.Game.OrderTTLSeconds) * time.Second,
-		QtyMin:         cfg.Game.OrderQtyMin,
-		QtyMax:         cfg.Game.OrderQtyMax,
-		RewardCoinsMin: cfg.Game.OrderRewardCoinsMin,
-		RewardCoinsMax: cfg.Game.OrderRewardCoinsMax,
-		RewardExp:      cfg.Game.OrderRewardExp,
-		Levels:         cfg.Game.Levels,
+		OpenCount:    cfg.Game.OpenOrderCount,
+		TTL:          time.Duration(cfg.Game.OrderTTLSeconds) * time.Second,
+		QuantityMode: cfg.Game.OrderQuantityMode,
+		LevelScaling: cfg.Game.OrderLevelScaling,
+		CoinRate:     cfg.Game.OrderRewardCoinRate,
+		ExpRate:      cfg.Game.OrderRewardExpRate,
+		Levels:       cfg.Game.Levels,
 	})
 	authSvc := service.NewAuthService(st, service.AccountDefaults{
 		Coins:            cfg.Game.InitialCoins,

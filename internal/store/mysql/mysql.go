@@ -362,7 +362,7 @@ func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*d
 	}
 
 	rows, err = tx.QueryContext(ctx,
-		`SELECT id, status, reward_coins, created_at, expires_at, completed_at
+		`SELECT id, status, reward_coins, reward_exp, created_at, expires_at, completed_at
 		 FROM orders WHERE account_id = ? ORDER BY created_at`, id)
 	if err != nil {
 		return nil, fmt.Errorf("mysql: 读取订单失败: %w", err)
@@ -371,7 +371,7 @@ func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*d
 	for rows.Next() {
 		var o domain.Order
 		o.AccountID = id
-		if err := rows.Scan(&o.ID, &o.Status, &o.RewardCoins, &o.CreatedAt, &o.ExpiresAt, &o.CompletedAt); err != nil {
+		if err := rows.Scan(&o.ID, &o.Status, &o.RewardCoins, &o.RewardExp, &o.CreatedAt, &o.ExpiresAt, &o.CompletedAt); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("mysql: 解析订单失败: %w", err)
 		}
@@ -455,10 +455,10 @@ func saveAccount(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
 
 	for _, o := range a.Orders {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO orders (id, account_id, status, reward_coins, created_at, expires_at, completed_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?)
+			`INSERT INTO orders (id, account_id, status, reward_coins, reward_exp, created_at, expires_at, completed_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			 ON DUPLICATE KEY UPDATE status = VALUES(status), completed_at = VALUES(completed_at)`,
-			o.ID, a.ID, o.Status, o.RewardCoins, o.CreatedAt, o.ExpiresAt, o.CompletedAt); err != nil {
+			o.ID, a.ID, o.Status, o.RewardCoins, o.RewardExp, o.CreatedAt, o.ExpiresAt, o.CompletedAt); err != nil {
 			return fmt.Errorf("mysql: 保存订单失败: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM order_items WHERE order_id = ?`, o.ID); err != nil {

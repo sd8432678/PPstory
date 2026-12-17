@@ -104,6 +104,15 @@ type StealRecordView struct {
 	CreatedAt      int64  `json:"created_at"`
 }
 
+// SoldView 仓库出售结果，价格由服务端下发。
+type SoldView struct {
+	ItemID    string `json:"item_id"`
+	Name      string `json:"name"`
+	Qty       int64  `json:"qty"`
+	UnitPrice int64  `json:"unit_price"`
+	Coins     int64  `json:"coins"`
+}
+
 // ActionResult 写操作统一返回：结算后的玩家、可选农场/仓库、本次收益。
 type ActionResult struct {
 	Player    PlayerView       `json:"player"`
@@ -112,6 +121,7 @@ type ActionResult struct {
 	Gained    []InventoryItem  `json:"gained,omitempty"`
 	Order     *OrderView       `json:"order,omitempty"`
 	Steal     *StealRecordView `json:"steal,omitempty"`
+	Sold      *SoldView        `json:"sold,omitempty"`
 	Cost      int64            `json:"cost,omitempty"`
 }
 

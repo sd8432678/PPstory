@@ -76,6 +76,28 @@ func (a *api) inventory(w http.ResponseWriter, r *http.Request) {
 	writePage(w, items, len(items))
 }
 
+// sell 仓库出售：只接受 item_id + qty，单价与总额全部由服务端按作物配置结算。
+func (a *api) sell(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ItemID string `json:"item_id"`
+		Qty    int    `json:"qty"`
+	}
+	if err := a.decodeJSON(w, r, &req); err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	if req.ItemID == "" {
+		writeError(w, a.logger, service.InvalidParam("item_id 不能为空"))
+		return
+	}
+	result, err := a.farm.Sell(r.Context(), accountIDFrom(r.Context()), req.ItemID, req.Qty)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, result)
+}
+
 func (a *api) players(w http.ResponseWriter, r *http.Request) {
 	items, err := a.farm.Peers(r.Context(), accountIDFrom(r.Context()), queryInt(r, "limit", 20))
 	if err != nil {

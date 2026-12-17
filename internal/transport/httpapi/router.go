@@ -66,6 +66,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("GET /api/v1/profile", auth(a.profile))
 	mux.Handle("GET /api/v1/farm", auth(a.myFarm))
 	mux.Handle("GET /api/v1/inventory", auth(a.inventory))
+	mux.Handle("POST /api/v1/warehouse/sell", idemAuth(a.sell))
 	mux.Handle("GET /api/v1/players", auth(a.players))
 	mux.Handle("GET /api/v1/farms/{account_id}", auth(a.visitFarm))
 	mux.Handle("GET /api/v1/steals", auth(a.stealRecords))

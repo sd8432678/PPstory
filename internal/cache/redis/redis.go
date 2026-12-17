@@ -99,6 +99,11 @@ func (c *Cache) Acquire(ctx context.Context, key string, ttl time.Duration) (boo
 	return c.client.SetNX(ctx, c.key("cd", key), "1", ttl).Result()
 }
 
+// Release 删除冷却键，用于偷菜失败时退还冷却。
+func (c *Cache) Release(ctx context.Context, key string) error {
+	return c.client.Del(ctx, c.key("cd", key)).Err()
+}
+
 // --- 幂等 ---
 
 func (c *Cache) Begin(ctx context.Context, key string, ttl time.Duration) (bool, error) {
