@@ -1,0 +1,4 @@
+PASS 订单交付成功记录: completed=12
+PASS 订单分组结构: {"wheat": 4, "carrot+wheat": 8, "carrot": 3}
+PASS 已完成订单重复提交: 409/1005
+3/3 passed; evidence=tests/api/reports/real-env-0.4.6-orders.json

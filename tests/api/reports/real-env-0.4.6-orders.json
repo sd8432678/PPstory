@@ -1,0 +1,276 @@
+{
+  "device_id": "e2e_8iim11uh_046d1",
+  "finished_at": "2026-12-17T21:52:50.694684",
+  "total": 3,
+  "passed": 3,
+  "failed": 0,
+  "groups": {
+    "wheat": 4,
+    "carrot+wheat": 8,
+    "carrot": 3
+  },
+  "results": [
+    {
+      "check": "订单交付成功记录",
+      "expected": "completed>=1",
+      "actual": "completed=12",
+      "pass": true,
+      "detail": {
+        "completed": [
+          {
+            "id": "ord_539add504527414b9804",
+            "requirements": [
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 12
+              }
+            ],
+            "reward_coins": 58,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797513785083,
+            "expires_at": 0,
+            "completed_at": 1797514037656,
+            "can_complete": false
+          },
+          {
+            "id": "ord_1d4307936b085e964c5e",
+            "requirements": [
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 19,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797513785083,
+            "expires_at": 1797600185083,
+            "completed_at": 1797513911339,
+            "can_complete": false
+          },
+          {
+            "id": "ord_37affdbd64fd536bb33e",
+            "requirements": [
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 19,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797513785083,
+            "expires_at": 1797600185083,
+            "completed_at": 1797513911481,
+            "can_complete": false
+          },
+          {
+            "id": "ord_fa0d375276cee5405fae",
+            "requirements": [
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 19,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797513911339,
+            "expires_at": 1797600311339,
+            "completed_at": 1797514037804,
+            "can_complete": false
+          },
+          {
+            "id": "ord_b2861018f1ed666c4f8a",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 77,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797513911481,
+            "expires_at": 1797600311481,
+            "completed_at": 1797515196178,
+            "can_complete": false
+          },
+          {
+            "id": "ord_2be0803e4863a099535c",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 77,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797514037656,
+            "expires_at": 1797600437656,
+            "completed_at": 1797515196337,
+            "can_complete": false
+          },
+          {
+            "id": "ord_7495a40d1313e71daf7a",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 77,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797514037804,
+            "expires_at": 1797600437804,
+            "completed_at": 1797515196489,
+            "can_complete": false
+          },
+          {
+            "id": "ord_105f22fab60ccf329f2f",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              }
+            ],
+            "reward_coins": 58,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797515196178,
+            "expires_at": 1797601596178,
+            "completed_at": 1797515196646,
+            "can_complete": false
+          },
+          {
+            "id": "ord_fc6a8d2c11e94334187f",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              }
+            ],
+            "reward_coins": 58,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797515196337,
+            "expires_at": 1797601596337,
+            "completed_at": 1797515196789,
+            "can_complete": false
+          },
+          {
+            "id": "ord_e52f3f33db32843fbe26",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              }
+            ],
+            "reward_coins": 58,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797515196489,
+            "expires_at": 1797601596489,
+            "completed_at": 1797515196938,
+            "can_complete": false
+          },
+          {
+            "id": "ord_1d67c9eb00e589616897",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 5
+              }
+            ],
+            "reward_coins": 82,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797515196646,
+            "expires_at": 1797601596646,
+            "completed_at": 1797515197086,
+            "can_complete": false
+          },
+          {
+            "id": "ord_0f7e0f4ab4f9f8612717",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 5
+              }
+            ],
+            "reward_coins": 82,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797515196789,
+            "expires_at": 1797601596789,
+            "completed_at": 1797515197237,
+            "can_complete": false
+          }
+        ]
+      }
+    },
+    {
+      "check": "订单分组结构",
+      "expected": "至少 wheat / carrot+wheat 两组",
+      "actual": "{\"wheat\": 4, \"carrot+wheat\": 8, \"carrot\": 3}",
+      "pass": true,
+      "detail": {
+        "groups": {
+          "wheat": 4,
+          "carrot+wheat": 8,
+          "carrot": 3
+        }
+      }
+    },
+    {
+      "check": "已完成订单重复提交",
+      "expected": "1005",
+      "actual": "409/1005",
+      "pass": true,
+      "detail": {
+        "order": "ord_539add504527414b9804",
+        "msg": "订单已结束，无法重复提交"
+      }
+    }
+  ]
+}
