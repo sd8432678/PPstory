@@ -1,0 +1,39 @@
+PPstory 补充 UI 回归 · Godot 4.5.1-stable (official)
+服务端：http://127.0.0.1:19081
+PASS  登录页加载  · ServerEdit=http://127.0.0.1:19081
+SHOT  x01_login.png（OK）
+PASS  游客登录进入农场
+PASS  农场/新手数据到位
+SHOT  x02_farm.png（OK）
+PASS  24 格  · plots=24
+PASS  开局 6 解锁 / 18 锁定  · unlocked=6 locked=18
+PASS  顶栏玩家/金币/地块  · 打磨验收 · Lv.1 | 金币 276 · 地块 6/24
+PASS  经验条文案  · Lv.1 · 108/200（还差 92）
+PASS  新手链卡  · 新手引导 1/7 / 当前：播种 6 块地
+PASS  下一目标  · 下一目标：播种 6 块地（5/6，还差 1）· 奖励 +40 经验 +30 金币
+PASS  解锁弹窗内容  · 地块 #7 · 需要等级 Lv.3 · 花费 300 金币 | 当前 Lv.1 · 金币 276（等级不足，金币不足）
+PASS  等级/金币不足时确认按钮禁用  · disabled=true
+SHOT  x03_unlock.png（OK）
+PASS  解锁弹窗关闭按钮
+PASS  订单三分组  · 可交 0 · 筹备 3 · 结束 2
+PASS  订单列表非空  · rows=7
+SHOT  x04_orders.png（OK）
+PASS  UI 播种  · cell=(1, 0)
+SHOT  x05_planted.png（OK）
+PASS  按服务端 ripe_at 成熟  · grow=120s remain=0s
+PASS  UI 收获入仓  · wheat=4 coins=306→306
+PASS  背包格子 12  · 格数 12
+PASS  背包产物格可点选  · 小麦 ×4 · 3 金/个 | qty=4
+SHOT  x06_inventory_selected.png（OK）
+PASS  背包部分出售  · 出售成功：小麦 ×2，+6 金币 | wheat 4→2 | coins 306→312
+SHOT  x07_inventory_sold.png（OK）
+PASS  邻居推荐列表  · rows=20 | 推荐 20 位邻居 · 点击「去串门」查看对方农场
+SHOT  x08_neighbors.png（OK）
+PASS  邻居弹窗关闭
+PASS  断线提示  · 网络中断，正在重连…
+SHOT  x09_ws_offline.png（OK）
+PASS  自动重连成功  · open=true label='已连接'
+PASS  重连后 Toast 与全量校准  · 连接已恢复，正在同步…
+SHOT  x10_ws_reconnected.png（OK）
+PASS  手动断开显示未连接  · 未连接
+PASS  手动重连恢复连接  · open=true

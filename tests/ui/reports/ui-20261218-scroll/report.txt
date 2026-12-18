@@ -1,0 +1,13 @@
+邻居 20 条滚动验收 · 服务端 http://127.0.0.1:19080
+PASS  游客登录进入农场
+PASS  邻居列表 20 条  · rows=20 | 推荐 20 位邻居 · 点击「去串门」查看对方农场
+PASS  状态文案 20 位  · 推荐 20 位邻居 · 点击「去串门」查看对方农场
+PASS  真实玩家在前、NPC 在后  · first=测试邻居12 · Lv.1 · 地块 6 last=老张的农场 · Lv.3 · 地块 2
+SHOT  s01_neighbors_top.png（OK）
+PASS  列表与底部按钮不重叠  · scroll=[P: (452.0, 273.0), S: (376.0, 187.0)] buttons=[P: (452.0, 468.0), S: (376.0, 60.0)]
+PASS  列表可滚动  · content=850 view=187
+PASS  滚到底后最后一位按钮完整可见  · last=老张的农场 · Lv.3 · 地块 2 btn=[P: (742.0, 408.0), S: (80.0, 36.0)] scroll=[P: (452.0, 273.0), S: (376.0, 187.0)]
+SHOT  s02_neighbors_bottom.png（OK）
+PASS  点击最后一位可进入对方农场  · mode=1 name=老张的农场 top=邻居 · 老张的农场 · Lv.3
+PASS  进入的是列表最后一位  · clicked=老张的农场 · Lv.3 · 地块 2 entered=老张的农场
+SHOT  s03_neighbor_farm.png（OK）

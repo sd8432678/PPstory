@@ -1,0 +1,251 @@
+{
+  "version": "0.4.3",
+  "finished_at": "2026-12-17T20:04:04.185085",
+  "total": 11,
+  "passed": 11,
+  "failed": 0,
+  "results": [
+    {
+      "check": "Lv1 商店列表",
+      "expected": "200/0，仅小麦，total=1",
+      "actual": "200/0 total=1 crops=['wheat']",
+      "pass": true,
+      "detail": {
+        "items": [
+          {
+            "crop_id": "wheat",
+            "crop_name": "小麦",
+            "seed_item_id": "wheat_seed",
+            "seed_name": "小麦种子",
+            "unlock_level": 1,
+            "price": 6,
+            "owned": 30
+          }
+        ]
+      }
+    },
+    {
+      "check": "Lv3 商店列表",
+      "expected": "含小麦/胡萝卜，不含 Lv4 土豆，全部 unlock_level<=3",
+      "actual": "crops=['carrot', 'wheat']",
+      "pass": true,
+      "detail": {
+        "items": [
+          {
+            "crop_id": "carrot",
+            "crop_name": "胡萝卜",
+            "seed_item_id": "carrot_seed",
+            "seed_name": "胡萝卜种子",
+            "unlock_level": 2,
+            "price": 24,
+            "owned": 0
+          },
+          {
+            "crop_id": "wheat",
+            "crop_name": "小麦",
+            "seed_item_id": "wheat_seed",
+            "seed_name": "小麦种子",
+            "unlock_level": 1,
+            "price": 6,
+            "owned": 0
+          }
+        ]
+      }
+    },
+    {
+      "check": "列表字段",
+      "expected": "crop_id/crop_name/seed_item_id/price/owned/unlock_level",
+      "actual": "[\"crop_id\", \"crop_name\", \"owned\", \"price\", \"seed_item_id\", \"seed_name\", \"unlock_level\"]",
+      "pass": true,
+      "detail": {
+        "first": {
+          "crop_id": "wheat",
+          "crop_name": "小麦",
+          "seed_item_id": "wheat_seed",
+          "seed_name": "小麦种子",
+          "unlock_level": 1,
+          "price": 6,
+          "owned": 30
+        }
+      }
+    },
+    {
+      "check": "购买小麦种子×1",
+      "expected": "200/0，金币 -6，wheat_seed +1",
+      "actual": "200/0 body={'crop_id': 'wheat', 'qty': 1} coins 200->194 seed 30->31",
+      "pass": true,
+      "detail": {
+        "body": {
+          "crop_id": "wheat",
+          "qty": 1
+        },
+        "resp": {
+          "code": 0,
+          "data": {
+            "player": {
+              "id": "acc_c76844b4f625a2898454",
+              "nickname": "S1",
+              "level": 1,
+              "coins": 194,
+              "exp": 0,
+              "plot_count": 6
+            },
+            "inventory": [
+              {
+                "item_id": "wheat_seed",
+                "name": "小麦种子",
+                "qty": 31
+              },
+              {
+                "item_id": "carrot_seed",
+                "name": "胡萝卜种子",
+                "qty": 10
+              }
+            ],
+            "bought": {
+              "crop_id": "wheat",
+              "item_id": "wheat_seed",
+              "name": "小麦种子",
+              "qty": 1,
+              "unit_price": 6,
+              "cost": 6
+            },
+            "cost": 6
+          },
+          "server_time": 1797509042161
+        }
+      }
+    },
+    {
+      "check": "金币不足",
+      "expected": "400/1006，金币/库存不变",
+      "actual": "400/1006 coins 194->194",
+      "pass": true,
+      "detail": {
+        "qty": 132,
+        "msg": "金币不足，需要 792，当前 194"
+      }
+    },
+    {
+      "check": "未解锁作物",
+      "expected": "403/1003，金币/库存不变",
+      "actual": "403/1003 coins 194->194",
+      "pass": true,
+      "detail": {
+        "msg": "该种子需要 Lv2 解锁"
+      }
+    },
+    {
+      "check": "非法数量 qty=0",
+      "expected": "400/1001，金币/库存不变",
+      "actual": "400/1001",
+      "pass": true,
+      "detail": {
+        "msg": "购买数量必须大于 0"
+      }
+    },
+    {
+      "check": "非法数量 qty=-1",
+      "expected": "400/1001，金币/库存不变",
+      "actual": "400/1001",
+      "pass": true,
+      "detail": {
+        "msg": "购买数量必须大于 0"
+      }
+    },
+    {
+      "check": "同 key 幂等重放",
+      "expected": "两次 200，第二次 replayed=true，只扣 2×price、只加 2",
+      "actual": "200/200 replayed=True coins 194->182 seed 31->33",
+      "pass": true,
+      "detail": {
+        "first": {
+          "code": 0,
+          "data": {
+            "player": {
+              "id": "acc_c76844b4f625a2898454",
+              "nickname": "S1",
+              "level": 1,
+              "coins": 182,
+              "exp": 0,
+              "plot_count": 6
+            },
+            "inventory": [
+              {
+                "item_id": "wheat_seed",
+                "name": "小麦种子",
+                "qty": 33
+              },
+              {
+                "item_id": "carrot_seed",
+                "name": "胡萝卜种子",
+                "qty": 10
+              }
+            ],
+            "bought": {
+              "crop_id": "wheat",
+              "item_id": "wheat_seed",
+              "name": "小麦种子",
+              "qty": 2,
+              "unit_price": 6,
+              "cost": 12
+            },
+            "cost": 12
+          },
+          "server_time": 1797509043272
+        },
+        "second": {
+          "code": 0,
+          "data": {
+            "player": {
+              "id": "acc_c76844b4f625a2898454",
+              "nickname": "S1",
+              "level": 1,
+              "coins": 182,
+              "exp": 0,
+              "plot_count": 6
+            },
+            "inventory": [
+              {
+                "item_id": "wheat_seed",
+                "name": "小麦种子",
+                "qty": 33
+              },
+              {
+                "item_id": "carrot_seed",
+                "name": "胡萝卜种子",
+                "qty": 10
+              }
+            ],
+            "bought": {
+              "crop_id": "wheat",
+              "item_id": "wheat_seed",
+              "name": "小麦种子",
+              "qty": 2,
+              "unit_price": 6,
+              "cost": 12
+            },
+            "cost": 12
+          },
+          "server_time": 1797509043272
+        }
+      }
+    },
+    {
+      "check": "仓库出售非 404",
+      "expected": "200/0，金币 +15，小麦 -5",
+      "actual": "200/0 coins 443->458",
+      "pass": true,
+      "detail": {
+        "msg": null
+      }
+    },
+    {
+      "check": "出售异常码",
+      "expected": "超库存 1006 / 卖种子 1001",
+      "actual": "1006 / 1001",
+      "pass": true,
+      "detail": {}
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+before 428 {'wheat': 40, 'carrot': 25}
+PASS 卖 5 小麦: 200/0 coins 428->443 wheat 40->35
+PASS 超库存出售: 400/1006 coins 443->443
+PASS 出售种子: 400/1001 coins 443->443
+3/3 passed; evidence=tests/api/reports/real-env-sell-check.json

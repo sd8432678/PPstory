@@ -1,0 +1,29 @@
+[18:40:55] PASS 版本检查: 0.4.1
+[18:40:55] 作物: carrot(900s,exp5,Lv2), corn(14400s,exp24,Lv6), potato(3600s,exp10,Lv4), pumpkin(57600s,exp56,Lv12), tomato(28800s,exp36,Lv9), wheat(120s,exp1,Lv1)
+[18:40:55] 受害者种小麦 plot=0: 200/0
+[18:40:55] PASS D1 初始种子: wheat_seed=30 carrot_seed=10
+[18:40:55] PASS 7 步链-1 登录: 200/0
+[18:40:55] PASS 首单固定小麦单: [{"item_id": "wheat", "name": "小麦", "qty": 12}]
+[18:40:55] PASS 7 步链-2 播种: 200/0
+[18:42:59] PASS 7 步链-3 收获: 200/0
+[18:42:59] cycle 1: exp 0->46 level=1 wheat=18 seeds=24
+[18:43:00] PASS 7 步链-4 出售: 200/0 coins 200->209
+[18:43:00] PASS 7 步链-5 首单交付: 200/0 order=ord_00c09261e3a224fc4847
+[18:43:00] order completed: 1 id=ord_00c09261e3a224fc4847
+[18:45:04] cycle 2: exp 93->99 level=1 wheat=21 seeds=18
+[18:45:04] order completed: 2 id=ord_2f9eb3965b32170e11a6
+[18:45:04] order completed: 3 id=ord_552ce7a5c6ade200a694
+[18:45:05] order completed: 4 id=ord_7976272bfdc5e7cb4e0e
+[18:47:09] cycle 3: exp 105->111 level=1 wheat=27 seeds=12
+[18:47:09] order completed: 5 id=ord_fef79730f69f52884977
+[18:47:09] order completed: 6 id=ord_ab38164a7ac6dadf5c33
+[18:47:09] order completed: 7 id=ord_98b0a04a82a62fe18fc1
+[18:49:14] cycle 4: exp 117->123 level=1 wheat=33 seeds=6
+[18:49:14] order completed: 8 id=ord_bf8495acc3d4a1704749
+[18:49:14] FAIL D1 达到 Lv2: level=1 exp=125（本轮收获经验 +64）
+[18:49:14] PASS 至少 8 单可完成: completed=8
+[18:49:14] FAIL 7 步链-6 并发解锁第 7 块: codes=[1003, 1003] coins 400->400 level=1 need_level=3 cost=300
+[18:49:14] FAIL 并发解锁金币扣减: 400->400
+[18:49:14] PASS 7 步链-7 偷菜: {"status": 200, "code": 0, "msg": null, "victim": "acc_19f63774c4a9edc8e209", "plot": 0}
+[18:49:14] FAIL 7 步新手链整体: 6/7: PASS,PASS,PASS,PASS,PASS,FAIL,PASS
+[18:49:15] 10/14 passed; evidence=tests/api/reports/real-env-0.4.1.json

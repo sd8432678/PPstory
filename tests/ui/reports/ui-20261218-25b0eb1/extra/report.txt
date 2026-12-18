@@ -1,0 +1,27 @@
+PPstory 补充 UI 回归 · Godot 4.5.1-stable (official)
+服务端：http://127.0.0.1:19080
+PASS  登录页加载  · ServerEdit=http://127.0.0.1:19080
+SHOT  x01_login.png（OK）
+PASS  游客登录进入农场
+PASS  农场/新手数据到位
+SHOT  x02_farm.png（OK）
+PASS  24 格  · plots=24
+PASS  解锁地块数符合等级  · Lv3 unlocked=8 locked=16（期望 8）
+PASS  顶栏玩家/金币/地块  · D1 · Lv.3 | 金币 586 · 地块 8/24
+PASS  经验条文案  · Lv.3 · 64/310（还差 246）
+PASS  新手链卡  · 新手引导 / 新手引导已完成
+PASS  下一目标  · 下一目标：升到 Lv.4（还差 246 经验）
+PASS  解锁弹窗内容  · 地块 #9 · 需要等级 Lv.5 · 花费 700 金币 | 当前 Lv.3 · 金币 586（等级不足，金币不足）
+PASS  等级/金币不足时确认按钮禁用  · disabled=true
+SHOT  x03_unlock.png（OK）
+PASS  解锁弹窗关闭按钮
+PASS  订单分组  · 可交 0 · 筹备 3 · 已过期 0 · 已交付 11
+PASS  订单列表非空  · rows=16
+PASS  订单剩余时间倒计时  · 奖励 82 金币 · 剩 12 小时 37 分
+PASS  倒计时刷新  · 奖励 82 金币 · 剩 12 小时 37 分 → 奖励 82 金币 · 剩 12 小时 37 分
+SHOT  x04_orders.png（OK）
+PASS  种子选择列表非空且按库存过滤  · ["胡萝卜 ×3", "小麦 ×3"]
+PASS  种子选择含胡萝卜  · ["胡萝卜 ×3", "小麦 ×3"]
+SHOT  x05a_seed_picker.png（OK）
+PASS  胡萝卜种子可种下  · crop=carrot state=growing
+SHOT  x05b_carrot_planted.png（OK）

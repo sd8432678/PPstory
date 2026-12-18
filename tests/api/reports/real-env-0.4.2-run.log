@@ -1,0 +1,49 @@
+[19:14:48] PASS 版本检查: 0.4.2
+[19:14:48] 作物: carrot(900s,exp5,Lv2), corn(14400s,exp24,Lv6), potato(3600s,exp10,Lv4), pumpkin(57600s,exp56,Lv12), tomato(28800s,exp36,Lv9), wheat(120s,exp1,Lv1)
+[19:14:48] 受害者种小麦 plot=0: 200/0
+[19:14:48] PASS D1 初始种子: wheat_seed=30 carrot_seed=10
+[19:14:48] PASS 7 步链-1 登录: 200/0
+[19:14:48] PASS 首单固定小麦单: [{"item_id": "wheat", "name": "小麦", "qty": 12}]
+[19:14:48] PASS 7 步链-2 播种: 200/0
+[19:16:52] PASS 7 步链-3 收获: 200/0
+[19:16:52] cycle 1: exp 0->86 level=1 wheat=18 seeds=24
+[19:16:53] PASS 7 步链-4 出售: 200/0 coins 200->209
+[19:16:53] PASS 7 步链-5 首单交付: 200/0 order=ord_182ecab2f3a7914d73dd
+[19:16:53] order completed: 1 id=ord_182ecab2f3a7914d73dd
+[19:18:57] cycle 2: exp 193->249 level=2 wheat=21 seeds=18
+[19:18:57] order completed: 2 id=ord_77fff989b62e15d93829
+[19:18:58] order completed: 3 id=ord_d91f32d84f912cb99eec
+[19:18:58] order completed: 4 id=ord_99d25cad4c44ef88bf38
+[19:21:02] cycle 3: exp 285->291 level=2 wheat=27 seeds=12
+[19:21:03] order completed: 5 id=ord_a4bbc58aa3c579baec48
+[19:23:07] cycle 4: exp 293->299 level=2 wheat=41 seeds=6
+[19:25:11] cycle 5: exp 299->305 level=2 wheat=59 seeds=0
+[19:25:12] PASS D1 达到 Lv2: level=2 exp=305（本轮收获经验 +160）
+[19:25:12] FAIL 至少 8 单可完成（阶段）: 当前 completed=5
+[19:25:12] q7 播种胡萝卜(1) plot=0: 200/0
+[19:25:13] PASS 新手链 7 步完成: 7/7
+[19:25:13] PASS 新手链经验发放: 300
+[19:25:13] PASS 新手链各步 done: 未完成=无
+[19:25:13] Lv3 第 1 轮：[(1, 'carrot'), (2, 'carrot'), (3, 'carrot'), (4, 'carrot'), (5, 'carrot')]，等待 900s
+[19:40:19] Lv3 收获 plot=0: 200/0
+[19:40:19] Lv3 收获 plot=1: 200/0
+[19:40:19] Lv3 收获 plot=2: 200/0
+[19:40:19] Lv3 收获 plot=3: 200/0
+[19:40:19] Lv3 收获 plot=4: 200/0
+[19:40:19] Lv3 收获 plot=5: 200/0
+[19:40:20] Lv3 第 2 轮：[(0, 'carrot'), (1, 'carrot'), (2, 'carrot'), (3, 'carrot')]，等待 900s
+[19:55:25] Lv3 收获 plot=0: 200/0
+[19:55:26] Lv3 收获 plot=1: 200/0
+[19:55:26] Lv3 收获 plot=2: 200/0
+[19:55:26] Lv3 收获 plot=3: 200/0
+[19:55:26] FAIL D1 达到 Lv3（解锁前置）: level=2 exp=426 coins=555
+[19:55:26] PASS D1 达到 Lv2: level=2 exp=426
+[19:55:26] PASS 至少 8 单可完成: completed=8
+[19:55:26] FAIL 第 7 块地并发解锁: codes=[1003, 1003] coins 555->555 level=2 need_level=3 cost=300
+[19:55:26] FAIL 并发解锁金币扣减: 555->555
+[19:55:26] PASS 7 步链-7 偷菜: {"status": 200, "code": 0, "msg": null, "victim": "acc_612db011ff935b19f642", "plot": 0}
+[19:55:27] PASS 金币对账: expected=555 actual=555
+[19:55:27] PASS 小麦种子对账: expected=0 actual=0
+[19:55:27] PASS 胡萝卜种子对账: expected=0 actual=0
+[19:55:27] FAIL 7 步新手链整体: 6/7: PASS,PASS,PASS,PASS,PASS,FAIL,PASS
+[19:55:27] 18/23 passed; evidence=tests/api/reports/real-env-0.4.2.json

@@ -25,3 +25,11 @@ bin/
 # 编辑器
 .idea/
 .vscode/
+
+# 测试（trae/agent-1099b8c98fe2f612）
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# 全局 gitignore 忽略 *.log，这里显式保留测试执行证据
+!tests/api/reports/*.log

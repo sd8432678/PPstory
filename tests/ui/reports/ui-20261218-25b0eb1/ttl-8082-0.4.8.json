@@ -1,0 +1,252 @@
+{
+  "base": "http://127.0.0.1:19082",
+  "device_id": "e2e_ttl_1218085500",
+  "created_at": "2026-12-18T08:55:00",
+  "finished_at": "2026-12-18T09:00:05.148979",
+  "total": 5,
+  "passed": 4,
+  "failed": 1,
+  "results": [
+    {
+      "check": "TTL-01 短 TTL 配置",
+      "expected": "8082 非首单 TTL=120s，首单 expires_at=0",
+      "actual": "ttl=[120.0, 120.0] first_zero=1",
+      "pass": true,
+      "detail": {
+        "t0": {
+          "at": "2026-12-18T08:55:00.164100",
+          "items": [
+            {
+              "id": "ord_bdf2f6ee24861fbffca8",
+              "status": "open",
+              "created_at": 1797555300051,
+              "expires_at": 0,
+              "ttl_s": 0,
+              "remaining_seconds": 0,
+              "expiring_soon": false,
+              "requirements": [
+                {
+                  "item_id": "wheat",
+                  "name": "小麦",
+                  "qty": 12
+                }
+              ]
+            },
+            {
+              "id": "ord_819b6324d8c6b56ad228",
+              "status": "open",
+              "created_at": 1797555300051,
+              "expires_at": 1797555420051,
+              "ttl_s": 120.0,
+              "remaining_seconds": 119,
+              "expiring_soon": false,
+              "requirements": [
+                {
+                  "item_id": "wheat",
+                  "name": "小麦",
+                  "qty": 20
+                }
+              ]
+            },
+            {
+              "id": "ord_96ebf8857608ce9b69ec",
+              "status": "open",
+              "created_at": 1797555300051,
+              "expires_at": 1797555420051,
+              "ttl_s": 120.0,
+              "remaining_seconds": 119,
+              "expiring_soon": false,
+              "requirements": [
+                {
+                  "item_id": "wheat",
+                  "name": "小麦",
+                  "qty": 20
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "check": "TTL-02 倒计时与预警字段",
+      "expected": "remaining_seconds 递减；短 TTL 下 expiring_soon=true",
+      "actual": "remaining=[(119, 89), (119, 89)] expiring_soon_all=False",
+      "pass": false,
+      "detail": {
+        "t1": {
+          "at": "2026-12-18T08:55:30.234572",
+          "items": [
+            {
+              "id": "ord_bdf2f6ee24861fbffca8",
+              "status": "open",
+              "created_at": 1797555300051,
+              "expires_at": 0,
+              "ttl_s": 0,
+              "remaining_seconds": 0,
+              "expiring_soon": false,
+              "requirements": [
+                {
+                  "item_id": "wheat",
+                  "name": "小麦",
+                  "qty": 12
+                }
+              ]
+            },
+            {
+              "id": "ord_819b6324d8c6b56ad228",
+              "status": "open",
+              "created_at": 1797555300051,
+              "expires_at": 1797555420051,
+              "ttl_s": 120.0,
+              "remaining_seconds": 89,
+              "expiring_soon": false,
+              "requirements": [
+                {
+                  "item_id": "wheat",
+                  "name": "小麦",
+                  "qty": 20
+                }
+              ]
+            },
+            {
+              "id": "ord_96ebf8857608ce9b69ec",
+              "status": "open",
+              "created_at": 1797555300051,
+              "expires_at": 1797555420051,
+              "ttl_s": 120.0,
+              "remaining_seconds": 89,
+              "expiring_soon": false,
+              "requirements": [
+                {
+                  "item_id": "wheat",
+                  "name": "小麦",
+                  "qty": 20
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "check": "TTL-03 过期后槽位移除",
+      "expected": "原订单不再处于 open（移除或转 expired）",
+      "actual": "still_open=0 items=[('ord_bdf2f6ee24861fbffca8', 'open')]",
+      "pass": true,
+      "detail": {
+        "t2": {
+          "at": "2026-12-18T08:57:10.130158",
+          "items": [
+            {
+              "id": "ord_bdf2f6ee24861fbffca8",
+              "status": "open",
+              "created_at": 1797555300051,
+              "expires_at": 0,
+              "ttl_s": 0,
+              "remaining_seconds": 0,
+              "expiring_soon": false,
+              "requirements": [
+                {
+                  "item_id": "wheat",
+                  "name": "小麦",
+                  "qty": 12
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "check": "TTL-04 过期后不立即补单",
+      "expected": "过期后 10s 内不生成新订单",
+      "actual": "open_ttl_orders=0",
+      "pass": true,
+      "detail": {
+        "t2": {
+          "at": "2026-12-18T08:57:10.130158",
+          "items": [
+            {
+              "id": "ord_bdf2f6ee24861fbffca8",
+              "status": "open",
+              "created_at": 1797555300051,
+              "expires_at": 0,
+              "ttl_s": 0,
+              "remaining_seconds": 0,
+              "expiring_soon": false,
+              "requirements": [
+                {
+                  "item_id": "wheat",
+                  "name": "小麦",
+                  "qty": 12
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "check": "TTL-05 整点补单",
+      "expected": "整点后出现新订单，TTL 仍为 120s",
+      "actual": "new=2 ttl=[120.0, 120.0]",
+      "pass": true,
+      "detail": {
+        "t3": {
+          "at": "2026-12-18T09:00:05.088356",
+          "items": [
+            {
+              "id": "ord_bdf2f6ee24861fbffca8",
+              "status": "open",
+              "created_at": 1797555300051,
+              "expires_at": 0,
+              "ttl_s": 0,
+              "remaining_seconds": 0,
+              "expiring_soon": false,
+              "requirements": [
+                {
+                  "item_id": "wheat",
+                  "name": "小麦",
+                  "qty": 12
+                }
+              ]
+            },
+            {
+              "id": "ord_27d12a426af0cb8c31d0",
+              "status": "open",
+              "created_at": 1797555605052,
+              "expires_at": 1797555725052,
+              "ttl_s": 120.0,
+              "remaining_seconds": 120,
+              "expiring_soon": false,
+              "requirements": [
+                {
+                  "item_id": "wheat",
+                  "name": "小麦",
+                  "qty": 20
+                }
+              ]
+            },
+            {
+              "id": "ord_3d2ab5f53ef8ef76a758",
+              "status": "open",
+              "created_at": 1797555605052,
+              "expires_at": 1797555725052,
+              "ttl_s": 120.0,
+              "remaining_seconds": 120,
+              "expiring_soon": false,
+              "requirements": [
+                {
+                  "item_id": "wheat",
+                  "name": "小麦",
+                  "qty": 20
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
