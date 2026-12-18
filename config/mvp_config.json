@@ -1,0 +1,627 @@
+{
+  "version": "0.5.2",
+  "description": "农场游戏 MVP（阶段 1 · 拓荒）数值配置。客户端与服务端共用，服务端为唯一权威。",
+  "timeUnit": "second",
+  "maxLevel": 16,
+  "dailyResetHour": 4,
+  "farm": {
+    "rows": 4,
+    "cols": 6,
+    "totalPlots": 24
+  },
+  "crops": [
+    {
+      "id": "wheat",
+      "name": "小麦",
+      "unlockLevel": 1,
+      "growSeconds": 120,
+      "seedCost": 6,
+      "yieldMin": 3,
+      "yieldMax": 3,
+      "sellPrice": 3,
+      "harvestXp": 1
+    },
+    {
+      "id": "carrot",
+      "name": "胡萝卜",
+      "unlockLevel": 2,
+      "growSeconds": 900,
+      "seedCost": 24,
+      "yieldMin": 4,
+      "yieldMax": 4,
+      "sellPrice": 12,
+      "harvestXp": 5
+    },
+    {
+      "id": "potato",
+      "name": "土豆",
+      "unlockLevel": 4,
+      "growSeconds": 3600,
+      "seedCost": 60,
+      "yieldMin": 5,
+      "yieldMax": 5,
+      "sellPrice": 32,
+      "harvestXp": 10
+    },
+    {
+      "id": "corn",
+      "name": "玉米",
+      "unlockLevel": 6,
+      "growSeconds": 14400,
+      "seedCost": 240,
+      "yieldMin": 6,
+      "yieldMax": 6,
+      "sellPrice": 110,
+      "harvestXp": 24
+    },
+    {
+      "id": "tomato",
+      "name": "番茄",
+      "unlockLevel": 9,
+      "growSeconds": 28800,
+      "seedCost": 480,
+      "yieldMin": 8,
+      "yieldMax": 8,
+      "sellPrice": 170,
+      "harvestXp": 36
+    },
+    {
+      "id": "pumpkin",
+      "name": "南瓜",
+      "unlockLevel": 12,
+      "growSeconds": 57600,
+      "seedCost": 960,
+      "yieldMin": 8,
+      "yieldMax": 8,
+      "sellPrice": 350,
+      "harvestXp": 56
+    }
+  ],
+  "levels": [
+    {
+      "level": 1,
+      "cumulativeXp": 0,
+      "xpToNext": 200,
+      "plotCap": 6,
+      "unlocks": []
+    },
+    {
+      "level": 2,
+      "cumulativeXp": 200,
+      "xpToNext": 250,
+      "plotCap": 6,
+      "unlocks": [
+        {
+          "type": "crop",
+          "id": "carrot"
+        }
+      ]
+    },
+    {
+      "level": 3,
+      "cumulativeXp": 450,
+      "xpToNext": 310,
+      "plotCap": 8,
+      "unlocks": []
+    },
+    {
+      "level": 4,
+      "cumulativeXp": 760,
+      "xpToNext": 390,
+      "plotCap": 8,
+      "unlocks": [
+        {
+          "type": "crop",
+          "id": "potato"
+        }
+      ]
+    },
+    {
+      "level": 5,
+      "cumulativeXp": 1150,
+      "xpToNext": 490,
+      "plotCap": 10,
+      "unlocks": []
+    },
+    {
+      "level": 6,
+      "cumulativeXp": 1640,
+      "xpToNext": 610,
+      "plotCap": 10,
+      "unlocks": [
+        {
+          "type": "crop",
+          "id": "corn"
+        }
+      ]
+    },
+    {
+      "level": 7,
+      "cumulativeXp": 2250,
+      "xpToNext": 765,
+      "plotCap": 12,
+      "unlocks": []
+    },
+    {
+      "level": 8,
+      "cumulativeXp": 3015,
+      "xpToNext": 955,
+      "plotCap": 12,
+      "unlocks": []
+    },
+    {
+      "level": 9,
+      "cumulativeXp": 3970,
+      "xpToNext": 1190,
+      "plotCap": 14,
+      "unlocks": [
+        {
+          "type": "crop",
+          "id": "tomato"
+        }
+      ]
+    },
+    {
+      "level": 10,
+      "cumulativeXp": 5160,
+      "xpToNext": 1490,
+      "plotCap": 14,
+      "unlocks": []
+    },
+    {
+      "level": 11,
+      "cumulativeXp": 6650,
+      "xpToNext": 1865,
+      "plotCap": 16,
+      "unlocks": []
+    },
+    {
+      "level": 12,
+      "cumulativeXp": 8515,
+      "xpToNext": 2330,
+      "plotCap": 18,
+      "unlocks": [
+        {
+          "type": "crop",
+          "id": "pumpkin"
+        }
+      ]
+    },
+    {
+      "level": 13,
+      "cumulativeXp": 10845,
+      "xpToNext": 2910,
+      "plotCap": 20,
+      "unlocks": []
+    },
+    {
+      "level": 14,
+      "cumulativeXp": 13755,
+      "xpToNext": 3640,
+      "plotCap": 22,
+      "unlocks": []
+    },
+    {
+      "level": 15,
+      "cumulativeXp": 17395,
+      "xpToNext": 4545,
+      "plotCap": 24,
+      "unlocks": []
+    },
+    {
+      "level": 16,
+      "cumulativeXp": 21940,
+      "xpToNext": null,
+      "plotCap": 24,
+      "unlocks": []
+    }
+  ],
+  "orders": {
+    "slotCount": 3,
+    "refreshAtHours": [
+      0,
+      6,
+      12,
+      18
+    ],
+    "ttlSeconds": 86400,
+    "coinMultiplier": 1.6,
+    "xpMultiplier": 0.6,
+    "maxOrdersPerCrop": 1,
+    "quantityMode": "level_scaled",
+    "poolRule": "unlocked_crops_only",
+    "quantityGrowthPerLevel": 0.12,
+    "baseQuantity": [
+      {
+        "cropId": "wheat",
+        "qty": 20,
+        "orderQtyMin": 20,
+        "orderQtyMax": 56
+      },
+      {
+        "cropId": "carrot",
+        "qty": 12,
+        "orderQtyMin": 13,
+        "orderQtyMax": 34
+      },
+      {
+        "cropId": "potato",
+        "qty": 8,
+        "orderQtyMin": 11,
+        "orderQtyMax": 22
+      },
+      {
+        "cropId": "corn",
+        "qty": 6,
+        "orderQtyMin": 10,
+        "orderQtyMax": 17
+      },
+      {
+        "cropId": "tomato",
+        "qty": 5,
+        "orderQtyMin": 10,
+        "orderQtyMax": 14
+      },
+      {
+        "cropId": "pumpkin",
+        "qty": 4,
+        "orderQtyMin": 9,
+        "orderQtyMax": 11
+      }
+    ],
+    "firstOrder": {
+      "cropId": "wheat",
+      "qty": 12,
+      "rewardCoins": 58,
+      "rewardXp": 7,
+      "fixedSlotIndex": 0,
+      "persistentUntilTutorialStep": 4,
+      "expires": false,
+      "exemptFromRefresh": true,
+      "note": "新手保护订单：固定占第 0 槽，不过期、不被刷新替换，新手链第 4 步完成后移除"
+    },
+    "expiryWarningSeconds": 10800,
+    "expireRule": "到期即移除槽位，不立即补单，等下一个刷新点统一补满；已交付部分不处罚",
+    "refreshMode": "absolute_hour",
+    "refreshTimezone": "Asia/Shanghai",
+    "refillIntervalSeconds": 21600,
+    "refillIntervalUsage": "client_countdown_only",
+    "missedRefreshPolicy": "single_refill"
+  },
+  "tutorial": {
+    "steps": [
+      {
+        "step": 1,
+        "condition": {
+          "type": "harvest_count",
+          "cropId": "wheat",
+          "count": 3
+        },
+        "reward": {
+          "coins": 20,
+          "xp": 40
+        }
+      },
+      {
+        "step": 2,
+        "condition": {
+          "type": "plant_count",
+          "cropId": null,
+          "count": 6
+        },
+        "reward": {
+          "coins": 30,
+          "xp": 40
+        }
+      },
+      {
+        "step": 3,
+        "condition": {
+          "type": "sell_count",
+          "cropId": null,
+          "count": 10
+        },
+        "reward": {
+          "coins": 50,
+          "xp": 40
+        }
+      },
+      {
+        "step": 4,
+        "condition": {
+          "type": "complete_order",
+          "count": 1
+        },
+        "reward": {
+          "coins": 80,
+          "xp": 60
+        }
+      },
+      {
+        "step": 5,
+        "condition": {
+          "type": "harvest_count",
+          "cropId": "wheat",
+          "count": 12
+        },
+        "reward": {
+          "coins": 60,
+          "xp": 50
+        }
+      },
+      {
+        "step": 6,
+        "condition": {
+          "type": "plant_count",
+          "cropId": "carrot",
+          "count": 1
+        },
+        "reward": {
+          "coins": 40,
+          "xp": 40
+        }
+      },
+      {
+        "step": 7,
+        "condition": {
+          "type": "harvest_count",
+          "cropId": "carrot",
+          "count": 3
+        },
+        "reward": {
+          "coins": 70,
+          "xp": 30
+        }
+      }
+    ],
+    "totalReward": {
+      "coins": 350,
+      "xp": 300
+    },
+    "repeatable": false,
+    "orderingRule": "按 step 升序，必须顺序完成；全链不含等级条件，第 1–5 步在 Lv1 完成且累计 230 XP ≥ Lv2 门槛 200；第 6 步需要 Lv2（胡萝卜解锁），由第 5 步的 230 XP 保证",
+    "starterXp": 60,
+    "note": "starterXp 为登录即发的一次性奖励，不属于链条，不占 steps、不计入 totalReward"
+  },
+  "theft": {
+    "enabled": true,
+    "dailyAttempts": 10,
+    "perFarmDailyCap": 3,
+    "perPlotCooldownSeconds": 86400,
+    "stealQuantity": 1,
+    "stealXp": 0,
+    "matchLevelRange": 3,
+    "newbieProtectionSeconds": 86400,
+    "logRetentionSeconds": 604800,
+    "npcFarms": {
+      "count": 3,
+      "levelOffset": 0,
+      "refillSeconds": 1800
+    },
+    "dogTiers": [
+      {
+        "level": 1,
+        "blockRate": 0.3,
+        "upgradeCost": 500
+      },
+      {
+        "level": 2,
+        "blockRate": 0.5,
+        "upgradeCost": 2000
+      },
+      {
+        "level": 3,
+        "blockRate": 0.7,
+        "upgradeCost": 8000
+      }
+    ]
+  },
+  "economy": {
+    "startingState": {
+      "coins": 500,
+      "level": 1,
+      "xp": 0,
+      "plotCount": 6,
+      "storageLevel": 1,
+      "dogLevel": 0,
+      "seeds": [
+        {
+          "cropId": "wheat",
+          "qty": 30
+        },
+        {
+          "cropId": "carrot",
+          "qty": 10
+        }
+      ]
+    },
+    "land": {
+      "freePlotCount": 6,
+      "plots": [
+        {
+          "plotIndex": 7,
+          "unlockLevel": 3,
+          "price": 300
+        },
+        {
+          "plotIndex": 8,
+          "unlockLevel": 3,
+          "price": 450
+        },
+        {
+          "plotIndex": 9,
+          "unlockLevel": 5,
+          "price": 700
+        },
+        {
+          "plotIndex": 10,
+          "unlockLevel": 5,
+          "price": 1000
+        },
+        {
+          "plotIndex": 11,
+          "unlockLevel": 7,
+          "price": 1500
+        },
+        {
+          "plotIndex": 12,
+          "unlockLevel": 7,
+          "price": 2300
+        },
+        {
+          "plotIndex": 13,
+          "unlockLevel": 9,
+          "price": 3400
+        },
+        {
+          "plotIndex": 14,
+          "unlockLevel": 9,
+          "price": 5150
+        },
+        {
+          "plotIndex": 15,
+          "unlockLevel": 11,
+          "price": 7700
+        },
+        {
+          "plotIndex": 16,
+          "unlockLevel": 11,
+          "price": 11550
+        },
+        {
+          "plotIndex": 17,
+          "unlockLevel": 12,
+          "price": 17300
+        },
+        {
+          "plotIndex": 18,
+          "unlockLevel": 12,
+          "price": 25950
+        },
+        {
+          "plotIndex": 19,
+          "unlockLevel": 13,
+          "price": 38900
+        },
+        {
+          "plotIndex": 20,
+          "unlockLevel": 13,
+          "price": 58400
+        },
+        {
+          "plotIndex": 21,
+          "unlockLevel": 14,
+          "price": 87550
+        },
+        {
+          "plotIndex": 22,
+          "unlockLevel": 14,
+          "price": 131350
+        },
+        {
+          "plotIndex": 23,
+          "unlockLevel": 15,
+          "price": 197050
+        },
+        {
+          "plotIndex": 24,
+          "unlockLevel": 15,
+          "price": 295600
+        }
+      ]
+    },
+    "storage": {
+      "tiers": [
+        {
+          "level": 1,
+          "capacity": 60,
+          "upgradeCost": 0
+        },
+        {
+          "level": 2,
+          "capacity": 120,
+          "upgradeCost": 200
+        },
+        {
+          "level": 3,
+          "capacity": 180,
+          "upgradeCost": 600
+        },
+        {
+          "level": 4,
+          "capacity": 240,
+          "upgradeCost": 1800
+        },
+        {
+          "level": 5,
+          "capacity": 300,
+          "upgradeCost": 5400
+        }
+      ],
+      "overflowBehavior": "auto_sell"
+    }
+  },
+  "social": {
+    "neighbors": {
+      "version": 2,
+      "candidateFilter": {
+        "minAccountAgeSeconds": 172800,
+        "lastLoginWithinSeconds": 604800,
+        "excludeSameTribe": false,
+        "excludeSameTribeAppliesFromStage": 2,
+        "excludeDailyStolenMax": true,
+        "excludeTruce": true
+      },
+      "weights": {
+        "value": 0.4,
+        "levelGap": 0.3,
+        "activity": 0.2,
+        "fresh": 0.1
+      },
+      "valueBasis": "mature_on_plot",
+      "valueNormalizeCoins": 4000,
+      "levelGapNormalizeLevels": 10,
+      "activityBasis": "last_login_at",
+      "activityScore": {
+        "within24h": 1.0,
+        "within72h": 0.6,
+        "within7d": 0.2,
+        "else": 0.0
+      },
+      "freshBasis": "last_stolen_pair_at",
+      "freshWindowSeconds": 604800,
+      "freshScore": {
+        "notStolenIn7d": 1.0,
+        "else": 0.0
+      },
+      "unripeOnlyPenalty": 0.5,
+      "scoreFormula": "0.40*min(1,stealableValueCoins/4000)+0.30*(1-min(1,abs(levelDiff)/10))+0.20*activityScore+0.10*freshScore",
+      "tieBreaker": [
+        "levelGapAsc",
+        "accountIdAsc"
+      ],
+      "resultCount": 20,
+      "resetHour": 4,
+      "manualRefreshPerDay": 1,
+      "fallbackTiers": [
+        {
+          "tier": 1,
+          "relax": "lastLoginWithinSeconds 604800 -> 2592000"
+        },
+        {
+          "tier": 2,
+          "relax": "excludeDailyStolenMax true -> false"
+        },
+        {
+          "tier": 3,
+          "relax": "unripeOnlyPenalty 0.5 -> 0"
+        },
+        {
+          "tier": 4,
+          "relax": "return_actual_count"
+        }
+      ],
+      "note": "替换线上的最新账号优先；stealableValueCoins 只算田里已成熟、且未被偷满的地块"
+    }
+  }
+}
