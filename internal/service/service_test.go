@@ -607,6 +607,65 @@ func TestStarterXPOnlyAtCreation(t *testing.T) {
 	}
 }
 
+func TestStealDailyAttemptsAndReset(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	env.farm.opts.DailyAttempts = 1
+	env.farm.opts.DailyResetHour = 4
+	env.farm.opts.Neighbors.Location = time.UTC
+	alice, _, _, _, _, err := env.auth.Login(ctx, "device-daily-alice", "Alice")
+	if err != nil {
+		t.Fatalf("Alice 登录失败: %v", err)
+	}
+	bob, _, _, _, _, err := env.auth.Login(ctx, "device-daily-bob", "Bob")
+	if err != nil {
+		t.Fatalf("Bob 登录失败: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := env.farm.Plant(ctx, alice.ID, i, "wheat"); err != nil {
+			t.Fatalf("播种失败: %v", err)
+		}
+	}
+	env.advance(11 * time.Second)
+
+	stolen, err := env.farm.Steal(ctx, bob.ID, alice.ID, 0)
+	if err != nil {
+		t.Fatalf("第一次偷菜失败: %v", err)
+	}
+	if stolen.StealAttempts == nil || stolen.StealAttempts.Used != 1 || stolen.StealAttempts.Remaining != 0 || stolen.StealAttempts.Limit != 1 {
+		t.Fatalf("偷菜响应次数错误: %+v", stolen.StealAttempts)
+	}
+	farm, err := env.farm.Snapshot(ctx, bob.ID)
+	if err != nil {
+		t.Fatalf("读取农场失败: %v", err)
+	}
+	if farm.StealAttempts == nil || farm.StealAttempts.Used != 1 || farm.StealAttempts.Remaining != 0 {
+		t.Fatalf("农场视图次数错误: %+v", farm.StealAttempts)
+	}
+
+	env.advance(6 * time.Second)
+	_, err = env.farm.Steal(ctx, bob.ID, alice.ID, 1)
+	requireCode(t, err, protocol.CodeRateLimited)
+	e, ok := err.(*Error)
+	if !ok {
+		t.Fatalf("次数用完应返回业务错误，实际 %T", err)
+	}
+	attempts, ok := e.Data.(StealAttemptsErrorData)
+	if !ok || attempts.StealAttempts == nil || attempts.StealAttempts.Remaining != 0 || attempts.StealAttempts.Used != 1 {
+		t.Fatalf("次数用完响应数据错误: %+v", e.Data)
+	}
+
+	// 跨过 04:00 游戏日后次数重置。
+	env.advance(24 * time.Hour)
+	again, err := env.farm.Steal(ctx, bob.ID, alice.ID, 1)
+	if err != nil {
+		t.Fatalf("次日偷菜应成功: %v", err)
+	}
+	if again.StealAttempts == nil || again.StealAttempts.Used != 1 || again.StealAttempts.Remaining != 0 {
+		t.Fatalf("次日次数错误: %+v", again.StealAttempts)
+	}
+}
+
 func TestFarmFlowAndSteal(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()

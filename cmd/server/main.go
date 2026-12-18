@@ -21,6 +21,7 @@ import (
 	"github.com/ppstory/server/internal/game"
 	"github.com/ppstory/server/internal/platform/idgen"
 	"github.com/ppstory/server/internal/service"
+	"github.com/ppstory/server/internal/stage2"
 	"github.com/ppstory/server/internal/store"
 	"github.com/ppstory/server/internal/store/memory"
 	mysqlstore "github.com/ppstory/server/internal/store/mysql"
@@ -31,8 +32,11 @@ import (
 	_ "time/tzdata"
 )
 
-// version 由构建脚本通过 -ldflags 注入，默认开发版本。
-var version = "0.1.0-dev"
+// version/revision 由构建脚本通过 -ldflags 注入，默认开发版本。
+var (
+	version  = "0.1.0-dev"
+	revision = "unknown"
+)
 
 func main() {
 	configPath := flag.String("config", defaultConfigPath(), "配置文件路径")
@@ -135,12 +139,14 @@ func run(configPath string, logger *slog.Logger) error {
 		StarterXP:        cfg.Game.Tutorial.StarterXP,
 	}, orderSvc, sessions, time.Duration(cfg.Game.SessionTTLHours)*time.Hour)
 	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
-		StealCooldown: time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,
-		StealPerVisit: cfg.Game.StealPerVisit,
-		Levels:        cfg.Game.Levels,
-		PlotUnlocks:   cfg.Game.PlotUnlocks,
-		QuestSteps:    cfg.Game.Tutorial.Steps,
-		Neighbors:     neighborOptions(cfg.Social.Neighbors, refreshLoc),
+		StealCooldown:  time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,
+		StealPerVisit:  cfg.Game.StealPerVisit,
+		DailyAttempts:  cfg.Theft.DailyAttempts,
+		DailyResetHour: cfg.Social.Neighbors.ResetHour,
+		Levels:         cfg.Game.Levels,
+		PlotUnlocks:    cfg.Game.PlotUnlocks,
+		QuestSteps:     cfg.Game.Tutorial.Steps,
+		Neighbors:      neighborOptions(cfg.Social.Neighbors, refreshLoc),
 	}, cooldown)
 	farmSvc.SetNeighborCache(kv)
 
@@ -155,17 +161,35 @@ func run(configPath string, logger *slog.Logger) error {
 	}
 
 	hub := ws.NewHub(logger, cfg.HTTP.WebSocketPushQueueSize, cfg.HTTP.AllowedOrigins, presence, instanceID)
+	// 阶段 2：独立配置文件，缺文件或版本不符直接启动失败（配置与二进制成对发布）。
+	var tribeSvc *service.TribeService
+	if cfg.Stage2.ConfigPath != "" {
+		s2cfg, err := stage2.Load(cfg.Stage2.ConfigPath)
+		if err != nil {
+			return err
+		}
+		tribeSvc = service.NewTribeService(st, catalog, s2cfg, refreshLoc)
+		tribeSvc.SetNeighborCache(kv)
+		authSvc.SetStage2Config(s2cfg, refreshLoc)
+		// 阶段 1 的偷菜与邻居推荐接入阶段 2 配置：同部落拒绝 + 守夜拦截 + 同部落过滤。
+		farmSvc.SetStage2Config(s2cfg)
+		logger.Info("阶段 2 配置已加载", "path", cfg.Stage2.ConfigPath, "version", s2cfg.Version,
+			"create_min_level", s2cfg.Unlock.CreateMinLevel, "orders_per_week", s2cfg.TribeOrders.PerWeek)
+	}
+
 	router := httpapi.NewRouter(httpapi.Deps{
 		Auth:             authSvc,
 		Farm:             farmSvc,
 		Orders:           orderSvc,
 		Shop:             service.NewShopService(st, catalog, bus, cfg.Game.Levels),
+		Tribe:            tribeSvc,
 		Catalog:          catalog,
 		Game:             cfg.Game,
 		OrderCfg:         cfg.Orders,
 		SocialCfg:        cfg.Social,
 		Logger:           logger,
 		Version:          version,
+		Revision:         revision,
 		AllowedOrigins:   cfg.HTTP.AllowedOrigins,
 		MaxBodyBytes:     cfg.HTTP.MaxBodyBytes,
 		Idempotency:      idem,

@@ -653,5 +653,8 @@
         "type": "product"
       }
     ]
+  },
+  "stage2": {
+    "config_path": "/etc/ppstory/stage2_config.json"
   }
 }

@@ -163,6 +163,7 @@
     }
   },
   "theft": {
+    "dailyAttempts": 10,
     "npcRespawnSeconds": 1800,
     "npcFarms": [
       {
@@ -653,5 +654,8 @@
         "type": "product"
       }
     ]
+  },
+  "stage2": {
+    "config_path": "/etc/ppstory/stage2_config.json"
   }
 }
