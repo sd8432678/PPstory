@@ -814,3 +814,4 @@
 - B 批真实 HTTP 联调（staging 18102，服务端未加入账号）：`Stage2.fetch_tribe/list_tribes` 成功，`fetch_members/aid/orders/warehouse/logs` 未加入返回 2107 并正确透传文案，`create_tribe` 低等级返回 2104；未加入态 5 页签渲染正常，17 项断言通过。
 - B 批本地契约桩（服务端真实字段形状：外层 `tribe`/`members` + `online`、`daily.xp.limit`、订单缺省阈值字段、`guard`、aid-records、`blocked=true` 偷菜）：37 项 UI/门面断言全部通过（C1 入口/红点/面板、C6 守夜倒计时与帮收帮浇记录、成员 5 分钟近似标注、订单派生阈值 24/72、写接口 Bearer + Idempotency-Key + `items[]` 请求体）。
 - 阶段 1 UI 冒烟回归（staging 18102 与线上 18100）：均 `pass=17 fail=0`。
+- staging 8082 真实联调（`e2e_s2i_05` / `tribe_16`，只读）：主界面「部落」入口与红点、5 页签真实数据（部落 Lv.1 / 5 人 / 当周第 51 周 3 单 / 仓库未解锁 / 4 位互助目标）、成员 5 分钟近似 `online` 全部渲染正常；真实订单缺省 `week_no` 派生 51、门槛 16 / 上限 48 派生正确；实际修复：`GuardBuffLabel`/`AidBuffLabel` 补 `mouse_filter=PASS`，否则 Label 默认 IGNORE 导致 `tooltip_text` 无法悬浮显示。当前 staging 数据下农场 `guard` 未激活（`omitempty` 省略）、`/farms/me/aid-records` 返回空数组、成员地块为空且部落 Lv.1（帮浇/守夜次数上限 0），守夜倒计时/帮助记录/偷菜被拦的激活态未能在真实数据上触发（客户端按缺省降级已实测，激活态由本地契约桩覆盖）。
