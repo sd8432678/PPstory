@@ -1,0 +1,558 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="Script" path="res://scripts/farm/farm_scene.gd" id="1_scene"]
+[ext_resource type="PackedScene" path="res://scenes/farm/farm_grid.tscn" id="2_grid"]
+[ext_resource type="Theme" path="res://ui/theme/ppstory_ui_theme.tres" id="3_theme"]
+[ext_resource type="PackedScene" path="res://ui/orders_panel.tscn" id="4_orders"]
+[ext_resource type="PackedScene" path="res://ui/seed_shop_panel.tscn" id="5_shop"]
+[ext_resource type="PackedScene" path="res://ui/inventory_panel.tscn" id="6_inventory"]
+[ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_bar.png" id="7_bar"]
+[ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_guide.png" id="8_guide"]
+[ext_resource type="Theme" path="res://ui/theme/panel_skin.tres" id="9_panel_skin"]
+[ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_modal.png" id="10_modal"]
+[ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_close.png" id="11_close"]
+
+[sub_resource type="StyleBoxTexture" id="SB_bar"]
+texture = ExtResource("7_bar")
+texture_margin_left = 96.0
+texture_margin_top = 0.0
+texture_margin_right = 40.0
+texture_margin_bottom = 0.0
+content_margin_left = 108.0
+content_margin_top = 4.0
+content_margin_right = 48.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxTexture" id="SB_guide"]
+texture = ExtResource("8_guide")
+
+[sub_resource type="StyleBoxFlat" id="SB_toast"]
+content_margin_left = 18.0
+content_margin_top = 6.0
+content_margin_right = 18.0
+content_margin_bottom = 6.0
+bg_color = Color(0, 0, 0, 0.46)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxTexture" id="SB_modal"]
+texture = ExtResource("10_modal")
+texture_margin_left = 104.0
+texture_margin_top = 104.0
+texture_margin_right = 104.0
+texture_margin_bottom = 104.0
+content_margin_left = 104.0
+content_margin_top = 104.0
+content_margin_right = 104.0
+content_margin_bottom = 104.0
+
+[node name="Farm" type="Node2D"]
+script = ExtResource("1_scene")
+
+[node name="FarmGrid" parent="." instance=ExtResource("2_grid")]
+
+[node name="Camera2D" type="Camera2D" parent="."]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Root" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("3_theme")
+
+[node name="TopBar" type="PanelContainer" parent="HUD/Root"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 1264.0
+offset_bottom = 88.0
+theme = ExtResource("9_panel_skin")
+theme_override_styles/panel = SubResource("SB_bar")
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/TopBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 8
+
+[node name="HBox" type="HBoxContainer" parent="HUD/Root/TopBar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PlayerLabel" type="Label" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HudValueDark"
+text = "未登录"
+
+[node name="GoldLabel" type="Label" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HudValueDark"
+text = "金币 0"
+
+[node name="WsLabel" type="Label" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HudNoteDark"
+theme_override_colors/font_color = Color(0.752941, 0.27451, 0.227451, 1)
+text = "连接中…"
+
+[node name="Spacer" type="Control" parent="HUD/Root/TopBar/Margin/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RefreshBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "刷新"
+
+[node name="OrdersBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "订单"
+
+[node name="ShopBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "商店"
+
+[node name="InventoryBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "背包"
+
+[node name="NeighborBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "邻居"
+
+[node name="LogoutBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "退出"
+
+[node name="ActionBar" type="PanelContainer" parent="HUD/Root"]
+layout_mode = 1
+anchors_preset = 0
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -320.0
+offset_top = -172.0
+offset_right = 320.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/ActionBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 12
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/ActionBar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SelectionLabel" type="Label" parent="HUD/Root/ActionBar/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "未选中地块（点击地块查看）"
+
+[node name="Buttons" type="HBoxContainer" parent="HUD/Root/ActionBar/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PlantBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+disabled = true
+text = "播种"
+
+[node name="HarvestBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+disabled = true
+text = "收获"
+
+[node name="StealBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+disabled = true
+text = "偷菜"
+
+[node name="BackBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+text = "返回我的农场"
+
+[node name="HintLabel" type="Label" parent="HUD/Root/ActionBar/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "选中空地 → 播种（先选种子）；作物成熟后 → 收获"
+
+[node name="SeedPicker" type="Panel" parent="HUD/Root"]
+unique_name_in_owner = true
+visible = false
+z_index = 2
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -200.0
+offset_right = 280.0
+offset_bottom = 200.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("9_panel_skin")
+theme_override_styles/panel = SubResource("SB_modal")
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/SeedPicker"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 112
+theme_override_constants/margin_top = 116
+theme_override_constants/margin_right = 112
+theme_override_constants/margin_bottom = 112
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/SeedPicker/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="HUD/Root/SeedPicker/Margin/VBox"]
+layout_mode = 2
+theme_type_variation = &"PanelTitle"
+text = "选择种子"
+
+[node name="SeedOptions" type="VBoxContainer" parent="HUD/Root/SeedPicker/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="Hint" type="Label" parent="HUD/Root/SeedPicker/Margin/VBox"]
+layout_mode = 2
+theme_type_variation = &"RowNote"
+theme_override_font_sizes/font_size = 12
+text = "只列出背包里有库存的种子"
+
+[node name="Buttons" type="HBoxContainer" parent="HUD/Root/SeedPicker/Margin/VBox"]
+layout_mode = 2
+alignment = 2
+
+[node name="SeedPickerCloseBtn" type="Button" parent="HUD/Root/SeedPicker/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 60)
+layout_mode = 2
+text = "取消"
+
+[node name="ToastBox" type="PanelContainer" parent="HUD/Root"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 0
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = 0.0
+offset_top = 152.0
+offset_right = 0.0
+offset_bottom = 200.0
+grow_horizontal = 2
+theme_override_styles/panel = SubResource("SB_toast")
+
+[node name="Toast" type="Label" parent="HUD/Root/ToastBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HudNote"
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="NeighborPanel" type="Panel" parent="HUD/Root"]
+unique_name_in_owner = true
+visible = false
+z_index = 2
+layout_mode = 1
+anchors_preset = 0
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -300.0
+offset_top = -280.0
+offset_right = 300.0
+offset_bottom = 280.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("9_panel_skin")
+theme_override_styles/panel = SubResource("SB_modal")
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/NeighborPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 112
+theme_override_constants/margin_top = 116
+theme_override_constants/margin_right = 112
+theme_override_constants/margin_bottom = 112
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/NeighborPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="HUD/Root/NeighborPanel/Margin/VBox"]
+layout_mode = 2
+theme_type_variation = &"PanelTitle"
+text = "邻居推荐"
+
+[node name="NeighborStatus" type="Label" parent="HUD/Root/NeighborPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"RowNote"
+text = "选择一位邻居去串门"
+autowrap_mode = 3
+
+[node name="Scroll" type="ScrollContainer" parent="HUD/Root/NeighborPanel/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="NeighborList" type="VBoxContainer" parent="HUD/Root/NeighborPanel/Margin/VBox/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Buttons" type="HBoxContainer" parent="HUD/Root/NeighborPanel/Margin/VBox"]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 10
+
+[node name="NeighborRefreshBtn" type="Button" parent="HUD/Root/NeighborPanel/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 60)
+layout_mode = 2
+text = "换一批"
+
+[node name="UnlockPanel" type="Panel" parent="HUD/Root"]
+unique_name_in_owner = true
+visible = false
+z_index = 2
+layout_mode = 1
+anchors_preset = 0
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -215.0
+offset_right = 280.0
+offset_bottom = 215.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("9_panel_skin")
+theme_override_styles/panel = SubResource("SB_modal")
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/UnlockPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 112
+theme_override_constants/margin_top = 116
+theme_override_constants/margin_right = 112
+theme_override_constants/margin_bottom = 112
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/UnlockPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="Title" type="Label" parent="HUD/Root/UnlockPanel/Margin/VBox"]
+layout_mode = 2
+theme_type_variation = &"PanelTitle"
+text = "解锁地块"
+
+[node name="UnlockInfo" type="Label" parent="HUD/Root/UnlockPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "地块 #1 · 需要等级 Lv.1 · 花费 0 金币"
+autowrap_mode = 3
+
+[node name="UnlockWallet" type="Label" parent="HUD/Root/UnlockPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"RowNote"
+text = "当前 Lv.1 · 金币 0"
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="HUD/Root/UnlockPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="UnlockConfirmBtn" type="Button" parent="HUD/Root/UnlockPanel/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+text = "确认购买"
+
+[node name="NeighborCloseBtn" type="Button" parent="HUD/Root/NeighborPanel"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 504.0
+offset_top = 24.0
+offset_right = 576.0
+offset_bottom = 96.0
+flat = true
+icon = ExtResource("11_close")
+
+[node name="UnlockCloseBtn" type="Button" parent="HUD/Root/UnlockPanel"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 464.0
+offset_top = 24.0
+offset_right = 536.0
+offset_bottom = 96.0
+flat = true
+icon = ExtResource("11_close")
+
+[node name="StatusBar" type="PanelContainer" parent="HUD/Root"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 16.0
+offset_top = 92.0
+offset_right = 1264.0
+offset_bottom = 148.0
+theme = ExtResource("9_panel_skin")
+theme_override_styles/panel = SubResource("SB_bar")
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/StatusBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 5
+
+[node name="HBox" type="HBoxContainer" parent="HUD/Root/StatusBar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ExpCaption" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
+layout_mode = 2
+theme_type_variation = &"HudNoteDark"
+text = "经验"
+
+[node name="ExpBar" type="ProgressBar" parent="HUD/Root/StatusBar/Margin/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 16)
+layout_mode = 2
+size_flags_vertical = 4
+max_value = 200.0
+value = 0.0
+show_percentage = false
+
+[node name="ExpLabel" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HudValueDark"
+text = "Lv.1 · 0/200"
+
+[node name="NextGoalLabel" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"HudNoteDark"
+text = "下一目标：—"
+text_overrun_behavior = 3
+
+[node name="NewbiePanel" type="PanelContainer" parent="HUD/Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 0
+offset_left = 16.0
+offset_top = 156.0
+offset_right = 416.0
+offset_bottom = 512.0
+theme = ExtResource("9_panel_skin")
+theme_override_styles/panel = SubResource("SB_guide")
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/NewbiePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 30
+theme_override_constants/margin_top = 56
+theme_override_constants/margin_right = 30
+theme_override_constants/margin_bottom = 24
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/NewbiePanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="NewbieTitle" type="Label" parent="HUD/Root/NewbiePanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PanelTitle"
+text = "新手引导"
+
+[node name="NewbieStep" type="Label" parent="HUD/Root/NewbiePanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "加载中…"
+autowrap_mode = 3
+
+[node name="NewbieProgress" type="Label" parent="HUD/Root/NewbiePanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"RowNote"
+text = ""
+autowrap_mode = 3
+
+[node name="NewbieBar" type="ProgressBar" parent="HUD/Root/NewbiePanel/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+max_value = 1.0
+value = 0.0
+show_percentage = false
+
+[node name="OrdersPanel" parent="HUD/Root" instance=ExtResource("4_orders")]
+unique_name_in_owner = true
+
+[node name="SeedShopPanel" parent="HUD/Root" instance=ExtResource("5_shop")]
+unique_name_in_owner = true
+
+[node name="InventoryPanel" parent="HUD/Root" instance=ExtResource("6_inventory")]
+unique_name_in_owner = true

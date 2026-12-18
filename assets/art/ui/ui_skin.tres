@@ -1,0 +1,61 @@
+[gd_resource type="Theme" load_steps=9 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_button.png" id="1_bn"]
+[ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_button_hover.png" id="2_bh"]
+[ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_button_pressed.png" id="3_bp"]
+[ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_modal.png" id="4_modal"]
+
+[sub_resource type="StyleBoxTexture" id="SB_btn_n"]
+texture = ExtResource("1_bn")
+texture_margin_left = 40.0
+texture_margin_top = 30.0
+texture_margin_right = 40.0
+texture_margin_bottom = 30.0
+content_margin_left = 20.0
+content_margin_top = 8.0
+content_margin_right = 20.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="SB_btn_h"]
+texture = ExtResource("2_bh")
+texture_margin_left = 40.0
+texture_margin_top = 30.0
+texture_margin_right = 40.0
+texture_margin_bottom = 30.0
+content_margin_left = 20.0
+content_margin_top = 8.0
+content_margin_right = 20.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="SB_btn_p"]
+texture = ExtResource("3_bp")
+texture_margin_left = 40.0
+texture_margin_top = 30.0
+texture_margin_right = 40.0
+texture_margin_bottom = 30.0
+content_margin_left = 20.0
+content_margin_top = 10.0
+content_margin_right = 20.0
+content_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxTexture" id="SB_panel"]
+texture = ExtResource("4_modal")
+texture_margin_left = 104.0
+texture_margin_top = 104.0
+texture_margin_right = 104.0
+texture_margin_bottom = 104.0
+content_margin_left = 120.0
+content_margin_top = 120.0
+content_margin_right = 120.0
+content_margin_bottom = 120.0
+
+[resource]
+Button/colors/font_color = Color(0.24, 0.18, 0.11, 1)
+Button/colors/font_hover_color = Color(0.16, 0.12, 0.07, 1)
+Button/colors/font_pressed_color = Color(0.30, 0.22, 0.14, 1)
+Button/styles/normal = SubResource("SB_btn_n")
+Button/styles/hover = SubResource("SB_btn_h")
+Button/styles/pressed = SubResource("SB_btn_p")
+Button/styles/focus = SubResource("SB_btn_n")
+Panel/styles/panel = SubResource("SB_panel")
+PanelContainer/styles/panel = SubResource("SB_panel")

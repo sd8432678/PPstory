@@ -1,0 +1,36 @@
+{
+  "device_id": "e2e_8iim11uh_042d2",
+  "finished_at": "2026-12-17T19:58:27.681565",
+  "total": 3,
+  "passed": 3,
+  "failed": 0,
+  "results": [
+    {
+      "check": "卖 5 小麦",
+      "expected": "HTTP 200/code=0，金币 +15，小麦 -5",
+      "actual": "200/0 coins 428->443 wheat 40->35",
+      "pass": true,
+      "detail": {
+        "msg": null
+      }
+    },
+    {
+      "check": "超库存出售",
+      "expected": "HTTP 400/code=1006，金币与库存不变",
+      "actual": "400/1006 coins 443->443",
+      "pass": true,
+      "detail": {
+        "msg": "小麦 不足，当前 35 个"
+      }
+    },
+    {
+      "check": "出售种子",
+      "expected": "HTTP 400/code=1001，金币与库存不变",
+      "actual": "400/1001 coins 443->443",
+      "pass": true,
+      "detail": {
+        "msg": "该物品不可出售"
+      }
+    }
+  ]
+}

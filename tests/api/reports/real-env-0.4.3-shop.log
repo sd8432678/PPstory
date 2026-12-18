@@ -1,0 +1,12 @@
+PASS Lv1 商店列表: 200/0 total=1 crops=['wheat']
+PASS Lv3 商店列表: crops=['carrot', 'wheat']
+PASS 列表字段: ["crop_id", "crop_name", "owned", "price", "seed_item_id", "seed_name", "unlock_level"]
+PASS 购买小麦种子×1: 200/0 body={'crop_id': 'wheat', 'qty': 1} coins 200->194 seed 30->31
+PASS 金币不足: 400/1006 coins 194->194
+PASS 未解锁作物: 403/1003 coins 194->194
+PASS 非法数量 qty=0: 400/1001
+PASS 非法数量 qty=-1: 400/1001
+PASS 同 key 幂等重放: 200/200 replayed=True coins 194->182 seed 31->33
+PASS 仓库出售非 404: 200/0 coins 443->458
+PASS 出售异常码: 1006 / 1001
+11/11 passed; evidence=tests/api/reports/real-env-0.4.3-shop.json

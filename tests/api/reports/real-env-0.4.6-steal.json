@@ -1,0 +1,58 @@
+{
+  "check": "偷菜",
+  "expected": "200/0",
+  "actual": "200/0",
+  "pass": true,
+  "detail": {
+    "code": 0,
+    "data": {
+      "player": {
+        "id": "acc_3077d4840e6cf684fc33",
+        "nickname": "D1",
+        "level": 3,
+        "coins": 580,
+        "exp": 513,
+        "plot_count": 8
+      },
+      "inventory": [
+        {
+          "item_id": "carrot_seed",
+          "name": "胡萝卜种子",
+          "qty": 4
+        },
+        {
+          "item_id": "wheat_seed",
+          "name": "小麦种子",
+          "qty": 4
+        },
+        {
+          "item_id": "wheat",
+          "name": "小麦",
+          "qty": 1
+        }
+      ],
+      "gained": [
+        {
+          "item_id": "wheat",
+          "name": "小麦",
+          "qty": 1
+        }
+      ],
+      "steal": {
+        "id": "stl_1ddd09ce898c1d537a8d",
+        "thief_id": "acc_3077d4840e6cf684fc33",
+        "thief_nickname": "D1",
+        "victim_id": "acc_f36158e190648b7a4b8f",
+        "victim_nickname": "C1",
+        "plot_index": 0,
+        "crop_id": "wheat",
+        "crop_name": "小麦",
+        "qty": 1,
+        "created_at": 1797552065343
+      }
+    },
+    "server_time": 1797552065381
+  },
+  "victim": "acc_f36158e190648b7a4b8f",
+  "plot": 0
+}

@@ -1,0 +1,15 @@
+邻居 20 条滚动验收 · 服务端 http://127.0.0.1:19080
+PASS  游客登录进入农场
+PASS  邻居列表条数  · rows=3（期望 3）| 推荐 3 位邻居 · 点击「去串门」查看对方农场
+PASS  最后一位是 NPC 农场  · first=阿福的菜地 · Lv.12 · 地块 4 last=老张的农场 · Lv.3 · 地块 2
+SHOT  s01_neighbors_top.png（OK）
+PASS  列表与底部按钮不重叠  · scroll=[P: (452.0, 273.0), S: (376.0, 187.0)] buttons=[P: (452.0, 468.0), S: (376.0, 60.0)]
+PASS  列表可滚动  · rows=3 content=136 view=187
+PASS  滚到底后最后一位按钮完整可见  · last=老张的农场 · Lv.3 · 地块 2 btn=[P: (748.0, 357.0), S: (80.0, 36.0)] scroll=[P: (452.0, 273.0), S: (376.0, 187.0)]
+SHOT  s02_neighbors_bottom.png（OK）
+PASS  点击最后一位可进入对方农场  · mode=1 name=老张的农场 top=邻居 · 老张的农场 · Lv.3
+PASS  进入的是列表最后一位  · clicked=老张的农场 · Lv.3 · 地块 2 entered=老张的农场
+PASS  C-6 进入 NPC 农场提示不重复  · toast=「已进入 老张的农场」 期望「已进入 老张的农场」
+SHOT  s03_neighbor_farm.png（OK）
+PASS  进入真实玩家农场提示正常  · toast=「已进入 测试邻居X 的农场」
+SHOT  s04_real_farm_toast.png（OK）

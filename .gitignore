@@ -1,0 +1,35 @@
+# Godot 4 编辑器缓存与导入产物（由引擎自动生成，不入库）
+.godot/
+
+# 导出产物
+build/
+export/
+
+# 操作系统/编辑器杂项
+.DS_Store
+Thumbs.db
+*.tmp
+
+# Python（tools/mock_server.py 运行产生的缓存）
+__pycache__/
+*.pyc
+
+# 冒烟输出（截图/日志，不入库）
+tools/out/
+
+# Go 服务端（trae/agent-6c14666572681060）
+# 构建产物
+bin/
+# 本地日志
+*.log
+# 编辑器
+.idea/
+.vscode/
+
+# 测试（trae/agent-1099b8c98fe2f612）
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# 全局 gitignore 忽略 *.log，这里显式保留测试执行证据
+!tests/api/reports/*.log

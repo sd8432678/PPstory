@@ -1,0 +1,825 @@
+{
+ "spec": {
+  "tile_png": "176x116，菱形 144x84 在贴图内居中，四周各 16px 为透明外扩像素",
+  "grid": "144x84 等距网格，4 列 x 6 行，格心 x=72*(i-j), y=42*(i+j)",
+  "godot_tileset": {
+   "tile_size": [
+    144,
+    84
+   ],
+   "texture_region_size": [
+    176,
+    116
+   ],
+   "texture_origin": [
+    0,
+    0
+   ],
+   "note": "菱形在 176x116 内居中，origin 必须保持 (0,0)；16px 只是透明外扩像素，不是偏移量"
+  },
+  "import": "Compression=Lossless, Mipmaps=off, Filter=Linear, Fix Alpha Border=on",
+  "anchor_convention": "crop/prop/character 均为 bottom_center；ui 为 center"
+ },
+ "assets": [
+  {
+   "file": "tiles/tile_grass_a.png",
+   "category": "tile",
+   "size": [
+    176,
+    116
+   ],
+   "anchor": "center(88,58)",
+   "note": "144x84 菱形 + 16px 透明溢出, 状态=grass, 变体 a, 可平铺拼接"
+  },
+  {
+   "file": "tiles/tile_grass_b.png",
+   "category": "tile",
+   "size": [
+    176,
+    116
+   ],
+   "anchor": "center(88,58)",
+   "note": "144x84 菱形 + 16px 透明溢出, 状态=grass, 变体 b, 可平铺拼接"
+  },
+  {
+   "file": "tiles/tile_plow_a.png",
+   "category": "tile",
+   "size": [
+    176,
+    116
+   ],
+   "anchor": "center(88,58)",
+   "note": "144x84 菱形 + 16px 透明溢出, 状态=plow, 变体 a, 可平铺拼接"
+  },
+  {
+   "file": "tiles/tile_plow_b.png",
+   "category": "tile",
+   "size": [
+    176,
+    116
+   ],
+   "anchor": "center(88,58)",
+   "note": "144x84 菱形 + 16px 透明溢出, 状态=plow, 变体 b, 可平铺拼接"
+  },
+  {
+   "file": "tiles/tile_wet_a.png",
+   "category": "tile",
+   "size": [
+    176,
+    116
+   ],
+   "anchor": "center(88,58)",
+   "note": "144x84 菱形 + 16px 透明溢出, 状态=wet, 变体 a, 可平铺拼接"
+  },
+  {
+   "file": "tiles/tile_wet_b.png",
+   "category": "tile",
+   "size": [
+    176,
+    116
+   ],
+   "anchor": "center(88,58)",
+   "note": "144x84 菱形 + 16px 透明溢出, 状态=wet, 变体 b, 可平铺拼接"
+  },
+  {
+   "file": "tiles/tile_dry_a.png",
+   "category": "tile",
+   "size": [
+    176,
+    116
+   ],
+   "anchor": "center(88,58)",
+   "note": "144x84 菱形 + 16px 透明溢出, 状态=dry, 变体 a, 可平铺拼接"
+  },
+  {
+   "file": "tiles/tile_dry_b.png",
+   "category": "tile",
+   "size": [
+    176,
+    116
+   ],
+   "anchor": "center(88,58)",
+   "note": "144x84 菱形 + 16px 透明溢出, 状态=dry, 变体 b, 可平铺拼接"
+  },
+  {
+   "file": "crops/crop_wheat_s1.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "wheat 生长阶段1, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_wheat_s2.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "wheat 生长阶段2, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_wheat_s3.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "wheat 生长阶段3, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_wheat_s4.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "wheat 生长阶段4, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_carrot_s1.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "carrot 生长阶段1, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_carrot_s2.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "carrot 生长阶段2, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_carrot_s3.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "carrot 生长阶段3, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_carrot_s4.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "carrot 生长阶段4, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_tomato_s1.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "tomato 生长阶段1, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_tomato_s2.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "tomato 生长阶段2, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_tomato_s3.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "tomato 生长阶段3, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_tomato_s4.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "tomato 生长阶段4, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_corn_s1.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "corn 生长阶段1, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_corn_s2.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "corn 生长阶段2, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_corn_s3.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "corn 生长阶段3, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_corn_s4.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "corn 生长阶段4, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_pumpkin_s2.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "pumpkin 生长阶段2, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_pumpkin_s3.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "pumpkin 生长阶段3, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_pumpkin_s4.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "pumpkin 生长阶段4, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_pumpkin_s1.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "pumpkin 生长阶段1 子叶苗 · 单独重绘 · 同基线共享底部"
+  },
+  {
+   "file": "crops/crop_potato_s1.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "potato 生长阶段1, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_potato_s2.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "potato 生长阶段2, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_potato_s3.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "potato 生长阶段3, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "crops/crop_potato_s4.png",
+   "category": "crop",
+   "size": [
+    128,
+    160
+   ],
+   "anchor": "bottom_center(64,156)",
+   "note": "potato 生长阶段4, 同基线共享底部, 统一缩放系数 0.398（成熟株高 150px）"
+  },
+  {
+   "file": "props/prop_grass_01.png",
+   "category": "prop",
+   "size": [
+    56,
+    49
+   ],
+   "anchor": "bottom_center",
+   "note": "grass 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_grass_02.png",
+   "category": "prop",
+   "size": [
+    78,
+    75
+   ],
+   "anchor": "bottom_center",
+   "note": "grass 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_grass_03.png",
+   "category": "prop",
+   "size": [
+    80,
+    93
+   ],
+   "anchor": "bottom_center",
+   "note": "grass 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_grass_04.png",
+   "category": "prop",
+   "size": [
+    58,
+    32
+   ],
+   "anchor": "bottom_center",
+   "note": "grass 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_grass_05.png",
+   "category": "prop",
+   "size": [
+    98,
+    49
+   ],
+   "anchor": "bottom_center",
+   "note": "grass 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_grass_06.png",
+   "category": "prop",
+   "size": [
+    42,
+    67
+   ],
+   "anchor": "bottom_center",
+   "note": "grass 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_flower_01.png",
+   "category": "prop",
+   "size": [
+    78,
+    52
+   ],
+   "anchor": "bottom_center",
+   "note": "flower 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_flower_02.png",
+   "category": "prop",
+   "size": [
+    60,
+    65
+   ],
+   "anchor": "bottom_center",
+   "note": "flower 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_flower_03.png",
+   "category": "prop",
+   "size": [
+    60,
+    63
+   ],
+   "anchor": "bottom_center",
+   "note": "flower 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_flower_04.png",
+   "category": "prop",
+   "size": [
+    40,
+    72
+   ],
+   "anchor": "bottom_center",
+   "note": "flower 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_flower_05.png",
+   "category": "prop",
+   "size": [
+    77,
+    47
+   ],
+   "anchor": "bottom_center",
+   "note": "flower 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_flower_06.png",
+   "category": "prop",
+   "size": [
+    66,
+    49
+   ],
+   "anchor": "bottom_center",
+   "note": "flower 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_stone_01.png",
+   "category": "prop",
+   "size": [
+    52,
+    33
+   ],
+   "anchor": "bottom_center",
+   "note": "stone 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_stone_02.png",
+   "category": "prop",
+   "size": [
+    75,
+    33
+   ],
+   "anchor": "bottom_center",
+   "note": "stone 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_stone_03.png",
+   "category": "prop",
+   "size": [
+    74,
+    72
+   ],
+   "anchor": "bottom_center",
+   "note": "stone 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_stone_04.png",
+   "category": "prop",
+   "size": [
+    57,
+    70
+   ],
+   "anchor": "bottom_center",
+   "note": "stone 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_stone_05.png",
+   "category": "prop",
+   "size": [
+    76,
+    64
+   ],
+   "anchor": "bottom_center",
+   "note": "stone 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_stone_06.png",
+   "category": "prop",
+   "size": [
+    76,
+    36
+   ],
+   "anchor": "bottom_center",
+   "note": "stone 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_01.png",
+   "category": "prop",
+   "size": [
+    50,
+    58
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_02.png",
+   "category": "prop",
+   "size": [
+    55,
+    47
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_03.png",
+   "category": "prop",
+   "size": [
+    57,
+    60
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_04.png",
+   "category": "prop",
+   "size": [
+    30,
+    62
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_05.png",
+   "category": "prop",
+   "size": [
+    40,
+    65
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_06.png",
+   "category": "prop",
+   "size": [
+    37,
+    64
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_07.png",
+   "category": "prop",
+   "size": [
+    63,
+    57
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_08.png",
+   "category": "prop",
+   "size": [
+    64,
+    57
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_09.png",
+   "category": "prop",
+   "size": [
+    35,
+    64
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_10.png",
+   "category": "prop",
+   "size": [
+    66,
+    59
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_11.png",
+   "category": "prop",
+   "size": [
+    54,
+    50
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_12.png",
+   "category": "prop",
+   "size": [
+    68,
+    48
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_13.png",
+   "category": "prop",
+   "size": [
+    58,
+    49
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_14.png",
+   "category": "prop",
+   "size": [
+    60,
+    57
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_15.png",
+   "category": "prop",
+   "size": [
+    51,
+    34
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_16.png",
+   "category": "prop",
+   "size": [
+    51,
+    65
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "props/prop_nature_17.png",
+   "category": "prop",
+   "size": [
+    63,
+    33
+   ],
+   "anchor": "bottom_center",
+   "note": "nature 装饰, 基准高 56px, 底部落地"
+  },
+  {
+   "file": "ui/ui_btn_plow.png",
+   "category": "ui",
+   "size": [
+    128,
+    128
+   ],
+   "anchor": "center",
+   "note": "HUD btn_plow, 不含文字, 文字由引擎字体排版"
+  },
+  {
+   "file": "ui/ui_btn_water.png",
+   "category": "ui",
+   "size": [
+    128,
+    128
+   ],
+   "anchor": "center",
+   "note": "HUD btn_water, 不含文字, 文字由引擎字体排版"
+  },
+  {
+   "file": "ui/ui_btn_store.png",
+   "category": "ui",
+   "size": [
+    128,
+    128
+   ],
+   "anchor": "center",
+   "note": "HUD btn_store, 不含文字, 文字由引擎字体排版"
+  },
+  {
+   "file": "ui/ui_btn_tool.png",
+   "category": "ui",
+   "size": [
+    128,
+    128
+   ],
+   "anchor": "center",
+   "note": "HUD btn_tool, 不含文字, 文字由引擎字体排版"
+  },
+  {
+   "file": "ui/ui_btn_build.png",
+   "category": "ui",
+   "size": [
+    128,
+    128
+   ],
+   "anchor": "center",
+   "note": "HUD btn_build, 不含文字, 文字由引擎字体排版"
+  },
+  {
+   "file": "ui/ui_btn_quest.png",
+   "category": "ui",
+   "size": [
+    128,
+    128
+   ],
+   "anchor": "center",
+   "note": "HUD btn_quest, 不含文字, 文字由引擎字体排版"
+  },
+  {
+   "file": "ui/ui_badge_coin.png",
+   "category": "ui",
+   "size": [
+    96,
+    96
+   ],
+   "anchor": "center",
+   "note": "HUD badge_coin, 不含文字, 文字由引擎字体排版"
+  },
+  {
+   "file": "ui/ui_badge_gem.png",
+   "category": "ui",
+   "size": [
+    96,
+    96
+   ],
+   "anchor": "center",
+   "note": "HUD badge_gem, 不含文字, 文字由引擎字体排版"
+  },
+  {
+   "file": "ui/ui_frame_avatar.png",
+   "category": "ui",
+   "size": [
+    192,
+    192
+   ],
+   "anchor": "center",
+   "note": "HUD frame_avatar, 不含文字, 文字由引擎字体排版"
+  },
+  {
+   "file": "characters/char_farmer_front.png",
+   "category": "character",
+   "size": [
+    128,
+    176
+   ],
+   "anchor": "bottom_center(64,172)",
+   "note": "农夫 朝向=front, 静帧; 8帧行走需重绘, 见清单说明"
+  },
+  {
+   "file": "characters/char_farmer_back.png",
+   "category": "character",
+   "size": [
+    128,
+    176
+   ],
+   "anchor": "bottom_center(64,172)",
+   "note": "农夫 朝向=back, 静帧; 8帧行走需重绘, 见清单说明"
+  },
+  {
+   "file": "characters/char_farmer_left.png",
+   "category": "character",
+   "size": [
+    128,
+    176
+   ],
+   "anchor": "bottom_center(64,172)",
+   "note": "农夫 朝向=left, 静帧; 8帧行走需重绘, 见清单说明"
+  },
+  {
+   "file": "characters/char_farmer_right.png",
+   "category": "character",
+   "size": [
+    128,
+    176
+   ],
+   "anchor": "bottom_center(64,172)",
+   "note": "农夫 朝向=right, 静帧; 8帧行走需重绘, 见清单说明"
+  }
+ ]
+}

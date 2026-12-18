@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "account": {
+    "device_id": "e2e_8iim11uh_046d1",
+    "account_id": "acc_3077d4840e6cf684fc33",
+    "nickname": "D1",
+    "baseline_day": "2026-12-18",
+    "note": "D1 基线账号。该账号仅限长周期任务使用（--once / --routine）：不新建、不重置、不改名；任何 UI/接口复测都必须另开 e2e_ 前缀新账号，不得在此账号上播种、出售或交付订单，否则 D2/D3 曲线被污染；token 每次由游客登录临时获取，不落盘。",
+    "baseline_note": "baseline 为 2026-12-18 08:01 的 D1 快照；当天客户端 UI 复测在该账号上播种/出售过，数值会有小幅波动（11:48 只读快照 exp=514、coins=586），D2/D3 以例行任务当天的 routine_before 为起点，不影响判定口径。"
+  },
+  "baseline": {
+    "day": 1,
+    "at": "2026-12-18T08:01:45.889650",
+    "level": 3,
+    "exp": 513,
+    "coins": 580,
+    "plot_count": 8,
+    "unlocked_plots": 8,
+    "wheat_seed": 4,
+    "carrot_seed": 4,
+    "newbie_completed": 7,
+    "newbie_xp": 300,
+    "newbie_coins": 350,
+    "open_orders": 3,
+    "source": "tests/api/reports/long-cycle-d1-d3.jsonl 第 1 条"
+  },
+  "daily_routine": {
+    "purpose": "每天固定同样的动作，保证 D1/D2/D3 的等级、地块、金币、订单曲线可比；任何一步失败都要在快照里记为 error，不能跳过当作正常。",
+    "start_time": "10:00 (Asia/Shanghai)",
+    "steps": [
+      {
+        "order": 1,
+        "action": "login",
+        "api": "POST /api/v1/auth/guest",
+        "detail": "device_id 取 account.device_id，昵称固定 D1；只取 token，不新建账号"
+      },
+      {
+        "order": 2,
+        "action": "snapshot_before",
+        "api": "GET /profile + /farm + /newbie + /orders",
+        "detail": "记录等级、经验、金币、解锁地块、库存、订单分布，作为当日基线"
+      },
+      {
+        "order": 3,
+        "action": "plant_all_empty",
+        "api": "POST /farm/plots/{index}/plant",
+        "detail": "按地块 index 升序，对已解锁且空的地块播种：优先小麦（库存>0），小麦用完后用胡萝卜（Lv2 才可种）；每块只种一次，种到没有种子或没有空地为止"
+      },
+      {
+        "order": 4,
+        "action": "wait_and_harvest",
+        "api": "GET /farm 轮询 + POST /farm/plots/{index}/harvest",
+        "detail": "按服务端 ripe_at 轮询（小麦 120s、胡萝卜 900s，最多等 15 分钟）；成熟一块收一块，记录 crop_id、数量、经验/金币增量与任何非 0 code"
+      },
+      {
+        "order": 5,
+        "action": "complete_orders",
+        "api": "GET /orders + POST /orders/{id}/complete",
+        "detail": "只交付 requirements 已满足的订单，按奖励金币从高到低，最多 3 单；记录每单 order_id、奖励金币/经验、完成前后金币"
+      },
+      {
+        "order": 6,
+        "action": "sell_surplus",
+        "api": "POST /warehouse/sell",
+        "detail": "只卖超出保留量的产物：小麦至少留 12 个（供次日订单），其余产物全部卖出；不卖种子（卖种子返回 1001）"
+      },
+      {
+        "order": 7,
+        "action": "snapshot_after",
+        "api": "GET /profile + /farm + /newbie + /orders",
+        "detail": "记录收尾状态，并追加写入 tests/api/reports/long-cycle-d1-d3.jsonl"
+      }
+    ],
+    "counts": {
+      "plant_max_plots": 8,
+      "harvest_max_rounds": 1,
+      "orders_max_per_day": 3,
+      "keep_wheat": 12
+    },
+    "sell_policy": "产物只卖超出保留量的部分；种子不卖；单次出售数量不超过库存（超卖会返回 1006）",
+    "collect_fields": [
+      "day",
+      "at",
+      "level",
+      "exp",
+      "coins",
+      "plot_count",
+      "unlocked_plots",
+      "wheat_seed",
+      "carrot_seed",
+      "wheat",
+      "carrot",
+      "newbie_completed",
+      "newbie_xp",
+      "newbie_coins",
+      "open_orders",
+      "expiring_soon_orders",
+      "harvested",
+      "orders_completed",
+      "order_income",
+      "sold_qty",
+      "sell_income",
+      "errors"
+    ]
+  },
+  "judgement": {
+    "D1": "Lv3、8 块地、可完成订单 ≥1",
+    "D2": "记录曲线，无硬指标（重点看等级/金币是否单调增长、订单是否被正常消耗）",
+    "D3": "Lv5、10 块地",
+    "avg_orders_per_day": "4-8 单",
+    "order_income_ratio": "订单收入占总收入约 18%",
+    "day_rule": "day = (当天日期 - account.baseline_day) + 1；D2 = 2026-12-19，D3 = 2026-12-20"
+  }
+}

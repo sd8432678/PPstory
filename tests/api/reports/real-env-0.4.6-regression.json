@@ -1,0 +1,1946 @@
+{
+  "version": "0.4.6",
+  "finished_at": "2026-12-17T21:48:43.997558",
+  "device_id": "e2e_8iim11uh_046d1",
+  "total": 18,
+  "passed": 16,
+  "failed": 2,
+  "results": [
+    {
+      "check": "版本检查",
+      "expected": "0.4.6",
+      "actual": "0.4.6",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "code": 0,
+        "data": {
+          "status": "ok",
+          "version": "0.4.6"
+        },
+        "server_time": 1797513785017
+      }
+    },
+    {
+      "check": "登录礼包 60 XP",
+      "expected": "starter_xp=60 且 exp=60",
+      "actual": "starter_xp=60 exp=60 level=1",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "login": {
+          "token": "f7dc0533bab53579789afd57d5b4f5d71778420eccb3368c9e22316db507a693",
+          "expires_at": 1800105785083,
+          "created": true,
+          "starter_xp": 60,
+          "farm": {
+            "player": {
+              "id": "acc_3077d4840e6cf684fc33",
+              "nickname": "D1",
+              "level": 1,
+              "coins": 200,
+              "exp": 60,
+              "plot_count": 6
+            },
+            "plots": [
+              {
+                "index": 0,
+                "unlocked": true,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0
+              },
+              {
+                "index": 1,
+                "unlocked": true,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0
+              },
+              {
+                "index": 2,
+                "unlocked": true,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0
+              },
+              {
+                "index": 3,
+                "unlocked": true,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0
+              },
+              {
+                "index": 4,
+                "unlocked": true,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0
+              },
+              {
+                "index": 5,
+                "unlocked": true,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0
+              },
+              {
+                "index": 6,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 3,
+                "unlock_cost": 300
+              },
+              {
+                "index": 7,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 3,
+                "unlock_cost": 450
+              },
+              {
+                "index": 8,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 5,
+                "unlock_cost": 700
+              },
+              {
+                "index": 9,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 5,
+                "unlock_cost": 1000
+              },
+              {
+                "index": 10,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 7,
+                "unlock_cost": 1500
+              },
+              {
+                "index": 11,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 7,
+                "unlock_cost": 2300
+              },
+              {
+                "index": 12,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 9,
+                "unlock_cost": 3400
+              },
+              {
+                "index": 13,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 9,
+                "unlock_cost": 5150
+              },
+              {
+                "index": 14,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 11,
+                "unlock_cost": 7700
+              },
+              {
+                "index": 15,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 11,
+                "unlock_cost": 11550
+              },
+              {
+                "index": 16,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 12,
+                "unlock_cost": 17300
+              },
+              {
+                "index": 17,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 12,
+                "unlock_cost": 25950
+              },
+              {
+                "index": 18,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 13,
+                "unlock_cost": 38900
+              },
+              {
+                "index": 19,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 13,
+                "unlock_cost": 58400
+              },
+              {
+                "index": 20,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 14,
+                "unlock_cost": 87550
+              },
+              {
+                "index": 21,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 14,
+                "unlock_cost": 131350
+              },
+              {
+                "index": 22,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 15,
+                "unlock_cost": 197050
+              },
+              {
+                "index": 23,
+                "unlocked": false,
+                "state": "empty",
+                "remain_seconds": 0,
+                "stolen_qty": 0,
+                "remaining_yield": 0,
+                "steal_count": 0,
+                "required_level": 15,
+                "unlock_cost": 295600
+              }
+            ],
+            "inventory": [
+              {
+                "item_id": "wheat_seed",
+                "name": "小麦种子",
+                "qty": 30
+              },
+              {
+                "item_id": "carrot_seed",
+                "name": "胡萝卜种子",
+                "qty": 10
+              }
+            ],
+            "server_time": 1797513785098
+          }
+        }
+      }
+    },
+    {
+      "check": "初始资产",
+      "expected": "小麦30/胡萝卜10/6块地",
+      "actual": "wheat_seed=30 carrot_seed=10 plots=6",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "profile": {
+          "id": "acc_3077d4840e6cf684fc33",
+          "nickname": "D1",
+          "level": 1,
+          "coins": 200,
+          "exp": 60,
+          "plot_count": 6
+        }
+      }
+    },
+    {
+      "check": "出售 10 个小麦",
+      "expected": "200/0，金币 +30，库存 -10",
+      "actual": "200/0 coins 250->330",
+      "pass": false,
+      "owner": null,
+      "detail": {}
+    },
+    {
+      "check": "D1 到 Lv2",
+      "expected": "level>=2",
+      "actual": "level=2 exp=327",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "profile": {
+          "id": "acc_3077d4840e6cf684fc33",
+          "nickname": "D1",
+          "level": 2,
+          "coins": 585,
+          "exp": 327,
+          "plot_count": 6
+        }
+      }
+    },
+    {
+      "check": "q1..q5 完成",
+      "expected": "q1/q2/q3/q4/q5 done",
+      "actual": "{\"q1_wheat3\": [3, true], \"q2_plant6\": [6, true], \"q3_sell10\": [10, true], \"q4_order\": [1, true], \"q5_wheat12\": [12, true], \"q6_plant_carrot\": [0, false], \"q7_harvest_carrot\": [0, false]}",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "steps": [
+          {
+            "id": "q1_wheat3",
+            "title": "收获 3 次小麦",
+            "type": "harvest_count",
+            "target": 3,
+            "crop_id": "wheat",
+            "coins": 20,
+            "xp": 40,
+            "progress": 3,
+            "done": true
+          },
+          {
+            "id": "q2_plant6",
+            "title": "播种 6 块地",
+            "type": "plant",
+            "target": 6,
+            "coins": 30,
+            "xp": 40,
+            "progress": 6,
+            "done": true
+          },
+          {
+            "id": "q3_sell10",
+            "title": "出售 10 个产物",
+            "type": "sell",
+            "target": 10,
+            "coins": 50,
+            "xp": 40,
+            "progress": 10,
+            "done": true
+          },
+          {
+            "id": "q4_order",
+            "title": "完成 1 个订单",
+            "type": "order",
+            "target": 1,
+            "coins": 80,
+            "xp": 60,
+            "progress": 1,
+            "done": true
+          },
+          {
+            "id": "q5_wheat12",
+            "title": "累计收获 12 次小麦",
+            "type": "harvest_count",
+            "target": 12,
+            "crop_id": "wheat",
+            "coins": 60,
+            "xp": 50,
+            "progress": 12,
+            "done": true
+          },
+          {
+            "id": "q6_plant_carrot",
+            "title": "播种胡萝卜",
+            "type": "plant",
+            "target": 1,
+            "crop_id": "carrot",
+            "coins": 40,
+            "xp": 40,
+            "progress": 0,
+            "done": false
+          },
+          {
+            "id": "q7_harvest_carrot",
+            "title": "收获 3 次胡萝卜",
+            "type": "harvest_count",
+            "target": 3,
+            "crop_id": "carrot",
+            "coins": 70,
+            "xp": 30,
+            "progress": 0,
+            "done": false
+          }
+        ]
+      }
+    },
+    {
+      "check": "q6 播种胡萝卜",
+      "expected": "progress>=1/done",
+      "actual": "progress=1 done=True",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "newbie": {
+          "enabled": true,
+          "completed_steps": 6,
+          "total_steps": 7,
+          "granted_xp": 270,
+          "total_xp": 300,
+          "granted_coins": 280,
+          "total_coins": 350,
+          "steps": [
+            {
+              "id": "q1_wheat3",
+              "title": "收获 3 次小麦",
+              "type": "harvest_count",
+              "target": 3,
+              "crop_id": "wheat",
+              "coins": 20,
+              "xp": 40,
+              "progress": 3,
+              "done": true
+            },
+            {
+              "id": "q2_plant6",
+              "title": "播种 6 块地",
+              "type": "plant",
+              "target": 6,
+              "coins": 30,
+              "xp": 40,
+              "progress": 6,
+              "done": true
+            },
+            {
+              "id": "q3_sell10",
+              "title": "出售 10 个产物",
+              "type": "sell",
+              "target": 10,
+              "coins": 50,
+              "xp": 40,
+              "progress": 10,
+              "done": true
+            },
+            {
+              "id": "q4_order",
+              "title": "完成 1 个订单",
+              "type": "order",
+              "target": 1,
+              "coins": 80,
+              "xp": 60,
+              "progress": 1,
+              "done": true
+            },
+            {
+              "id": "q5_wheat12",
+              "title": "累计收获 12 次小麦",
+              "type": "harvest_count",
+              "target": 12,
+              "crop_id": "wheat",
+              "coins": 60,
+              "xp": 50,
+              "progress": 12,
+              "done": true
+            },
+            {
+              "id": "q6_plant_carrot",
+              "title": "播种胡萝卜",
+              "type": "plant",
+              "target": 1,
+              "crop_id": "carrot",
+              "coins": 40,
+              "xp": 40,
+              "progress": 1,
+              "done": true
+            },
+            {
+              "id": "q7_harvest_carrot",
+              "title": "收获 3 次胡萝卜",
+              "type": "harvest_count",
+              "target": 3,
+              "crop_id": "carrot",
+              "coins": 70,
+              "xp": 30,
+              "progress": 0,
+              "done": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "check": "q7 收获 3 次胡萝卜",
+      "expected": "progress>=3/done",
+      "actual": "progress=3 done=True",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "newbie": {
+          "enabled": true,
+          "completed_steps": 7,
+          "total_steps": 7,
+          "granted_xp": 300,
+          "total_xp": 300,
+          "granted_coins": 350,
+          "total_coins": 350,
+          "steps": [
+            {
+              "id": "q1_wheat3",
+              "title": "收获 3 次小麦",
+              "type": "harvest_count",
+              "target": 3,
+              "crop_id": "wheat",
+              "coins": 20,
+              "xp": 40,
+              "progress": 3,
+              "done": true
+            },
+            {
+              "id": "q2_plant6",
+              "title": "播种 6 块地",
+              "type": "plant",
+              "target": 6,
+              "coins": 30,
+              "xp": 40,
+              "progress": 6,
+              "done": true
+            },
+            {
+              "id": "q3_sell10",
+              "title": "出售 10 个产物",
+              "type": "sell",
+              "target": 10,
+              "coins": 50,
+              "xp": 40,
+              "progress": 10,
+              "done": true
+            },
+            {
+              "id": "q4_order",
+              "title": "完成 1 个订单",
+              "type": "order",
+              "target": 1,
+              "coins": 80,
+              "xp": 60,
+              "progress": 1,
+              "done": true
+            },
+            {
+              "id": "q5_wheat12",
+              "title": "累计收获 12 次小麦",
+              "type": "harvest_count",
+              "target": 12,
+              "crop_id": "wheat",
+              "coins": 60,
+              "xp": 50,
+              "progress": 12,
+              "done": true
+            },
+            {
+              "id": "q6_plant_carrot",
+              "title": "播种胡萝卜",
+              "type": "plant",
+              "target": 1,
+              "crop_id": "carrot",
+              "coins": 40,
+              "xp": 40,
+              "progress": 1,
+              "done": true
+            },
+            {
+              "id": "q7_harvest_carrot",
+              "title": "收获 3 次胡萝卜",
+              "type": "harvest_count",
+              "target": 3,
+              "crop_id": "carrot",
+              "coins": 70,
+              "xp": 30,
+              "progress": 3,
+              "done": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "check": "新手链 7/7 + 300 XP + 350 币",
+      "expected": "7/7, granted_xp=300, granted_coins=350",
+      "actual": "7/7 xp=300 coins=350",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "newbie": {
+          "enabled": true,
+          "completed_steps": 7,
+          "total_steps": 7,
+          "granted_xp": 300,
+          "total_xp": 300,
+          "granted_coins": 350,
+          "total_coins": 350,
+          "steps": [
+            {
+              "id": "q1_wheat3",
+              "title": "收获 3 次小麦",
+              "type": "harvest_count",
+              "target": 3,
+              "crop_id": "wheat",
+              "coins": 20,
+              "xp": 40,
+              "progress": 3,
+              "done": true
+            },
+            {
+              "id": "q2_plant6",
+              "title": "播种 6 块地",
+              "type": "plant",
+              "target": 6,
+              "coins": 30,
+              "xp": 40,
+              "progress": 6,
+              "done": true
+            },
+            {
+              "id": "q3_sell10",
+              "title": "出售 10 个产物",
+              "type": "sell",
+              "target": 10,
+              "coins": 50,
+              "xp": 40,
+              "progress": 10,
+              "done": true
+            },
+            {
+              "id": "q4_order",
+              "title": "完成 1 个订单",
+              "type": "order",
+              "target": 1,
+              "coins": 80,
+              "xp": 60,
+              "progress": 1,
+              "done": true
+            },
+            {
+              "id": "q5_wheat12",
+              "title": "累计收获 12 次小麦",
+              "type": "harvest_count",
+              "target": 12,
+              "crop_id": "wheat",
+              "coins": 60,
+              "xp": 50,
+              "progress": 12,
+              "done": true
+            },
+            {
+              "id": "q6_plant_carrot",
+              "title": "播种胡萝卜",
+              "type": "plant",
+              "target": 1,
+              "crop_id": "carrot",
+              "coins": 40,
+              "xp": 40,
+              "progress": 1,
+              "done": true
+            },
+            {
+              "id": "q7_harvest_carrot",
+              "title": "收获 3 次胡萝卜",
+              "type": "harvest_count",
+              "target": 3,
+              "crop_id": "carrot",
+              "coins": 70,
+              "xp": 30,
+              "progress": 3,
+              "done": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "check": "D1 到 Lv3",
+      "expected": "level>=3",
+      "actual": "level=3 exp=511 coins=1264",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "profile": {
+          "id": "acc_3077d4840e6cf684fc33",
+          "nickname": "D1",
+          "level": 3,
+          "coins": 1264,
+          "exp": 511,
+          "plot_count": 6
+        }
+      }
+    },
+    {
+      "check": "8 块地解锁",
+      "expected": "plot_count=8，两次 200/0",
+      "actual": "codes=0/0 plot_count=8 coins=562",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "u1": {
+          "code": 0,
+          "data": {
+            "player": {
+              "id": "acc_3077d4840e6cf684fc33",
+              "nickname": "D1",
+              "level": 3,
+              "coins": 1012,
+              "exp": 511,
+              "plot_count": 7
+            },
+            "farm": {
+              "player": {
+                "id": "acc_3077d4840e6cf684fc33",
+                "nickname": "D1",
+                "level": 3,
+                "coins": 1012,
+                "exp": 511,
+                "plot_count": 7
+              },
+              "plots": [
+                {
+                  "index": 0,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 1,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 2,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 3,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 4,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 5,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 6,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 7,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 3,
+                  "unlock_cost": 450
+                },
+                {
+                  "index": 8,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 5,
+                  "unlock_cost": 700
+                },
+                {
+                  "index": 9,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 5,
+                  "unlock_cost": 1000
+                },
+                {
+                  "index": 10,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 7,
+                  "unlock_cost": 1500
+                },
+                {
+                  "index": 11,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 7,
+                  "unlock_cost": 2300
+                },
+                {
+                  "index": 12,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 9,
+                  "unlock_cost": 3400
+                },
+                {
+                  "index": 13,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 9,
+                  "unlock_cost": 5150
+                },
+                {
+                  "index": 14,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 11,
+                  "unlock_cost": 7700
+                },
+                {
+                  "index": 15,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 11,
+                  "unlock_cost": 11550
+                },
+                {
+                  "index": 16,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 12,
+                  "unlock_cost": 17300
+                },
+                {
+                  "index": 17,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 12,
+                  "unlock_cost": 25950
+                },
+                {
+                  "index": 18,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 13,
+                  "unlock_cost": 38900
+                },
+                {
+                  "index": 19,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 13,
+                  "unlock_cost": 58400
+                },
+                {
+                  "index": 20,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 14,
+                  "unlock_cost": 87550
+                },
+                {
+                  "index": 21,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 14,
+                  "unlock_cost": 131350
+                },
+                {
+                  "index": 22,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 15,
+                  "unlock_cost": 197050
+                },
+                {
+                  "index": 23,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 15,
+                  "unlock_cost": 295600
+                }
+              ],
+              "inventory": [
+                {
+                  "item_id": "wheat_seed",
+                  "name": "小麦种子",
+                  "qty": 6
+                },
+                {
+                  "item_id": "carrot_seed",
+                  "name": "胡萝卜种子",
+                  "qty": 4
+                }
+              ],
+              "server_time": 1797515197639
+            },
+            "cost": 300
+          },
+          "server_time": 1797515197663
+        },
+        "u2": {
+          "code": 0,
+          "data": {
+            "player": {
+              "id": "acc_3077d4840e6cf684fc33",
+              "nickname": "D1",
+              "level": 3,
+              "coins": 562,
+              "exp": 511,
+              "plot_count": 8
+            },
+            "farm": {
+              "player": {
+                "id": "acc_3077d4840e6cf684fc33",
+                "nickname": "D1",
+                "level": 3,
+                "coins": 562,
+                "exp": 511,
+                "plot_count": 8
+              },
+              "plots": [
+                {
+                  "index": 0,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 1,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 2,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 3,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 4,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 5,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 6,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 7,
+                  "unlocked": true,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0
+                },
+                {
+                  "index": 8,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 5,
+                  "unlock_cost": 700
+                },
+                {
+                  "index": 9,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 5,
+                  "unlock_cost": 1000
+                },
+                {
+                  "index": 10,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 7,
+                  "unlock_cost": 1500
+                },
+                {
+                  "index": 11,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 7,
+                  "unlock_cost": 2300
+                },
+                {
+                  "index": 12,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 9,
+                  "unlock_cost": 3400
+                },
+                {
+                  "index": 13,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 9,
+                  "unlock_cost": 5150
+                },
+                {
+                  "index": 14,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 11,
+                  "unlock_cost": 7700
+                },
+                {
+                  "index": 15,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 11,
+                  "unlock_cost": 11550
+                },
+                {
+                  "index": 16,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 12,
+                  "unlock_cost": 17300
+                },
+                {
+                  "index": 17,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 12,
+                  "unlock_cost": 25950
+                },
+                {
+                  "index": 18,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 13,
+                  "unlock_cost": 38900
+                },
+                {
+                  "index": 19,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 13,
+                  "unlock_cost": 58400
+                },
+                {
+                  "index": 20,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 14,
+                  "unlock_cost": 87550
+                },
+                {
+                  "index": 21,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 14,
+                  "unlock_cost": 131350
+                },
+                {
+                  "index": 22,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 15,
+                  "unlock_cost": 197050
+                },
+                {
+                  "index": 23,
+                  "unlocked": false,
+                  "state": "empty",
+                  "remain_seconds": 0,
+                  "stolen_qty": 0,
+                  "remaining_yield": 0,
+                  "steal_count": 0,
+                  "required_level": 15,
+                  "unlock_cost": 295600
+                }
+              ],
+              "inventory": [
+                {
+                  "item_id": "wheat_seed",
+                  "name": "小麦种子",
+                  "qty": 6
+                },
+                {
+                  "item_id": "carrot_seed",
+                  "name": "胡萝卜种子",
+                  "qty": 4
+                }
+              ],
+              "server_time": 1797515197725
+            },
+            "cost": 450
+          },
+          "server_time": 1797515197752
+        }
+      }
+    },
+    {
+      "check": "订单分组",
+      "expected": "可按需求作物分组，首单小麦×12",
+      "actual": "groups={'wheat': 4, 'carrot+wheat': 8, 'carrot': 3} total=15",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "first_order": {
+          "id": "ord_539add504527414b9804",
+          "requirements": [
+            {
+              "item_id": "wheat",
+              "name": "小麦",
+              "qty": 12
+            }
+          ],
+          "reward_coins": 58,
+          "reward_items": [],
+          "status": "open",
+          "created_at": 1797513785083,
+          "expires_at": 0,
+          "can_complete": false
+        },
+        "items": [
+          {
+            "id": "ord_539add504527414b9804",
+            "requirements": [
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 12
+              }
+            ],
+            "reward_coins": 58,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797513785083,
+            "expires_at": 0,
+            "completed_at": 1797514037656,
+            "can_complete": false
+          },
+          {
+            "id": "ord_1d4307936b085e964c5e",
+            "requirements": [
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 19,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797513785083,
+            "expires_at": 1797600185083,
+            "completed_at": 1797513911339,
+            "can_complete": false
+          },
+          {
+            "id": "ord_37affdbd64fd536bb33e",
+            "requirements": [
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 19,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797513785083,
+            "expires_at": 1797600185083,
+            "completed_at": 1797513911481,
+            "can_complete": false
+          },
+          {
+            "id": "ord_fa0d375276cee5405fae",
+            "requirements": [
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 19,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797513911339,
+            "expires_at": 1797600311339,
+            "completed_at": 1797514037804,
+            "can_complete": false
+          },
+          {
+            "id": "ord_b2861018f1ed666c4f8a",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 77,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797513911481,
+            "expires_at": 1797600311481,
+            "completed_at": 1797515196178,
+            "can_complete": false
+          },
+          {
+            "id": "ord_2be0803e4863a099535c",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 77,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797514037656,
+            "expires_at": 1797600437656,
+            "completed_at": 1797515196337,
+            "can_complete": false
+          },
+          {
+            "id": "ord_7495a40d1313e71daf7a",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 77,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797514037804,
+            "expires_at": 1797600437804,
+            "completed_at": 1797515196489,
+            "can_complete": false
+          },
+          {
+            "id": "ord_105f22fab60ccf329f2f",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              }
+            ],
+            "reward_coins": 58,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797515196178,
+            "expires_at": 1797601596178,
+            "completed_at": 1797515196646,
+            "can_complete": false
+          },
+          {
+            "id": "ord_fc6a8d2c11e94334187f",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              }
+            ],
+            "reward_coins": 58,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797515196337,
+            "expires_at": 1797601596337,
+            "completed_at": 1797515196789,
+            "can_complete": false
+          },
+          {
+            "id": "ord_e52f3f33db32843fbe26",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              }
+            ],
+            "reward_coins": 58,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797515196489,
+            "expires_at": 1797601596489,
+            "completed_at": 1797515196938,
+            "can_complete": false
+          },
+          {
+            "id": "ord_1d67c9eb00e589616897",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 5
+              }
+            ],
+            "reward_coins": 82,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797515196646,
+            "expires_at": 1797601596646,
+            "completed_at": 1797515197086,
+            "can_complete": false
+          },
+          {
+            "id": "ord_0f7e0f4ab4f9f8612717",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 5
+              }
+            ],
+            "reward_coins": 82,
+            "reward_items": [],
+            "status": "completed",
+            "created_at": 1797515196789,
+            "expires_at": 1797601596789,
+            "completed_at": 1797515197237,
+            "can_complete": false
+          },
+          {
+            "id": "ord_932c01f66813bb203819",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 5
+              }
+            ],
+            "reward_coins": 82,
+            "reward_items": [],
+            "status": "open",
+            "created_at": 1797515196938,
+            "expires_at": 1797601596938,
+            "can_complete": false
+          },
+          {
+            "id": "ord_e0e3c55a528bfe4ee230",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 5
+              }
+            ],
+            "reward_coins": 82,
+            "reward_items": [],
+            "status": "open",
+            "created_at": 1797515197086,
+            "expires_at": 1797601597086,
+            "can_complete": false
+          },
+          {
+            "id": "ord_53c684612682837be1a1",
+            "requirements": [
+              {
+                "item_id": "carrot",
+                "name": "胡萝卜",
+                "qty": 3
+              },
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 5
+              }
+            ],
+            "reward_coins": 82,
+            "reward_items": [],
+            "status": "open",
+            "created_at": 1797515197237,
+            "expires_at": 1797601597237,
+            "can_complete": false
+          }
+        ]
+      }
+    },
+    {
+      "check": "订单交付/重复提交",
+      "expected": "有可交付订单",
+      "actual": "无可交付订单",
+      "pass": false,
+      "owner": null,
+      "detail": {}
+    },
+    {
+      "check": "邻居推荐列表",
+      "expected": "200/0，排除自己，字段 id/nickname/level/plot_count",
+      "actual": "200/0 total=5 self=False",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "items": [
+          {
+            "id": "acc_83111d448c153de888d9",
+            "nickname": "农夫88d9",
+            "level": 1,
+            "plot_count": 6
+          },
+          {
+            "id": "acc_7f42c2d2ff46f845f134",
+            "nickname": "农夫f134",
+            "level": 1,
+            "plot_count": 6
+          },
+          {
+            "id": "acc_bdbfe4d42dc7454a78a2",
+            "nickname": "烟测",
+            "level": 1,
+            "plot_count": 6
+          },
+          {
+            "id": "acc_39533e6a9e69c2772af1",
+            "nickname": "打磨验收",
+            "level": 1,
+            "plot_count": 6
+          },
+          {
+            "id": "acc_fa2308c45d0af759bf5b",
+            "nickname": "农夫bf5b",
+            "level": 1,
+            "plot_count": 6
+          }
+        ]
+      }
+    },
+    {
+      "check": "出售部分扣减",
+      "expected": "卖 1 个，库存 -1",
+      "actual": "200/0 wheat 6->5",
+      "pass": true,
+      "owner": null,
+      "detail": {}
+    },
+    {
+      "check": "卖光后再卖",
+      "expected": "卖光 200/0，再卖 1006",
+      "actual": "all=200/0 again=400/1006 wheat=0",
+      "pass": true,
+      "owner": null,
+      "detail": {}
+    },
+    {
+      "check": "收获稳定性",
+      "expected": "无 500/1500，全部 200/0",
+      "actual": "harvests=32 bad=[]",
+      "pass": true,
+      "owner": null,
+      "detail": {
+        "bad": [],
+        "sample": [
+          {
+            "plot": 0,
+            "status": 200,
+            "code": 0
+          },
+          {
+            "plot": 1,
+            "status": 200,
+            "code": 0
+          },
+          {
+            "plot": 3,
+            "status": 200,
+            "code": 0
+          },
+          {
+            "plot": 2,
+            "status": 200,
+            "code": 0
+          },
+          {
+            "plot": 5,
+            "status": 200,
+            "code": 0
+          },
+          {
+            "plot": 4,
+            "status": 200,
+            "code": 0
+          },
+          {
+            "plot": 1,
+            "status": 200,
+            "code": 0
+          },
+          {
+            "plot": 5,
+            "status": 200,
+            "code": 0
+          },
+          {
+            "plot": 0,
+            "status": 200,
+            "code": 0
+          },
+          {
+            "plot": 2,
+            "status": 200,
+            "code": 0
+          }
+        ]
+      }
+    },
+    {
+      "check": "重复收获",
+      "expected": "1005",
+      "actual": "409/1005",
+      "pass": true,
+      "owner": null,
+      "detail": {}
+    }
+  ],
+  "harvests": [
+    {
+      "plot": 0,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 1,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 3,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 2,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 5,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 4,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 1,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 5,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 0,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 2,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 3,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 4,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 0,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 1,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 5,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 4,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 2,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 3,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 0,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 3,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 1,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 5,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 4,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 2,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 0,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 3,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 1,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 5,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 2,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 4,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 0,
+      "status": 200,
+      "code": 0
+    },
+    {
+      "plot": 1,
+      "status": 200,
+      "code": 0
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <!-- PLACEHOLDER 占位工程图标，非正式美术资源 -->
+  <rect width="128" height="128" rx="20" fill="#3f5a2a"/>
+  <rect x="24" y="76" width="80" height="28" rx="6" fill="#6b4a2f"/>
+  <path d="M64 76V48" stroke="#8fd35a" stroke-width="7" stroke-linecap="round"/>
+  <path d="M64 54C64 40 50 34 38 36c0 14 12 22 26 18Z" fill="#8fd35a"/>
+  <path d="M64 60c0-12 12-18 24-16 0 12-10 20-24 16Z" fill="#6fbb3f"/>
+</svg>

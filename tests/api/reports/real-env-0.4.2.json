@@ -1,0 +1,868 @@
+{
+  "base": "http://150.158.110.58:8080",
+  "version": "0.4.2",
+  "blocked": false,
+  "finished_at": "2026-12-17T19:55:27.175481",
+  "device_id": "e2e_8iim11uh_042d2",
+  "total": 23,
+  "passed": 18,
+  "failed": 5,
+  "profile": {
+    "id": "acc_048deea9cc5dd9122e9f",
+    "nickname": "D1",
+    "level": 2,
+    "coins": 555,
+    "exp": 426,
+    "plot_count": 6
+  },
+  "results": [
+    {
+      "check": "版本检查",
+      "expected": "0.4.2",
+      "actual": "0.4.2",
+      "pass": true,
+      "detail": {
+        "code": 0,
+        "data": {
+          "status": "ok",
+          "version": "0.4.2"
+        },
+        "server_time": 1797506087983
+      }
+    },
+    {
+      "check": "D1 初始种子",
+      "expected": "wheat_seed>=30 且 carrot_seed>=10",
+      "actual": "wheat_seed=30 carrot_seed=10",
+      "pass": true,
+      "detail": {
+        "inventory": [
+          {
+            "item_id": "wheat_seed",
+            "name": "小麦种子",
+            "qty": 30
+          },
+          {
+            "item_id": "carrot_seed",
+            "name": "胡萝卜种子",
+            "qty": 10
+          }
+        ],
+        "profile": {
+          "id": "acc_048deea9cc5dd9122e9f",
+          "nickname": "D1",
+          "level": 1,
+          "coins": 200,
+          "exp": 0,
+          "plot_count": 6
+        }
+      }
+    },
+    {
+      "check": "7 步链-1 登录",
+      "expected": "200/0 且有 token",
+      "actual": "200/0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "首单固定小麦单",
+      "expected": "第一条订单仅需小麦",
+      "actual": "[{\"item_id\": \"wheat\", \"name\": \"小麦\", \"qty\": 12}]",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "7 步链-2 播种",
+      "expected": "200/0",
+      "actual": "200/0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "7 步链-3 收获",
+      "expected": "200/0 且 exp 增加",
+      "actual": "200/0",
+      "pass": true,
+      "detail": {
+        "player": {
+          "id": "acc_048deea9cc5dd9122e9f",
+          "nickname": "D1",
+          "level": 1,
+          "coins": 200,
+          "exp": 81,
+          "plot_count": 6
+        },
+        "farm": {
+          "player": {
+            "id": "acc_048deea9cc5dd9122e9f",
+            "nickname": "D1",
+            "level": 1,
+            "coins": 200,
+            "exp": 81,
+            "plot_count": 6
+          },
+          "plots": [
+            {
+              "index": 0,
+              "unlocked": true,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0
+            },
+            {
+              "index": 1,
+              "unlocked": true,
+              "state": "ripe",
+              "crop_id": "wheat",
+              "crop_name": "小麦",
+              "planted_at": 1797506088688,
+              "ripe_at": 1797506208688,
+              "remain_seconds": 0,
+              "yield_total": 3,
+              "stolen_qty": 0,
+              "remaining_yield": 3,
+              "steal_count": 0
+            },
+            {
+              "index": 2,
+              "unlocked": true,
+              "state": "ripe",
+              "crop_id": "wheat",
+              "crop_name": "小麦",
+              "planted_at": 1797506088763,
+              "ripe_at": 1797506208763,
+              "remain_seconds": 0,
+              "yield_total": 3,
+              "stolen_qty": 0,
+              "remaining_yield": 3,
+              "steal_count": 0
+            },
+            {
+              "index": 3,
+              "unlocked": true,
+              "state": "ripe",
+              "crop_id": "wheat",
+              "crop_name": "小麦",
+              "planted_at": 1797506088835,
+              "ripe_at": 1797506208835,
+              "remain_seconds": 0,
+              "yield_total": 3,
+              "stolen_qty": 0,
+              "remaining_yield": 3,
+              "steal_count": 0
+            },
+            {
+              "index": 4,
+              "unlocked": true,
+              "state": "ripe",
+              "crop_id": "wheat",
+              "crop_name": "小麦",
+              "planted_at": 1797506088911,
+              "ripe_at": 1797506208911,
+              "remain_seconds": 0,
+              "yield_total": 3,
+              "stolen_qty": 0,
+              "remaining_yield": 3,
+              "steal_count": 0
+            },
+            {
+              "index": 5,
+              "unlocked": true,
+              "state": "ripe",
+              "crop_id": "wheat",
+              "crop_name": "小麦",
+              "planted_at": 1797506088982,
+              "ripe_at": 1797506208982,
+              "remain_seconds": 0,
+              "yield_total": 3,
+              "stolen_qty": 0,
+              "remaining_yield": 3,
+              "steal_count": 0
+            },
+            {
+              "index": 6,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 3,
+              "unlock_cost": 300
+            },
+            {
+              "index": 7,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 3,
+              "unlock_cost": 450
+            },
+            {
+              "index": 8,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 5,
+              "unlock_cost": 700
+            },
+            {
+              "index": 9,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 5,
+              "unlock_cost": 1000
+            },
+            {
+              "index": 10,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 7,
+              "unlock_cost": 1500
+            },
+            {
+              "index": 11,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 7,
+              "unlock_cost": 2300
+            },
+            {
+              "index": 12,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 9,
+              "unlock_cost": 3400
+            },
+            {
+              "index": 13,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 9,
+              "unlock_cost": 5150
+            },
+            {
+              "index": 14,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 11,
+              "unlock_cost": 7700
+            },
+            {
+              "index": 15,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 11,
+              "unlock_cost": 11550
+            },
+            {
+              "index": 16,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 12,
+              "unlock_cost": 17300
+            },
+            {
+              "index": 17,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 12,
+              "unlock_cost": 25950
+            },
+            {
+              "index": 18,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 13,
+              "unlock_cost": 38900
+            },
+            {
+              "index": 19,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 13,
+              "unlock_cost": 58400
+            },
+            {
+              "index": 20,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 14,
+              "unlock_cost": 87550
+            },
+            {
+              "index": 21,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 14,
+              "unlock_cost": 131350
+            },
+            {
+              "index": 22,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 15,
+              "unlock_cost": 197050
+            },
+            {
+              "index": 23,
+              "unlocked": false,
+              "state": "empty",
+              "remain_seconds": 0,
+              "stolen_qty": 0,
+              "remaining_yield": 0,
+              "steal_count": 0,
+              "required_level": 15,
+              "unlock_cost": 295600
+            }
+          ],
+          "inventory": [
+            {
+              "item_id": "wheat_seed",
+              "name": "小麦种子",
+              "qty": 24
+            },
+            {
+              "item_id": "carrot_seed",
+              "name": "胡萝卜种子",
+              "qty": 10
+            },
+            {
+              "item_id": "wheat",
+              "name": "小麦",
+              "qty": 3
+            }
+          ],
+          "server_time": 1797506212176
+        },
+        "gained": [
+          {
+            "item_id": "wheat",
+            "name": "小麦",
+            "qty": 3
+          }
+        ]
+      }
+    },
+    {
+      "check": "7 步链-4 出售",
+      "expected": "200/0 且金币增加",
+      "actual": "200/0 coins 200->209",
+      "pass": true,
+      "detail": {
+        "msg": null
+      }
+    },
+    {
+      "check": "7 步链-5 首单交付",
+      "expected": "200/0",
+      "actual": "200/0 order=ord_182ecab2f3a7914d73dd",
+      "pass": true,
+      "detail": {
+        "requirements": [
+          {
+            "item_id": "wheat",
+            "name": "小麦",
+            "qty": 12
+          }
+        ]
+      }
+    },
+    {
+      "check": "D1 达到 Lv2",
+      "expected": "level>=2（需 200 exp）",
+      "actual": "level=2 exp=305（本轮收获经验 +160）",
+      "pass": true,
+      "detail": {
+        "cycles": 5,
+        "orders_completed": 5,
+        "profile": {
+          "id": "acc_048deea9cc5dd9122e9f",
+          "nickname": "D1",
+          "level": 2,
+          "coins": 343,
+          "exp": 305,
+          "plot_count": 6
+        }
+      }
+    },
+    {
+      "check": "至少 8 单可完成（阶段）",
+      "expected": "最终 completed>=8",
+      "actual": "当前 completed=5",
+      "pass": false,
+      "detail": {}
+    },
+    {
+      "check": "新手链 7 步完成",
+      "expected": "7/7",
+      "actual": "7/7",
+      "pass": true,
+      "detail": {
+        "steps": [
+          {
+            "id": "q1_harvest",
+            "title": "收获一次作物",
+            "type": "harvest",
+            "target": 1,
+            "xp": 40,
+            "progress": 1,
+            "done": true
+          },
+          {
+            "id": "q2_plant",
+            "title": "播种一次",
+            "type": "plant",
+            "target": 1,
+            "xp": 40,
+            "progress": 1,
+            "done": true
+          },
+          {
+            "id": "q3_sell",
+            "title": "出售一次产物",
+            "type": "sell",
+            "target": 1,
+            "xp": 40,
+            "progress": 1,
+            "done": true
+          },
+          {
+            "id": "q4_order",
+            "title": "完成 1 个订单",
+            "type": "order",
+            "target": 1,
+            "xp": 60,
+            "progress": 1,
+            "done": true
+          },
+          {
+            "id": "q5_wheat12",
+            "title": "累计收获 12 次小麦",
+            "type": "harvest_count",
+            "target": 12,
+            "crop_id": "wheat",
+            "xp": 50,
+            "progress": 12,
+            "done": true
+          },
+          {
+            "id": "q6_level2",
+            "title": "达到 Lv2",
+            "type": "reach_level",
+            "target": 2,
+            "xp": 30,
+            "progress": 1,
+            "done": true
+          },
+          {
+            "id": "q7_plant_carrot",
+            "title": "播种胡萝卜",
+            "type": "plant",
+            "target": 1,
+            "crop_id": "carrot",
+            "xp": 40,
+            "progress": 1,
+            "done": true
+          }
+        ],
+        "granted_xp": 300
+      }
+    },
+    {
+      "check": "新手链经验发放",
+      "expected": "granted_xp=300",
+      "actual": "300",
+      "pass": true,
+      "detail": {
+        "total_xp": 300
+      }
+    },
+    {
+      "check": "新手链各步 done",
+      "expected": "q1..q7 全部 done",
+      "actual": "未完成=无",
+      "pass": true,
+      "detail": {
+        "steps": [
+          {
+            "id": "q1_harvest",
+            "title": "收获一次作物",
+            "type": "harvest",
+            "target": 1,
+            "xp": 40,
+            "progress": 1,
+            "done": true
+          },
+          {
+            "id": "q2_plant",
+            "title": "播种一次",
+            "type": "plant",
+            "target": 1,
+            "xp": 40,
+            "progress": 1,
+            "done": true
+          },
+          {
+            "id": "q3_sell",
+            "title": "出售一次产物",
+            "type": "sell",
+            "target": 1,
+            "xp": 40,
+            "progress": 1,
+            "done": true
+          },
+          {
+            "id": "q4_order",
+            "title": "完成 1 个订单",
+            "type": "order",
+            "target": 1,
+            "xp": 60,
+            "progress": 1,
+            "done": true
+          },
+          {
+            "id": "q5_wheat12",
+            "title": "累计收获 12 次小麦",
+            "type": "harvest_count",
+            "target": 12,
+            "crop_id": "wheat",
+            "xp": 50,
+            "progress": 12,
+            "done": true
+          },
+          {
+            "id": "q6_level2",
+            "title": "达到 Lv2",
+            "type": "reach_level",
+            "target": 2,
+            "xp": 30,
+            "progress": 1,
+            "done": true
+          },
+          {
+            "id": "q7_plant_carrot",
+            "title": "播种胡萝卜",
+            "type": "plant",
+            "target": 1,
+            "crop_id": "carrot",
+            "xp": 40,
+            "progress": 1,
+            "done": true
+          }
+        ]
+      }
+    },
+    {
+      "check": "D1 达到 Lv3（解锁前置）",
+      "expected": "level>=3",
+      "actual": "level=2 exp=426 coins=555",
+      "pass": false,
+      "detail": {
+        "rounds": [
+          {
+            "round": 1,
+            "planted": [
+              [
+                1,
+                "carrot"
+              ],
+              [
+                2,
+                "carrot"
+              ],
+              [
+                3,
+                "carrot"
+              ],
+              [
+                4,
+                "carrot"
+              ],
+              [
+                5,
+                "carrot"
+              ]
+            ],
+            "level": 2,
+            "exp": 406,
+            "coins": 555
+          },
+          {
+            "round": 2,
+            "planted": [
+              [
+                0,
+                "carrot"
+              ],
+              [
+                1,
+                "carrot"
+              ],
+              [
+                2,
+                "carrot"
+              ],
+              [
+                3,
+                "carrot"
+              ]
+            ],
+            "level": 2,
+            "exp": 426,
+            "coins": 555
+          }
+        ]
+      }
+    },
+    {
+      "check": "D1 达到 Lv2",
+      "expected": "level>=2",
+      "actual": "level=2 exp=426",
+      "pass": true,
+      "detail": {
+        "profile": {
+          "id": "acc_048deea9cc5dd9122e9f",
+          "nickname": "D1",
+          "level": 2,
+          "coins": 555,
+          "exp": 426,
+          "plot_count": 6
+        }
+      }
+    },
+    {
+      "check": "至少 8 单可完成",
+      "expected": "completed>=8",
+      "actual": "completed=8",
+      "pass": true,
+      "detail": {
+        "order_rewards": [
+          58,
+          19,
+          19,
+          19,
+          19,
+          77,
+          77,
+          58
+        ]
+      }
+    },
+    {
+      "check": "第 7 块地并发解锁",
+      "expected": "1 次 200/0，另 1 次 1005；金币只扣一次",
+      "actual": "codes=[1003, 1003] coins 555->555 level=2 need_level=3 cost=300",
+      "pass": false,
+      "detail": {
+        "bodies": [
+          {
+            "code": 1003,
+            "msg": "当前等级最多拥有 6 块地块，请先升级",
+            "server_time": 1797508526587
+          },
+          {
+            "code": 1003,
+            "msg": "当前等级最多拥有 6 块地块，请先升级",
+            "server_time": 1797508526590
+          }
+        ]
+      }
+    },
+    {
+      "check": "并发解锁金币扣减",
+      "expected": "coins 减少 300",
+      "actual": "555->555",
+      "pass": false,
+      "detail": {
+        "codes": [
+          1003,
+          1003
+        ]
+      }
+    },
+    {
+      "check": "7 步链-7 偷菜",
+      "expected": "200/0",
+      "actual": "{\"status\": 200, \"code\": 0, \"msg\": null, \"victim\": \"acc_612db011ff935b19f642\", \"plot\": 0}",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "金币对账",
+      "expected": "初始200+出售9+订单346-解锁0",
+      "actual": "expected=555 actual=555",
+      "pass": true,
+      "detail": {
+        "order_rewards": [
+          58,
+          19,
+          19,
+          19,
+          19,
+          77,
+          77,
+          58
+        ],
+        "sale_coins": 9,
+        "unlock_paid": 0
+      }
+    },
+    {
+      "check": "小麦种子对账",
+      "expected": "30-播种30",
+      "actual": "expected=0 actual=0",
+      "pass": true,
+      "detail": {
+        "planted": {
+          "wheat": 30,
+          "carrot": 10
+        }
+      }
+    },
+    {
+      "check": "胡萝卜种子对账",
+      "expected": "10-播种10",
+      "actual": "expected=0 actual=0",
+      "pass": true,
+      "detail": {
+        "planted": {
+          "wheat": 30,
+          "carrot": 10
+        }
+      }
+    },
+    {
+      "check": "7 步新手链整体",
+      "expected": "7/7 步成功",
+      "actual": "6/7: PASS,PASS,PASS,PASS,PASS,FAIL,PASS",
+      "pass": false,
+      "detail": {
+        "steps": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    }
+  ],
+  "log": [
+    "[19:14:48] PASS 版本检查: 0.4.2",
+    "[19:14:48] 作物: carrot(900s,exp5,Lv2), corn(14400s,exp24,Lv6), potato(3600s,exp10,Lv4), pumpkin(57600s,exp56,Lv12), tomato(28800s,exp36,Lv9), wheat(120s,exp1,Lv1)",
+    "[19:14:48] 受害者种小麦 plot=0: 200/0",
+    "[19:14:48] PASS D1 初始种子: wheat_seed=30 carrot_seed=10",
+    "[19:14:48] PASS 7 步链-1 登录: 200/0",
+    "[19:14:48] PASS 首单固定小麦单: [{\"item_id\": \"wheat\", \"name\": \"小麦\", \"qty\": 12}]",
+    "[19:14:48] PASS 7 步链-2 播种: 200/0",
+    "[19:16:52] PASS 7 步链-3 收获: 200/0",
+    "[19:16:52] cycle 1: exp 0->86 level=1 wheat=18 seeds=24",
+    "[19:16:53] PASS 7 步链-4 出售: 200/0 coins 200->209",
+    "[19:16:53] PASS 7 步链-5 首单交付: 200/0 order=ord_182ecab2f3a7914d73dd",
+    "[19:16:53] order completed: 1 id=ord_182ecab2f3a7914d73dd",
+    "[19:18:57] cycle 2: exp 193->249 level=2 wheat=21 seeds=18",
+    "[19:18:57] order completed: 2 id=ord_77fff989b62e15d93829",
+    "[19:18:58] order completed: 3 id=ord_d91f32d84f912cb99eec",
+    "[19:18:58] order completed: 4 id=ord_99d25cad4c44ef88bf38",
+    "[19:21:02] cycle 3: exp 285->291 level=2 wheat=27 seeds=12",
+    "[19:21:03] order completed: 5 id=ord_a4bbc58aa3c579baec48",
+    "[19:23:07] cycle 4: exp 293->299 level=2 wheat=41 seeds=6",
+    "[19:25:11] cycle 5: exp 299->305 level=2 wheat=59 seeds=0",
+    "[19:25:12] PASS D1 达到 Lv2: level=2 exp=305（本轮收获经验 +160）",
+    "[19:25:12] FAIL 至少 8 单可完成（阶段）: 当前 completed=5",
+    "[19:25:12] q7 播种胡萝卜(1) plot=0: 200/0",
+    "[19:25:13] PASS 新手链 7 步完成: 7/7",
+    "[19:25:13] PASS 新手链经验发放: 300",
+    "[19:25:13] PASS 新手链各步 done: 未完成=无",
+    "[19:25:13] Lv3 第 1 轮：[(1, 'carrot'), (2, 'carrot'), (3, 'carrot'), (4, 'carrot'), (5, 'carrot')]，等待 900s",
+    "[19:40:19] Lv3 收获 plot=0: 200/0",
+    "[19:40:19] Lv3 收获 plot=1: 200/0",
+    "[19:40:19] Lv3 收获 plot=2: 200/0",
+    "[19:40:19] Lv3 收获 plot=3: 200/0",
+    "[19:40:19] Lv3 收获 plot=4: 200/0",
+    "[19:40:19] Lv3 收获 plot=5: 200/0",
+    "[19:40:20] Lv3 第 2 轮：[(0, 'carrot'), (1, 'carrot'), (2, 'carrot'), (3, 'carrot')]，等待 900s",
+    "[19:55:25] Lv3 收获 plot=0: 200/0",
+    "[19:55:26] Lv3 收获 plot=1: 200/0",
+    "[19:55:26] Lv3 收获 plot=2: 200/0",
+    "[19:55:26] Lv3 收获 plot=3: 200/0",
+    "[19:55:26] FAIL D1 达到 Lv3（解锁前置）: level=2 exp=426 coins=555",
+    "[19:55:26] PASS D1 达到 Lv2: level=2 exp=426",
+    "[19:55:26] PASS 至少 8 单可完成: completed=8",
+    "[19:55:26] FAIL 第 7 块地并发解锁: codes=[1003, 1003] coins 555->555 level=2 need_level=3 cost=300",
+    "[19:55:26] FAIL 并发解锁金币扣减: 555->555",
+    "[19:55:26] PASS 7 步链-7 偷菜: {\"status\": 200, \"code\": 0, \"msg\": null, \"victim\": \"acc_612db011ff935b19f642\", \"plot\": 0}",
+    "[19:55:27] PASS 金币对账: expected=555 actual=555",
+    "[19:55:27] PASS 小麦种子对账: expected=0 actual=0",
+    "[19:55:27] PASS 胡萝卜种子对账: expected=0 actual=0",
+    "[19:55:27] FAIL 7 步新手链整体: 6/7: PASS,PASS,PASS,PASS,PASS,FAIL,PASS"
+  ]
+}

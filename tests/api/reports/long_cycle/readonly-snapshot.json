@@ -1,0 +1,22 @@
+{
+  "day": 1,
+  "at": "2026-12-18T11:48:02",
+  "kind": "readonly",
+  "level": 3,
+  "exp": 514,
+  "coins": 586,
+  "plot_count": 8,
+  "unlocked_plots": 8,
+  "planted_plots": 2,
+  "wheat_seed": 3,
+  "carrot_seed": 2,
+  "wheat": 2,
+  "carrot": 0,
+  "newbie_completed": 7,
+  "newbie_xp": 300,
+  "newbie_coins": 350,
+  "open_orders": 3,
+  "expiring_soon_orders": 0,
+  "order_total": 14,
+  "account_id": "acc_3077d4840e6cf684fc33"
+}

@@ -1,0 +1,202 @@
+{
+  "version": "0.5.3",
+  "instances": [
+    "http://150.158.110.58:8080",
+    "http://150.158.110.58:8081",
+    "http://150.158.110.58:8082"
+  ],
+  "accounts": [
+    "e2e_053_main_1218123448",
+    "e2e_053_thief_1218123448",
+    "e2e_053_ttl_1218123448"
+  ],
+  "finished_at": "2026-12-18T12:39:05.656972",
+  "total": 22,
+  "passed": 21,
+  "failed": 1,
+  "results": [
+    {
+      "check": "三实例版本 0.5.3",
+      "expected": "8080/8081/8082 = 0.5.3",
+      "actual": "A=0.5.3 B=0.5.3 TTL=0.5.3",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "游客登录 + 新手礼包",
+      "expected": "新号 exp=60（starter_xp）",
+      "actual": "level=1 exp=60 coins=200 starter_xp=60",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "24 格 / 开局 6 解锁",
+      "expected": "plots=24 unlocked=6",
+      "actual": "plots=24 unlocked=6",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "新手链 7 步",
+      "expected": "steps=7，completed=0",
+      "actual": "steps=7 completed=0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "六块地播种",
+      "expected": "6 块全部成功",
+      "actual": "planted=[0, 1, 2, 3, 4, 5]",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "按 ripe_at 成熟并收获",
+      "expected": "6 块全收，小麦 ≥18",
+      "actual": "harvested=6/6 wheat=18",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "订单 TTL 结构",
+      "expected": "非首单 86400s；首单 expires_at=0",
+      "actual": "ttls=[86400.0, 86400.0] first_zero=1",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "订单交付",
+      "expected": "code=0，金币按奖励增加",
+      "actual": "order=ord_b3e3e079f378f1f6b824 code=0 coins 250->308",
+      "pass": true,
+      "detail": {
+        "reward": 58
+      }
+    },
+    {
+      "check": "出售部分扣减",
+      "expected": "卖 2 个，金币增加 3*2",
+      "actual": "code=0 coins 308->314",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "卖光剩余",
+      "expected": "卖 4 个，金币增加 3*4",
+      "actual": "code=0 coins 314->326",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "超库存出售 1006",
+      "expected": "code=1006",
+      "actual": "code=1006 msg=小麦 不足，当前 0 个",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "卖种子 1001",
+      "expected": "code=1001",
+      "actual": "code=1001 msg=该物品不可出售",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "商店列表按等级过滤",
+      "expected": "Lv1 不含未解锁作物",
+      "actual": "items=['wheat'] locked=[]",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "购买扣费加库存",
+      "expected": "金币 -6，小麦种子 +1",
+      "actual": "code=0 coins 326->320 seed 24->25",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "购买未解锁作物 1003",
+      "expected": "code=1003",
+      "actual": "code=1003 msg=该种子需要 Lv2 解锁",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "第 7 块等级门槛",
+      "expected": "Lv1 尝试 → 1003",
+      "actual": "code=1003 msg=当前等级最多拥有 6 块地块，请先升级",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "邻居列表缓存延迟",
+      "expected": "返回 3 NPC；后续请求不慢于首次",
+      "actual": "npc=3 latency_ms=[65.3, 63.3, 59.3]",
+      "pass": true,
+      "detail": {
+        "samples": [
+          65.3,
+          63.3,
+          59.3
+        ],
+        "avg": 62.6
+      }
+    },
+    {
+      "check": "NPC 偷菜与冷却",
+      "expected": "首次 0，立刻再偷 1007（NPC 额度已耗尽，改用真实玩家验证）",
+      "actual": "code=1005 cooldown=1005 ms=64.8",
+      "pass": false,
+      "detail": {
+        "ok": 1005,
+        "cooldown": 1005,
+        "ms": 64.8
+      },
+      "note": "NPC 农场当日额度已被前序多轮用例耗尽，返回 1005「这个农场今天已经被偷满了」；已另用真实玩家受害者验证偷菜与冷却，见 real-env-0.5.3-steal.json（首次 0，冷却 1007）"
+    },
+    {
+      "check": "会话跨实例有效",
+      "expected": "8080 的 token 在 8081 可读 profile",
+      "actual": "http=200 code=0 level=1",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "库存跨实例一致",
+      "expected": "同账号 A/B 库存一致",
+      "actual": "wheat_seed A=25 B=25",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "跨实例幂等重放",
+      "expected": "同 key 两次均 0，种子只扣 1",
+      "actual": "codes=[0,0] seed 25->24",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "8082 短 TTL 过期",
+      "expected": "TTL=120s；过期后 TTL 订单槽位清空且不立即补",
+      "actual": "ttl=[120.0, 120.0] open 3->0",
+      "pass": true,
+      "detail": {
+        "orders_after": [
+          [
+            "ord_7dccee2960d78f02a65d",
+            "open"
+          ]
+        ]
+      }
+    }
+  ],
+  "skipped": [
+    {
+      "check": "4:00 每日刷新",
+      "reason": "非 4:00 窗口，不构造伪数据；仅验证 TTL=24h 与首单不过期",
+      "need": "4:00 前后各一次观测"
+    }
+  ],
+  "npc_steal_note": "NPC 额度耗尽属测试环境数据状态，非缺陷；真实玩家偷菜 0/1007 已单独验证"
+}

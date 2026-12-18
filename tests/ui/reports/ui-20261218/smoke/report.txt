@@ -1,0 +1,21 @@
+PPstory UI 冒烟 · Godot 4.5.1-stable (official) · 输出 /workspace/PPstory-client-latest/tools/out
+服务端：http://127.0.0.1:19081
+PASS  登录  · account=f70c3d…
+PASS  农场数据
+SHOT  smoke_01_farm.png（OK）
+PASS  顶栏玩家/等级  · 打磨验收 · Lv.1
+PASS  新手引导步骤  · 当前：播种 6 块地
+PASS  订单列表  · 行数 7
+SHOT  smoke_02_orders.png（OK）
+PASS  种子商店  · 种子 1 种
+SHOT  smoke_03_shop.png（OK）
+PASS  背包格子  · 格数 12
+SHOT  smoke_04_inventory.png（OK）
+PASS  解锁弹窗
+SHOT  smoke_05_unlock.png（OK）
+PASS  弹窗关闭按钮
+PASS  邻居推荐  · 推荐 20 位
+SHOT  smoke_06_neighbor.png（OK）
+PASS  邻居弹窗关闭
+PASS  Toast 暗衬
+SHOT  smoke_07_toast.png（OK）
