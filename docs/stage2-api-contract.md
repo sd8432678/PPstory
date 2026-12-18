@@ -1,7 +1,7 @@
-# 阶段 2「部落互助」客户端 / 服务端接口契约（评审稿）
+# 阶段 2「部落互助」客户端 / 服务端接口契约（定稿）
 
-> 状态：**待服务端评审**（客户端 A 批按本契约 Mock 开发，不改阶段 1 服务端与客户端实现）
-> 依据：`trae/design-stage3` 的 `config/stage2_config.json` **0.1.0**、`docs/阶段2-开发任务拆分.md`（`e93b3e2`）
+> 状态：**定稿**（12 条待确认项已由 `trae/design-stage3` @ `d554c67` 的 `docs/阶段2-契约裁决.md` 全部裁决并同步；客户端 A 批按本契约 Mock 开发，不改阶段 1 服务端与客户端实现）
+> 依据：`trae/design-stage3` 的 `config/stage2_config.json` **0.1.0**（未改动）、`docs/阶段2-开发任务拆分.md`、`docs/阶段2-契约裁决.md`（`d554c67`）
 > 客户端分支：`trae/stage2-client`（A 批页面骨架 + Mock + 本契约）
 > 数值与权益一律以 `stage2_config.json` 0.1.0 为准；客户端只展示服务端下发值，不在本地判定结算/发奖。
 
@@ -42,15 +42,15 @@
 | `tribe.levels[].contributionPoints` | `benefits.required_points`（该等级门槛） |
 | `harvestAidPerDay / waterAidPerDay / guardAidPerDay` | `harvest_aid_per_day / water_aid_per_day / guard_aid_per_day` |
 | `warehouseSlots / tribeOrdersPerWeek` | `warehouse_slots / tribe_orders_per_week` |
-| `tribe.nameRule.minLength/maxLength/tagLength/unique` | `2 ≤ name 长度 ≤ 8`、`tag 长度 == 4`、名称唯一（标签唯一性见 §6 待确认） |
+| `tribe.nameRule.minLength/maxLength/tagLength/unique` | `2 ≤ name 长度 ≤ 8`、`tag` 恰 4 个字符（仅中文/英文字母/数字，全局唯一）、名称与标签均全局唯一（见 §6.1） |
 | `contribution.sources.*` | 接口 `contribution.tp_added`（帮收 10 / 帮浇 10 / 守夜 15 / 部落订单 100 / 成员每日首登 5） |
-| `aid.harvest.helperRewardRate` | `0.10`（帮收红利向下取整；主人 `ownerLossRate=0` 不减产） |
-| `aid.water.timeReductionRate` | `0.10`（缩短剩余成熟时间 10%，每地块每日 1 次、不叠加） |
+| `aid.harvest.helperRewardRate` | `0.10`（帮收红利 `floor(yield × 0.10)`；取整为 0 时不消耗次数、不结算，返回 `2118`；主人 `ownerLossRate=0` 不减产） |
+| `aid.water.timeReductionRate` | `0.10`（缩短 `max(1, floor(remain_seconds × 0.10))` 秒且至少保留 1 秒；每地块每日 1 次、不叠加） |
 | `aid.guard.durationSeconds / stolenLossReduction` | `7200` 秒 / `0.50`；同目标不叠加，只刷新到期时间 |
 | `aid.dailyXpCap` | `xp_daily_cap = 30`；超上限仍给 TP，XP 为 0，不报错 |
-| `tribeOrders.perWeek/minContributors/minSharePerMember` | `per_week / min_contributors=3 / min_share_per_member=0.20`（语义见 §6） |
+| `tribeOrders.perWeek/minContributors/minSharePerMember` | `per_week / min_contributors=3 / min_share_per_member=0.20`（**计入贡献人数的门槛，不是奖励分配比例**；分配按达标成员累计交付占比，规则见 §6.2） |
 | `rewardMultiplierVsPersonal / xpMultiplierVsPersonal` | 客户端只展示 `reward_preview.total_coins / total_xp`，倍率由服务端计算 |
-| `warehouse.unlockTribeLevel / slotsPerTribeLevel / logRetentionSeconds / forbiddenItems` | `unlock_tribe_level=2 / capacity 按等级 / log_retention_seconds=604800 / forbidden_items=["troops"]` |
+| `warehouse.unlockTribeLevel / slotsPerTribeLevel / logRetentionSeconds / forbiddenItems` | `unlock_tribe_level=2 / capacity 为该等级总容量（Lv.2=100、Lv.3=200…，非逐级增量）/ log_retention_seconds=604800 / forbidden_items=["troops"]` |
 | `integration.steal.sameTribeStealable / neighborsExcludeSameTribe` | 同部落偷菜返回 `2124`；`/api/v1/players` 按配置过滤同部落（不改接口形状） |
 
 ## 2. 公共对象
@@ -136,13 +136,16 @@
   ],
   "progress": {"delivered_qty": 70, "required_qty": 120, "percent": 58, "complete": false},
   "contributors": [
-    {"account_id": "acc_23", "name": "阿禾", "delivered_qty": 40, "ratio": 0.5714},
-    {"account_id": "acc_me", "name": "老白", "delivered_qty": 30, "ratio": 0.4286}
+    {"account_id": "acc_23", "name": "阿禾", "delivered_qty": 40, "qualified": true, "ratio": 0.5714},
+    {"account_id": "acc_me", "name": "老白", "delivered_qty": 30, "qualified": true, "ratio": 0.4286}
   ],
   "contributor_count": 2,
   "min_contributors": 3,
+  "max_contributors": 5,
+  "min_share_per_member": 0.2,
+  "share_threshold_qty": 24,
   "reward_preview": {"total_coins": 660, "total_xp": 110, "tp_on_settlement": 100},
-  "me": {"account_id": "acc_me", "contributed": true, "delivered_qty": 30, "share": 0.4286},
+  "me": {"account_id": "acc_me", "contributed": true, "qualified": true, "delivered_qty": 30, "share": 0.4286},
   "can_deliver": true,
   "settlement_block_reason": "",
   "settled_at": 0,
@@ -150,22 +153,26 @@
 }
 ```
 
-- `status ∈ {"open","settled","expired"}`；`ratio` / `me.share` 为占「已交付总量」比例（`delivered_ratio` 口径）。
-- `settlement_block_reason == "min_contributors"` 表示需求已交满但贡献人数不足 3 人：进度保留、奖励暂不发放、`can_deliver=false`（对应测试 T5）。
+- `status ∈ {"open","pending_contributors","settled","voided","expired"}`：
+  - `open`：进行中，可交付；
+  - `pending_contributors`：需求已交满但计入贡献人数不足 3 人，订单挂起不结算（即定稿「仍保持开放可交付、不关闭」的挂起态）；**仍可追加交付以补足人数**（`can_deliver=true`、`settlement_block_reason="min_contributors"`）；周结算（下周一 04:00）仍不足 3 人 → 转 `voided`，已交付物品**原路退回**；
+  - `settled`：已结算；`voided`：周结算作废并已原路退回；`expired`：兼容旧口径的过期态。
+- `share_threshold_qty = ceil(min_share_per_member × 总需求)`：成员**累计**交付达到该值才计入贡献人数并参与分配；未达门槛者仍占需求但不计入人数、不参与分配。`contributor_count` 只统计 `qualified=true` 的成员；`max_contributors` 固定为 **5**。
+- `contributors[].ratio` / `me.share` 为占「已交付总量」比例（`delivered_ratio` 口径）；`min_share_per_member=0.20` 是**计入人数门槛**，不是奖励分配比例。
 - 已结算订单 `status="settled"`，`settled_at` 非 0，`allocations` 形状：
 
 ```json
 {
   "account_id": "acc_me",
   "name": "老白",
-  "delivered_qty": 48,
-  "ratio": 0.6,
-  "reward_coins": 528,
-  "reward_xp": 79
+  "delivered_qty": 24,
+  "ratio": 0.3,
+  "reward_coins": 264,
+  "reward_xp": 39
 }
 ```
 
-- `reward_coins / reward_xp` 按比例向下取整，合计不超过 `reward_preview` 总额；未交付者不出现在 `allocations`。
+- `allocations[].ratio` 为「该成员累计交付 / 达标成员累计交付之和」；`reward_coins / reward_xp` 按该比例向下取整，合计不超过 `reward_preview` 总额；未达门槛者不出现在 `allocations`。定稿示例 T6：4 人 `3:3:2:2`（如 80 件需求交 24/24/16/16，门槛 16）；T6b：5 人 `2:2:2:2:2`；T6c `1:1:1:1:6` 因 4 人低于门槛且触及 5 人上限为无效用例，必须被拒。
 
 ## 3. A 批接口（Mock 已按此形状实现）
 
@@ -196,7 +203,8 @@
 ```
 
 - 未加入时 `tribe: null`；`create_blockers / join_blockers` 取值 `"level" | "coins" | "cooldown"` 供客户端置灰按钮并提示。
-- `cooldown.scope ∈ {"leave","disband"}`；退出/解散后 24 小时内 `active=true`（见 §6 待确认）。
+- 定稿：`GET /tribe` 未加入返回 `code=0 + in_tribe=false`（不是错误）；`2107` 只用于「已加入但数据缺失」。
+- 定稿：退出与解散共用同一枚 24h 冷却，期间既不能创建也不能加入；`cooldown.scope` 固定为 `"leave"`。
 - 错误码：`1002` 登录失效、`1500` 服务端错误。
 
 #### GET `/api/v1/tribes` — 可加入部落列表
@@ -230,8 +238,8 @@
 
 - 批次：A（S3）· 客户端页面：部落大厅（未加入）
 - 请求：`{"name": "新星农场", "tag": "新星互助"}`
-  - `name` 去首尾空白后长度 2–8；`tag` 长度 4；名称唯一。
-  - 扣除 `createCostCoins=3000`，检查 `createMinLevel=5` 与冷却。
+  - `name` 去首尾空白后长度 2–8；`tag` 去首尾空白后**恰为 4 个字符（按字素，中文算 1）**，仅允许中文、英文字母、数字，**全局唯一**，含敏感词过滤；名称全局唯一。客户端同步做相同格式校验。
+  - 扣除 `createCostCoins=3000`，检查 `createMinLevel=5` 与共享冷却。
 - 响应 `data`：
 
 ```json
@@ -241,7 +249,7 @@
 }
 ```
 
-- 错误码：`2102` 名称/标签不合法、`2103` 名称已占用、`2104` 等级不足、`2105` 金币不足、`2106` 已在部落、`2110` 冷却中（`data.cooldown` 同 §3.1）。
+- 错误码：`2102` 名称/标签不合法、`2103` 名称或标签已被占用、`2104` 等级不足、`2105` 金币不足、`2106` 已在部落、`2110` 冷却中（`data.cooldown` 同 §3.1）。
 
 #### POST `/api/v1/tribes/{tribe_id}/join` — 加入部落
 
@@ -255,21 +263,41 @@
 
 - 批次：A（S3）· 客户端页面：部落大厅（已加入·成员）
 - 请求：`{}`
-- 规则：普通成员退出后进入 24h 冷却；族长不可直接退出（须解散，见 §6 待确认）。
+- 定稿规则：
+  - 普通成员退出后进入 24h 冷却，返回 `dissolved=false`；
+  - 族长**不能直接退出**（多人部落返回 `2109`，需先 `POST /tribe/transfer` 转让族长或解散）；
+  - **唯一成员退出 = 自动解散**，返回 `dissolved=true`；
+  - 退出与解散共用同一枚 24h 冷却，`cooldown.scope` 固定为 `"leave"`。
 - 响应 `data`：
 
 ```json
-{"in_tribe": false, "cooldown": {"active": true, "scope": "leave", "expires_at": 1797646400000, "remaining_seconds": 86400}}
+{"in_tribe": false, "dissolved": false, "cooldown": {"active": true, "scope": "leave", "expires_at": 1797646400000, "remaining_seconds": 86400}}
 ```
 
-- 错误码：`2107` 未加入、`2109` 权限不足（族长退出）、`2110` 已在冷却。
+- 错误码：`2107` 未加入、`2109` 族长在多人部落直接退出。
 
 #### POST `/api/v1/tribe/disband` — 解散部落
 
 - 批次：A（S3）· 客户端页面：部落大厅（已加入·族长）
-- 请求：`{}`；仅族长可调用；解散后族长进入 24h 冷却（`scope="disband"`）。
-- 响应 `data`：`{"in_tribe": false, "cooldown": {...}}`
-- 错误码：`2107`、`2109`（非族长）、`2110`。
+- 请求：`{}`；仅族长可调用；解散后族长进入 24h 冷却（`scope="leave"`，与退出共享）。
+- 响应 `data`：`{"in_tribe": false, "dissolved": true, "cooldown": {...}}`
+- 错误码：`2107`、`2109`（非族长）。
+
+#### POST `/api/v1/tribe/transfer` — 转让族长（定稿新增）
+
+- 批次：A（S3）· 客户端页面：成员列表（族长操作）
+- 请求：`{"account_id": "acc_ahe"}` + `Idempotency-Key`
+- 规则：仅当前族长可调用；目标须为本部落其他成员；成功后原族长变为普通成员、目标变为族长。
+- 响应 `data`：
+
+```json
+{
+  "tribe": { "...Tribe（my_role=\"member\"；新族长 my_role=\"leader\"）..." },
+  "new_leader": {"account_id": "acc_ahe", "name": "阿禾"}
+}
+```
+
+- 错误码：`2107` 未加入、`2109` 非族长或转让给自己、`1004` 目标成员不存在。
 
 #### POST `/api/v1/tribe/kick` — 踢出成员
 
@@ -371,7 +399,8 @@
 
 - 批次：**B**（S6，依赖阶段 1 地块状态机）· 客户端 A 批仅 Mock 调通页面；契约此时冻结
 - 请求：`{"target_account_id": "acc_23", "plot_index": 4}` + `Idempotency-Key`
-- 规则：目标为同部落其他成员；地块 `state="ripe"` 且当日未被帮收；校验当日次数并原子扣减；帮助者获得该地块本次产量 10%（向下取整）的作物，主人收获量不变（`ownerLossRate=0`）；写日志 + TP +10 + XP（受每日 30 上限约束，超限 XP=0 仍给 TP）。
+- 规则：目标为同部落其他成员；地块 `state="ripe"` 且当日未被帮收；帮助者获得 `floor(yield × 0.10)` 的作物，主人收获量不变（`ownerLossRate=0`）；写日志 + TP +10 + XP（受每日 30 上限约束，超限 XP=0 仍给 TP）。
+- 定稿：`floor(yield × 0.10) == 0` 时**不消耗次数、不写日志、不给 TP/XP、不结算**，直接返回 `2118`「该地块产量过低，无法帮收」；次数扣减在红利校验通过后原子执行。
 - 响应 `data`：
 
 ```json
@@ -387,13 +416,13 @@
 }
 ```
 
-- 错误码：`2107` 未加入、`2111` 互助未激活（<3 人）、`2112` 今日帮收次数用完、`2113` 目标无效（非本部落/自己/不存在）、`2114` 地块状态不支持或今日已帮收（幂等键重放不重复结算）。
+- 错误码：`2107` 未加入、`2111` 互助未激活（<3 人）、`2112` 今日帮收次数用完、`2113` 目标无效（非本部落/自己/不存在）、`2114` 地块状态不支持或今日已帮收（幂等键重放不重复结算）、`2118` 该地块产量过低，帮收红利为 0。
 
 #### POST `/api/v1/tribe/aid/water` — 帮浇 **【B 批冻结】**
 
 - 批次：**B**（S7，依赖阶段 1 地块状态机）· 客户端 A 批仅 Mock
 - 请求：`{"target_account_id": "acc_23", "plot_index": 5}` + `Idempotency-Key`
-- 规则：目标地块 `state="growing"`；每地块每日 1 次，第 2 次返回 `2115`；不叠加；剩余成熟时间缩短 10%（取整规则需与阶段 1 一致，见 §6）。
+- 规则：目标地块 `state="growing"`；每地块每日 1 次，第 2 次返回 `2115`；不叠加；定稿取整：`time_reduction_seconds = max(1, floor(remain_seconds × 0.10))`，缩短后的 `ripe_at` 不得早于当前时间（`new_remain_seconds ≥ 1`），与阶段 1 秒级整数时间戳一致。
 - 响应 `data`：
 
 ```json
@@ -443,9 +472,10 @@
 
 ### 3.3 部落订单
 
-#### GET `/api/v1/tribe/orders` — 本周部落订单
+#### GET `/api/v1/tribe/orders` — 部落订单（本周 / 历史周查询）
 
 - 批次：A（S10/S11）· 客户端页面：部落订单
+- 查询参数（可选）：`?week_no=51`（整数 ISO-8601 周序号；不传为当前周）
 - 响应 `data`：
 
 ```json
@@ -455,7 +485,9 @@
   "refresh_hour": 4,
   "per_week": 3,
   "min_contributors": 3,
+  "max_contributors": 5,
   "min_share_per_member": 0.2,
+  "history_weeks": 4,
   "slot_exempt": true,
   "next_refresh_at": 1797782400000,
   "orders": [ { "...TribeOrder..." } ]
@@ -463,27 +495,42 @@
 ```
 
 - 刷新规则：每周一 04:00（UTC+8）绝对时点，按 `(tribe_id, week_no)` 幂等生成；`tribeOrdersPerWeek` 随部落等级即时变化（Lv.4–5 为 4 单）；不占个人 3 个订单槽。
-- `week_no` 为整数 ISO 周序号（用于展示与幂等键）。
+- 定稿：`week_no` 为 ISO-8601 周序号，周一 04:00（UTC+8）为界；支持 `?week_no=` 查询，**只保留最近 4 周**，更早的 `week_no` 返回空数组 `orders=[]`（`code=0`）。
+- `min_share_per_member=0.2` 为计入贡献人数的门槛，客户端仅用于提示「每人至少交多少」，不参与本地分配计算。
 - 错误码：`2107` 未加入。
 
 #### POST `/api/v1/tribe/orders/{order_id}/deliver` — 交付部落订单
 
 - 批次：A（S11）· 客户端页面：部落订单
-- 请求：`{"item_id": "wheat", "qty": 10}` + `Idempotency-Key`
-  - 也可扩展为多物品批量交付 `{"items":[{"item_id","qty"}]}`（见 §6 待确认）；本轮客户端 Mock 按单物品请求。
-- 规则：从交付者背包扣物品并累加到该订单进度与贡献者交付量；需求交满时：
-  - 贡献人数 ≥ `minContributors`（3）→ 立即结算：按 `delivered_ratio` 分配 `reward_preview.total_coins / total_xp`（向下取整，合计 ≤ 总额），未交付者不分；部落 TP +100；`status="settled"`。
-  - 贡献人数 < 3 → **不发奖、进度保留**（T5），订单保持 `open`，`settlement_block_reason="min_contributors"`、`can_deliver=false`。
+- **定稿请求体（批量 `items[]`）**：
+
+```json
+{"items": [{"item_id": "wheat", "qty": 24}]}
+```
+
+  - 另带 `Idempotency-Key`；`items` 非空，每项 `qty` 为正整数，同一 `item_id` 不得重复出现（合并为一项）；`item_id` 必须在订单需求内，否则 `1001`。
+  - 一次请求内**原子校验**「请求总量 ≤ 当前剩余需求」且「请求总量 ≥ 单次交付下限」；任一失败整单不扣物品、不改进度。
+- 定稿规则：
+  - 单次交付下限 = `min(ceil(20% × 总需求), 当前剩余需求)`；低于下限返回 `2116`；超过剩余需求返回 `2117`（**不做静默截断**）；背包不足返回 `1006`。
+  - 计入贡献人数：该成员**累计**交付 ≥ `ceil(20% × 总需求)`；未达门槛者仍占需求但不计入人数、不参与分配。最大贡献人数 **5 人**：新成员本次交付后将达到计入门槛且已有 5 人达标时返回 `2119`（不再计入）。
+  - 需求交满时：
+    - 计入贡献人数 ≥ `minContributors`（3）→ 立即结算：按**达标成员累计交付量占比**分配 `reward_preview.total_coins / total_xp`（向下取整，合计 ≤ 总额），未达门槛者不分；部落 TP +100；`status="settled"`。
+    - 计入贡献人数 < 3 → **不发奖、不吞物品**：订单进入挂起态 `status="pending_contributors"`、`can_deliver=true`、`settlement_block_reason="min_contributors"`（仍可追加交付以补足人数）；周结算（下周一 04:00）时仍 < 3 人 → `status="voided"`，**已交付物品原路退回**并写退款事务。
+  - 定稿测试口径：T6 = 4 人 `3:3:2:2`（全部达标）；T6b = 5 人 `2:2:2:2:2`；T6c = `1:1:1:1:6` 为无效用例（4 人低于门槛且触 5 人上限，必须拒绝）；T6d = 满额仅 2 人达标 → 挂起，周结束仍不足 → 作废并原路退回。
 - 响应 `data`：
 
 ```json
 {
-  "order": { "...TribeOrder（更新后的完整视图）..." },
-  "message": "已交付 小麦 ×10（进度 80/120）"
+  "order": { "...TribeOrder（更新后的完整视图，含新状态与 max_contributors=5）..." },
+  "settlement_block_reason": "",
+  "contributor_count": 3,
+  "max_contributors": 5,
+  "message": "已交付 小麦 ×24（进度 94/120）"
 }
 ```
 
-- 错误码：`2107`、`2116` 交付物品不足、`2117` 订单不存在/已结束/已过期、`2118` 数量无效或超过剩余需求。
+- 响应同时带回 `settlement_block_reason`、`contributor_count`、`max_contributors=5`；`order` 内同名字段保持一致。
+- 错误码：`2107` 未加入、`1001` 请求体/物品/数量格式非法、`1004` 订单不存在、`1005` 订单已结算/已作废/已过期不可交付、`1006` 背包物品不足、`2116` 单次交付量低于下限、`2117` 交付量超过剩余需求、`2119` 贡献人数已达上限 5 人。
 
 ### 3.4 部落仓库
 
@@ -514,7 +561,7 @@
 }
 ```
 
-- 仓库按部落等级：Lv.2 = 100 格、Lv.3 = 200 格、Lv.4 = 300 格、Lv.5 = 400 格；Lv.1 `unlocked=false, capacity=0, items=[]`。
+- 仓库按部落等级：`warehouseSlots` 是该等级的**总容量**（Lv.2 = 100 格、Lv.3 = 200 格、Lv.4 = 300 格、Lv.5 = 400 格，不是逐级增量）；TP 只增不减，不存在缩容溢出；Lv.1 `unlocked=false, capacity=0, items=[]`。
 - 只存作物，不存兵种（`forbidden_items=["troops"]`）；全成员可存取，靠日志追责；日志保留 7 天。
 - 错误码：`2107`。
 
@@ -537,14 +584,14 @@
 }
 ```
 
-- 错误码：`2107`、`2119` 仓库未解锁（部落 Lv.<2）、`2120` 容量不足（`data:{capacity,used,remaining}`）、`2121` 禁止存入该类物品（兵种，T8）、`2123` 数量无效、`1006` 背包物品不足。
+- 错误码：`2107`、`2125` 仓库未解锁（部落 Lv.<2）、`2120` 容量不足（`data:{capacity,used,remaining}`）、`2121` 禁止存入该类物品（兵种，T8）、`2123` 数量无效、`1006` 背包物品不足。
 
 #### POST `/api/v1/tribe/warehouse/withdraw` — 取出
 
 - 批次：A（S12）· 客户端页面：部落仓库
 - 请求：`{"item_id": "wheat", "qty": 10}` + `Idempotency-Key`
 - 响应 `data` 同存入结构（`action="withdraw"`，数量与余额为操作后的值）。
-- 错误码：`2107`、`2119`、`2122` 仓库中该物品不足、`2123` 数量无效。
+- 错误码：`2107`、`2125`、`2122` 仓库中该物品不足、`2123` 数量无效。
 
 #### GET `/api/v1/tribe/warehouse/logs` — 存取日志
 
@@ -582,7 +629,7 @@
 
 - 见 §3.2 的 `POST /tribe/aid/harvest`、`POST /tribe/aid/water`、`POST /tribe/aid/guard`；其中帮收（S6）、帮浇（S7）为 B 批实现，守夜写入（S8）为 A 批实现。
 - **幂等与每日一次权威**：帮收/帮浇的「每地块每日 1 次」以服务端日志表为权威判定，不靠内存计数；`Idempotency-Key` 重放不重复结算。
-- **错误码冻结**：`2107 / 2111 / 2112 / 2113 / 2114 / 2115`。
+- **错误码冻结**：`2107 / 2111 / 2112 / 2113 / 2114 / 2115 / 2118`（帮收产量过低不结算）。
 
 ### 4.2 守夜接入偷菜结算（S9）
 
@@ -642,57 +689,74 @@
 
 ## 5. 错误码表
 
-通用码沿用阶段 1；21xx 为阶段 2 新增（**待服务端评审确认不冲突后冻结**）。业务失败统一 HTTP 200 + 信封 `code != 0`；`1002` 可同时配合 HTTP 401。
+通用码沿用阶段 1；21xx 为阶段 2 新增域错误码（已按 `docs/阶段2-契约裁决.md` @ `d554c67` 定稿）。业务失败统一 HTTP 200 + 信封 `code != 0`；`1002` 可同时配合 HTTP 401。
+
+> 定稿调整说明：原评审稿中 `2116–2119` 曾被用于交付/仓库语义，与裁决冲突，已统一重排——交付物品不足改用通用码 `1006`；订单不存在用 `1004`、订单已结束不可交付用 `1005`、交付参数非法用 `1001`；仓库未解锁由 `2119` 顺延为 **`2125`**；`2116–2119` 严格按裁决定义为「交付低于下限 / 超过剩余需求 / 帮收产量过低 / 贡献人数达上限 5 人」。
 
 | code | 名称 | 触发条件 | `data` 补充 |
 |---|---|---|---|
-| 1001 | 请求参数有误 | 缺字段、类型错误、非法路径 | 无 |
+| 1001 | 请求参数有误 | 缺字段、类型错误、非法路径、交付 items 格式非法/物品不在需求内 | 无 |
 | 1002 | 登录失效 | token 过期/无效 | 无 |
-| 1004 | 资源不存在 | 成员/记录等不存在（含踢出不存在的成员） | 无 |
-| 1006 | 物品不足 | 存仓时背包该物品不足 | 无 |
+| 1004 | 资源不存在 | 订单/成员/记录等不存在（含踢出不存在的成员、转让目标不存在） | 无 |
+| 1005 | 当前状态不允许该操作 | 交付已结算/已作废/已过期的订单 | 无 |
+| 1006 | 物品不足 | 存仓或交付时背包该物品不足 | 无 |
 | 1007 | 操作太频繁 | 网关/全局频控 | 无 |
 | 1500 | 服务端错误 | 未捕获异常/存储失败 | 无 |
 | 2101 | 部落不存在或已解散 | 加入/查看不存在的部落 | 无 |
-| 2102 | 部落名称不合法 | 名称长度不在 2–8 或标签长度 ≠ 4 | 无 |
-| 2103 | 部落名称已占用 | 创建重名 | 无 |
+| 2102 | 部落名称或标签不合法 | 名称长度不在 2–8，或标签非恰 4 位中文/英文字母/数字 | 无 |
+| 2103 | 部落名称或标签已占用 | 创建重名或标签全局重复（含敏感词） | 无 |
 | 2104 | 等级不足 | 创建 < Lv.5 / 加入 < Lv.3 | 无 |
 | 2105 | 金币不足 | 创建金币 < 3000 | 无 |
 | 2106 | 已在部落中 | 已加入时再创建/加入 | 无 |
-| 2107 | 未加入部落 | 未加入时访问成员/互助/订单/仓库/退出/解散 | 无 |
+| 2107 | 未加入部落 | 未加入时访问成员/互助/订单/仓库/退出/转让；`GET /tribe` 的 2107 仅表示已加入但数据缺失 | 无 |
 | 2108 | 部落人数已满 | 加入时人数 ≥ 10 | 无 |
-| 2109 | 权限不足 | 非族长踢人/解散、族长直接退出、踢自己 | 无 |
-| 2110 | 操作冷却中 | 退出/解散后 24h 内创建或加入 | `cooldown:{scope,expires_at,remaining_seconds}` |
+| 2109 | 权限不足 / 族长不能直接退出 | 非族长踢人/解散/转让、族长在多人部落直接退出、踢自己、转让给自己 | 无 |
+| 2110 | 操作冷却中 | 退出/解散后 24h 内创建或加入（同一枚冷却，scope 固定 `leave`） | `cooldown:{scope,expires_at,remaining_seconds}` |
 | 2111 | 互助未激活 | 成员数 < 3 时发起帮收/帮浇/守夜 | 无 |
 | 2112 | 今日次数已用完 | 当日次数用尽或该玩法未解锁（`limit=0`） | `limit/used`（可选） |
 | 2113 | 互助目标无效 | 非本部落成员、对自己、目标不存在 | 无 |
 | 2114 | 地块状态不支持 | 帮收非成熟/已帮收、帮浇非生长中 | 无 |
 | 2115 | 该地块今日已浇水 | 同地块当天第 2 次帮浇（T3） | 无 |
-| 2116 | 交付物品不足 | 交付时背包该物品不足 | 无 |
-| 2117 | 部落订单不存在或已结束 | 订单 ID 不存在/已结算/已过期 | 无 |
-| 2118 | 交付数量无效 | qty ≤ 0、超过剩余需求、物品不在需求内 | 无 |
-| 2119 | 仓库未解锁 | 部落 Lv.<2 时存取 | `unlock_tribe_level` |
+| 2116 | 单次交付量低于下限 | 交付总量 < `min(ceil(20% 总需求), 当前剩余需求)` | `min_delivery` |
+| 2117 | 交付量超过剩余需求 | 任一项或总量超过剩余需求（直接拒绝，不静默截断） | `remaining` |
+| 2118 | 该地块产量过低，帮收红利为 0 | `floor(yield × 0.10) == 0`；不消耗次数、不结算 | 无 |
+| 2119 | 贡献人数已达上限 5 人 | 新成员交付后将达到计入门槛且已有 5 人达标，拒绝再计入 | 无 |
 | 2120 | 仓库容量不足 | 存入后 used > capacity | `capacity/used/remaining` |
 | 2121 | 仓库禁止存入该物品 | 物品属于 `forbidden_items`（兵种，T8） | `item_id` |
 | 2122 | 仓库物品不足 | 取出数量 > 仓库现有 | `available` |
 | 2123 | 存取数量无效 | qty ≤ 0 或非整数 | 无 |
 | 2124 | 同部落成员不可偷菜 | 偷菜目标与自己同部落（B 批冻结） | 无 |
+| 2125 | 仓库未解锁 | 部落 Lv.<2 时存取 | `unlock_tribe_level` |
 
-## 6. 待服务端 / 策划确认
+## 6. 定稿口径（12 条裁决）
 
-以下各条已在 Mock 中按「暂定口径」实现，评审确认后同步更新本文件与 Mock/测试：
+> 以下 12 条已由 `trae/design-stage3` @ `d554c67` 的 `docs/阶段2-契约裁决.md` 定稿；`config/stage2_config.json` 0.1.0 与阶段 1 `mvp_config.json` 0.5.2 **均未改动**。Mock 与本契约已同步；无待确认项。
 
-1. **`minSharePerMember = 0.20` 的语义**：配置未说明，且任务拆分测试 T6 给出 5 人交付比例 `1:1:1:1:6`（对应占比 10%/10%/10%/10%/60%），与「每人至少 20%」冲突。暂定：该字段下发给客户端仅用于展示，不参与客户端计算；结算以服务端 `allocations` 为准，具体规则待策划确认。
-2. **满额但不足 3 人的处理**：T5 要求「交付 2 人 → 不发奖，进度保留」。暂定：需求交满且贡献人数 < 3 时订单保持 `open`、`can_deliver=false`、`settlement_block_reason="min_contributors"`；之后如何补足第 3 位贡献者（追加交付是否允许超额、或周结束作废）待定。
-3. **族长退出规则**：当前 `POST /tribe/leave` 对族长返回 `2109`（须先解散）；是否需要「转让族长」或「最后一人自动解散」待确认。
-4. **冷却范围与共享**：暂定退出/解散后 24h 内该账号既不能创建也不能加入；两者冷却是否共享、是否只限制加入待确认。
-5. **`tag` 规则**：配置仅给 `tagLength=4`，暂定必须恰好 4 个字符且不校验唯一；字符集（中文/字母数字）与是否唯一待确认。
-6. **`week_no` 与周刷新时区**：暂定 ISO 周序号、周一 04:00（UTC+8）为界；`/tribe/orders` 是否支持 `?week_no=` 查询历史周待确认。
-7. **部落订单交付体**：当前客户端 Mock 用 `{"item_id","qty"}` 单物品交付；是否需要一次性多物品 `items[]` 与「只交付需求剩余量」原子校验待确认。
-8. **帮收 10% 向下取整为 0**：地块产量过低导致 `floor(yield×0.10)=0` 时，是否仍消耗次数/给 TP/XP，暂定消耗次数并给 TP/XP、`reward.qty=0`，待确认。
-9. **帮浇取整规则**：暂定缩短 `max(1, floor(remain_seconds×0.10))`，与阶段 1 剩余时间取整需统一（配置未写明）。
-10. **仓库容量口径**：按配置表 `warehouseSlots` 直接作为「部落等级对应总容量」（Lv.2=100、Lv.3=200…），确认是否为累计值而非逐级增量。
-11. **`GET /tribe` 未加入返回**：暂定 `code=0 + in_tribe=false`（非错误），若服务端统一用 `2107` 需同步调整大厅页面分支。
-12. **通知与红点（S13 / C8）**：本批未落页面；预留 `GET /api/v1/notifications?since_id=&limit=20` → `{items:[{id,type,title,body,created_at,read}],unread_count,next_since_id}` 与 WS 事件 `tribe_aid_received / tribe_guard_started / tribe_guard_expired / tribe_order_refreshed / tribe_order_settled`，待服务端排期时一并评审。
+### 6.1 十二条结论
+
+| # | 议题 | 定稿口径 |
+|---|---|---|
+| 1 | `minSharePerMember = 0.20` 语义与 T6 冲突 | **`0.20` 是「计入贡献人数的门槛」，不是奖励分配比例**。单次交付下限 = `min(ceil(20% × 总需求), 当前剩余需求)`；成员**累计**交付 ≥ `ceil(20% × 总需求)` 才计入贡献人数并参与分配；未达门槛者不参与分配但仍占需求；奖励按达标成员累计交付量占比分配；最大贡献人数 **5 人**（5×20%=100%），第 6 人拒绝计入（`2119`）；超额交付直接拒绝（`2117`）。客户端可把 `min_share_per_member` 仅用于「每人至少交多少」提示文案。T6 原用例 `1:1:1:1:6`（10/10/10/10/60）为无效用例，正确用例：T6 `3:3:2:2`（4 人）、T6b `2:2:2:2:2`（5 人）。 |
+| 2 | 满额但不足 3 人 | 需求交满但计入贡献人数 < 3：不发奖、不吞物品；订单挂起 `status="pending_contributors"`，仍开放交付以补足人数（`can_deliver=true`、`settlement_block_reason="min_contributors"`）；周结算（下周一 04:00）仍 < 3 人 → `status="voided"`，**已交付物品原路退回**（需退款事务）。T6d 按此验收。 |
+| 3 | 族长退出 | 新增 `POST /api/v1/tribe/transfer`（转让给成员）；族长不能直接退出（`2109`）；唯一成员退出 = 自动解散，返回 `dissolved=true`。 |
+| 4 | 冷却范围 | 退出与解散共用同一枚 24h 冷却，期间**既不能创建也不能加入**；`cooldown.scope` 固定为 `"leave"`。 |
+| 5 | `tag` 规则 | 恰好 4 个字符（按字素，中文算 1），仅中文/英文字母/数字，**全局唯一**，含敏感词过滤；需唯一索引；客户端校验同步。 |
+| 6 | `week_no` 与周刷新 | ISO-8601 周序号，周一 04:00（UTC+8）为界；`GET /api/v1/tribe/orders?week_no=` 支持历史查询，**只保留最近 4 周**，更早返回空数组 `orders=[]`。 |
+| 7 | 交付体 | 请求体改为批量 `items[]`：`{"items":[{"item_id":"wheat","qty":24}]}`；一次请求内原子校验「总量 ≤ 剩余需求」且「总量 ≥ 单次下限」；超额 `2117`，不做静默截断；客户端 Mock 已改为批量形状。 |
+| 8 | 帮收红利取整为 0 | `floor(yield × 0.10) == 0` 时**不消耗次数、不写日志、不给 TP/XP、不结算**，返回 `2118`「该地块产量过低，无法帮收」。 |
+| 9 | 帮浇取整 | `time_reduction_seconds = max(1, floor(remain_seconds × 0.10))`；缩短后不得早于当前时间（至少保留 1 秒）；与阶段 1 秒级整数时间戳一致。 |
+| 10 | 仓库容量口径 | `warehouseSlots` 是该等级**总容量**（Lv.2=100、Lv.3=200…），不是逐级增量；TP 只增不减，不存在缩容溢出。 |
+| 11 | `GET /tribe` 未加入 | 返回 `code=0 + in_tribe=false`，不是错误；`2107` 只用于「已加入但数据缺失」；大厅按 `in_tribe` 分支。 |
+| 12 | 通知与红点 | 保留契约预留接口与 WS 事件形状，`type` 固定为 `tribe_aid_received / tribe_guard_started / tribe_guard_expired / tribe_order_refreshed / tribe_order_settled`；本期不实现，B 批排期。预留 `GET /api/v1/notifications?since_id=&limit=20` → `{items:[{id,type,title,body,created_at,read}],unread_count,next_since_id}`。 |
+
+### 6.2 订单贡献与分配口径（重点澄清）
+
+- **门槛 ≠ 分配比例**：`min_share_per_member=0.20` 只决定「谁计入贡献人数、谁有资格分奖励」；奖励按**达标成员的累计交付量占比**分配，不是平均分，也不是按 20% 固定分。
+- **计数口径**：`contributor_count` 只统计累计交付 ≥ `ceil(0.20 × 总需求)` 的成员；`max_contributors=5`；第 6 位新成员若本次交付后将达标则返回 `2119`。
+- **分配口径**：`allocations[].ratio = 该达标成员累计交付 / 达标成员累计交付之和`；`reward_coins/reward_xp` 按比例向下取整，合计不超过 `reward_preview` 总额；未达门槛者不进入 `allocations`。
+- **单次下限**：`min(ceil(0.20 × 总需求), 当前剩余需求)`；例如总需求 120，下限 24；剩余不足 24 时须一次交完剩余（下限取剩余需求）。
+- **T6 系列**：T6 `3:3:2:2`（4 人，达标结算）；T6b `2:2:2:2:2`（5 人，达标结算）；T6c `1:1:1:1:6`（无效用例，必须拒绝：4 人低于门槛且已到 5 人上限）；T6d 满额仅 2 人达标 → `pending_contributors` 挂起，周结束仍不足 → `voided` 并原路退回。
+- **错误码定稿**：`2109` 族长不能直接退出；`2116` 单次低于下限；`2117` 超过剩余需求；`2118` 帮收红利为 0；`2119` 贡献人数已达上限 5 人；`2125` 为仓库未解锁（原 2119 顺延，避免冲突）。
 
 ## 7. 客户端本批实现与自测对照
 
@@ -702,4 +766,4 @@
   - 服务门面：`Stage2`（`scripts/stage2/stage2_service.gd`）→ 当前全部转发 `Stage2Mock`（`scripts/stage2/stage2_mock.gd`）；B 批切真实 HTTP 时只改门面。
   - 通用组件 C7：`scripts/stage2/stage2_ui.gd`（次数徽章、进度条、卡片、空态、错误文案、页签样式）；错误码文案 `scripts/stage2/stage2_codes.gd` 与本契约 §5 一致。
   - 跨日刷新：弹窗每 5 秒检查 04:00（UTC+8）日界，跨日后自动重新拉取当前页余额与订单。
-- Mock 断言覆盖：帮收/帮浇/守夜次数与重复拒绝（2114/2115/2112）、成员不足 3 人停用（2111）、仓库容量/禁存兵种/不足（2120/2121/2122）、订单交付/满额不足 3 人保留进度（T5 行为）、创建校验/解散冷却（2102/2110）、加入满员/退出冷却（2108/2110）、未加入访问（2107），共 36 项全部通过；模拟点击帮收、踢出、存入、订单交付、创建部落的页面回调共 9 项通过；并在 1280×720 下截取 5 个页签与未加入空态截图检查排版；阶段 1 UI 冒烟回归（staging）仍为 `pass=17 fail=0`。
+- 定稿同步自测（`docs/阶段2-契约裁决.md` @ `d554c67`）：61 项 Mock 断言全部通过，覆盖 `items[]` 批量交付与原子校验（低于下限 2116、超额 2117、格式/物品错误 1001、不存在 1004、已结束 1005、背包不足 1006）、单次下限与累计门槛、5 人贡献上限（2119）、满额不足 3 人 `pending_contributors`（`can_deliver=true`、`settlement_block_reason="min_contributors"`）与 3 人达标结算、帮收产量过低 2118 不扣次数、帮浇至少保留 1 秒、`tag` 4 位字符集与唯一性、转让族长、唯一成员退出自动解散、共享冷却 `scope="leave"`、仓库未解锁 2125、历史周查询空数组、未加入 `GET /tribe` 返回 `in_tribe=false`。另在 1280×720 下切换 5 个页签与未加入态无脚本错误；阶段 1 UI 冒烟回归（staging）仍为 `pass=17 fail=0`。

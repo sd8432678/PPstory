@@ -12,7 +12,6 @@ const CREATE_COST_COINS := 3000
 const JOIN_MIN_LEVEL := 3
 const JOIN_COST_COINS := 0
 const LEAVE_COOLDOWN_SECONDS := 86400
-const DISSOLVE_COOLDOWN_SECONDS := 86400
 const SOON_XP_DAILY_CAP := 30
 const AID_DAILY_XP_CAP := 30
 const GUARD_DURATION_SECONDS := 7200
@@ -20,6 +19,9 @@ const WAREHOUSE_UNLOCK_LEVEL := 2
 const WAREHOUSE_LOG_RETENTION_SECONDS := 604800
 const FORBIDDEN_WAREHOUSE_ITEMS := ["troops"]
 const TRIBE_ORDER_MIN_CONTRIBUTORS := 3
+const TRIBE_ORDER_MAX_CONTRIBUTORS := 5
+const TRIBE_ORDER_MIN_SHARE_PER_MEMBER := 0.20
+const TRIBE_ORDER_HISTORY_WEEKS := 4
 const TRIBE_ORDER_REWARD_MULTIPLIER := 2.2
 const TRIBE_ORDER_XP_MULTIPLIER := 2.2
 const TRIBE_ORDER_TP := 100
@@ -96,12 +98,14 @@ static func create_tribe(name: String, tag: String) -> Dictionary:
 		return _err(Stage2Codes.COOLDOWN_ACTIVE, "", {"cooldown": _cooldown_view()})
 	if clean_name.length() < 2 or clean_name.length() > 8:
 		return _err(Stage2Codes.TRIBE_NAME_INVALID, "部落名称需为 2-8 个字")
-	if clean_tag.length() != 4:
-		return _err(Stage2Codes.TRIBE_NAME_INVALID, "部落标签需为 4 个字")
+	if not _is_valid_tag(clean_tag):
+		return _err(Stage2Codes.TRIBE_NAME_INVALID, "部落标签需恰为 4 位中文、英文字母或数字")
 	for item_any in _joinable:
 		var item: Dictionary = item_any
 		if str(item.get("name", "")) == clean_name:
-			return _err(Stage2Codes.TRIBE_NAME_TAKEN)
+			return _err(Stage2Codes.TRIBE_NAME_TAKEN, "部落名称已被占用")
+		if str(item.get("tag", "")) == clean_tag:
+			return _err(Stage2Codes.TRIBE_NAME_TAKEN, "部落标签已被占用")
 	if int(_player.get("level", 1)) < CREATE_MIN_LEVEL:
 		return _err(Stage2Codes.LEVEL_TOO_LOW, "创建部落需要 Lv.%d" % CREATE_MIN_LEVEL)
 	if int(_player.get("coins", 0)) < CREATE_COST_COINS:
@@ -160,11 +164,13 @@ static func leave_tribe() -> Dictionary:
 	_ensure_daily_reset()
 	if not _in_tribe:
 		return _err(Stage2Codes.NOT_IN_TRIBE)
-	if str(_tribe.get("my_role", "member")) == "leader":
-		return _err(Stage2Codes.PERMISSION_DENIED, "族长不能直接退出，请使用解散部落")
+	var is_leader := str(_tribe.get("my_role", "member")) == "leader"
+	if is_leader and _members.size() > 1:
+		return _err(Stage2Codes.PERMISSION_DENIED, "族长不能直接退出，请先转让族长或解散部落")
+	# 唯一成员退出 = 自动解散；离队与解散共用同一枚 24h 冷却（scope 固定 leave）
 	_in_tribe = false
 	_set_cooldown("leave", LEAVE_COOLDOWN_SECONDS)
-	return _ok({"in_tribe": false, "cooldown": _cooldown_view()})
+	return _ok({"in_tribe": false, "dissolved": is_leader, "cooldown": _cooldown_view()})
 
 static func disband_tribe() -> Dictionary:
 	_ensure_ready()
@@ -174,8 +180,37 @@ static func disband_tribe() -> Dictionary:
 	if str(_tribe.get("my_role", "member")) != "leader":
 		return _err(Stage2Codes.PERMISSION_DENIED)
 	_in_tribe = false
-	_set_cooldown("disband", DISSOLVE_COOLDOWN_SECONDS)
-	return _ok({"in_tribe": false, "cooldown": _cooldown_view()})
+	_set_cooldown("leave", LEAVE_COOLDOWN_SECONDS)
+	return _ok({"in_tribe": false, "dissolved": true, "cooldown": _cooldown_view()})
+
+static func transfer_leadership(account_id: String) -> Dictionary:
+	_ensure_ready()
+	_ensure_daily_reset()
+	if not _in_tribe:
+		return _err(Stage2Codes.NOT_IN_TRIBE)
+	if str(_tribe.get("my_role", "member")) != "leader":
+		return _err(Stage2Codes.PERMISSION_DENIED, "仅族长可转让族长")
+	if account_id == str(_player.get("id", "")):
+		return _err(Stage2Codes.PERMISSION_DENIED, "不能转让给自己")
+	var target: Dictionary = {}
+	for member_any in _members:
+		var member: Dictionary = member_any
+		if str(member.get("account_id", "")) == account_id:
+			target = member
+			break
+	if target.is_empty():
+		return _err(Stage2Codes.NOT_FOUND, "成员不存在")
+	for member_any in _members:
+		var member: Dictionary = member_any
+		if str(member.get("account_id", "")) == account_id:
+			member["role"] = "leader"
+		elif bool(member.get("is_me", false)):
+			member["role"] = "member"
+	_tribe["my_role"] = "member"
+	return _ok({
+		"tribe": _tribe_view(),
+		"new_leader": {"account_id": account_id, "name": str(target.get("name", "成员"))},
+	})
 
 static func kick_member(account_id: String) -> Dictionary:
 	_ensure_ready()
@@ -277,15 +312,15 @@ static func aid_harvest(target_account_id: String, plot_index: int) -> Dictionar
 		return _err(Stage2Codes.AID_PLOT_STATE_INVALID, "帮收需要目标地块已成熟")
 	if bool(plot.get("harvested_today", false)):
 		return _err(Stage2Codes.AID_PLOT_STATE_INVALID, "该地块今日已被帮收")
-	plot["harvested_today"] = true
-	_daily["harvest"]["used"] = int(_daily["harvest"]["used"]) + 1
 	var crop_id := str(plot.get("crop_id", ""))
 	var crop_name := str(plot.get("crop_name", crop_id))
 	var qty := int(floor(float(int(plot.get("yield_total", 0))) * 0.10))
-	if qty < 0:
-		qty = 0
-	if qty > 0:
-		_add_inventory(crop_id, crop_name, qty)
+	# 定稿：帮收红利向下取整为 0 时不消耗次数、不结算，直接返回 2118
+	if qty <= 0:
+		return _err(Stage2Codes.AID_HARVEST_YIELD_TOO_LOW)
+	plot["harvested_today"] = true
+	_daily["harvest"]["used"] = int(_daily["harvest"]["used"]) + 1
+	_add_inventory(crop_id, crop_name, qty)
 	var tp_added := int(CONTRIBUTION_SOURCES.get("harvest_aid", 10))
 	_add_tp(tp_added)
 	var xp_granted := _grant_xp(4)
@@ -326,7 +361,8 @@ static func aid_water(target_account_id: String, plot_index: int) -> Dictionary:
 	if remain <= 0:
 		return _err(Stage2Codes.AID_PLOT_STATE_INVALID, "该地块已成熟，无法帮浇")
 	var reduction := maxi(1, int(floor(float(remain) * 0.10)))
-	var new_remain := maxi(0, remain - reduction)
+	# 定稿：缩短后不得早于当前时间，至少保留 1 秒
+	var new_remain := maxi(1, remain - reduction)
 	plot["watered_today"] = true
 	plot["ripe_at"] = now + new_remain * 1000
 	_daily["water"]["used"] = int(_daily["water"]["used"]) + 1
@@ -392,29 +428,35 @@ static func aid_guard(target_account_id: String) -> Dictionary:
 		"message": message,
 	})
 
-static func get_orders() -> Dictionary:
+static func get_orders(week_no: int = 0) -> Dictionary:
 	_ensure_ready()
 	_ensure_daily_reset()
 	if not _in_tribe:
 		return _err(Stage2Codes.NOT_IN_TRIBE)
 	var now := _now_ms()
+	var current_week := _week_no(now)
+	var target_week := week_no if week_no > 0 else current_week
 	var views: Array = []
-	for order_any in _orders:
-		var order: Dictionary = order_any
-		views.append(_order_view(order))
+	# Mock 只保留当前周订单；查询历史周返回空数组（与「只保留最近 4 周、更早返回空数组」一致）
+	if target_week == current_week:
+		for order_any in _orders:
+			var order: Dictionary = order_any
+			views.append(_order_view(order))
 	return _ok({
-		"week_no": _week_no(now),
+		"week_no": target_week,
 		"refresh_weekday": 1,
 		"refresh_hour": 4,
 		"per_week": int(_benefits_for_level(int(_tribe.get("level", 1))).get("tribe_orders_per_week", 3)),
 		"min_contributors": TRIBE_ORDER_MIN_CONTRIBUTORS,
-		"min_share_per_member": 0.20,
+		"max_contributors": TRIBE_ORDER_MAX_CONTRIBUTORS,
+		"min_share_per_member": TRIBE_ORDER_MIN_SHARE_PER_MEMBER,
+		"history_weeks": TRIBE_ORDER_HISTORY_WEEKS,
 		"slot_exempt": true,
 		"next_refresh_at": _next_monday_4am_ms(now),
 		"orders": views,
 	})
 
-static func deliver_order(order_id: String, item_id: String, qty: int) -> Dictionary:
+static func deliver_order(order_id: String, items: Array) -> Dictionary:
 	_ensure_ready()
 	_ensure_daily_reset()
 	if not _in_tribe:
@@ -426,55 +468,125 @@ static func deliver_order(order_id: String, item_id: String, qty: int) -> Dictio
 		if str(candidate.get("id", "")) == order_id:
 			order = candidate
 			break
-	if order.is_empty() or str(order.get("status", "")) != "open":
-		return _err(Stage2Codes.ORDER_NOT_FOUND)
-	if qty <= 0:
-		return _err(Stage2Codes.ORDER_QTY_INVALID)
+	if order.is_empty():
+		return _err(Stage2Codes.NOT_FOUND, "部落订单不存在")
+	var status := str(order.get("status", "open"))
+	if status != "open" and status != "pending_contributors":
+		return _err(Stage2Codes.STATE_NOT_ALLOWED, "部落订单已结束，不可交付")
+	if items.is_empty():
+		return _err(Stage2Codes.BAD_REQUEST, "交付物品不能为空")
+
+	# 原子校验请求体 items[]：正整数、去重、物品必须在需求内
+	var wanted: Dictionary = {}
+	for item_any in items:
+		if typeof(item_any) != TYPE_DICTIONARY:
+			return _err(Stage2Codes.BAD_REQUEST, "交付项格式错误")
+		var entry: Dictionary = item_any
+		var item_id := str(entry.get("item_id", ""))
+		var qty_val: Variant = entry.get("qty", 0)
+		if item_id == "" or typeof(qty_val) != TYPE_INT and typeof(qty_val) != TYPE_FLOAT:
+			return _err(Stage2Codes.BAD_REQUEST, "交付项格式错误")
+		var qty := int(qty_val)
+		if float(qty_val) != float(qty) or qty <= 0:
+			return _err(Stage2Codes.BAD_REQUEST, "交付数量必须为正整数")
+		if wanted.has(item_id):
+			return _err(Stage2Codes.BAD_REQUEST, "同一物品请合并为一项交付")
+		wanted[item_id] = qty
+
 	var requirements: Array = order.get("requirements", [])
-	var req: Dictionary = {}
+	var req_by_id: Dictionary = {}
+	var required_total := 0
+	var delivered_total := 0
 	for req_any in requirements:
-		var candidate_req: Dictionary = req_any
-		if str(candidate_req.get("item_id", "")) == item_id:
-			req = candidate_req
-			break
-	if req.is_empty():
-		return _err(Stage2Codes.ORDER_QTY_INVALID, "该订单不需要此物品")
-	var remaining := int(req.get("qty", 0)) - int(req.get("delivered", 0))
-	if qty > remaining:
-		return _err(Stage2Codes.ORDER_QTY_INVALID, "交付数量超过剩余需求（剩 %d）" % remaining)
-	var inv_qty := _inventory_qty(_my_inventory, item_id)
-	if inv_qty < qty:
-		return _err(Stage2Codes.ORDER_ITEM_SHORT)
-	_change_inventory(_my_inventory, item_id, str(req.get("name", item_id)), -qty, true)
-	req["delivered"] = int(req.get("delivered", 0)) + qty
-	var contributors: Array = order.get("contributors", [])
+		var req: Dictionary = req_any
+		var req_id := str(req.get("item_id", ""))
+		req_by_id[req_id] = req
+		required_total += int(req.get("qty", 0))
+		delivered_total += int(req.get("delivered", 0))
+	var remaining_total := maxi(0, required_total - delivered_total)
+	for item_id_any in wanted.keys():
+		var wanted_id := str(item_id_any)
+		if not req_by_id.has(wanted_id):
+			return _err(Stage2Codes.BAD_REQUEST, "该订单不需要此物品")
+		var req_view: Dictionary = req_by_id[wanted_id]
+		var item_remaining := int(req_view.get("qty", 0)) - int(req_view.get("delivered", 0))
+		if int(wanted[wanted_id]) > item_remaining:
+			return _err(Stage2Codes.ORDER_DELIVERY_OVER_REMAINING, "", {"remaining": item_remaining})
+	var total_qty := 0
+	for item_id_any in wanted.keys():
+		total_qty += int(wanted[item_id_any])
+	if total_qty > remaining_total:
+		return _err(Stage2Codes.ORDER_DELIVERY_OVER_REMAINING, "", {"remaining": remaining_total})
+
+	# 定稿：单次交付下限 = min(ceil(20% × 总需求), 当前剩余需求)
+	var share_threshold := int(ceil(float(required_total) * TRIBE_ORDER_MIN_SHARE_PER_MEMBER))
+	var min_delivery := mini(share_threshold, remaining_total)
+	if total_qty < min_delivery:
+		return _err(Stage2Codes.ORDER_DELIVERY_BELOW_MIN, "", {"min_delivery": min_delivery})
+
+	# 原子校验背包
+	for item_id_any in wanted.keys():
+		var check_id := str(item_id_any)
+		var need := int(wanted[check_id])
+		if _inventory_qty(_my_inventory, check_id) < need:
+			var req_check: Dictionary = req_by_id[check_id]
+			return _err(Stage2Codes.ITEM_NOT_ENOUGH, "背包中 %s 不足" % str(req_check.get("name", check_id)))
+
+	# 贡献人数上限 5 人：新贡献者交付后若达到门槛且已有 5 人达标，则拒绝计入
 	var me_id := str(_player.get("id", ""))
+	var contributors: Array = order.get("contributors", [])
+	var me_delivered := 0
+	var qualified_count := 0
+	for contributor_any in contributors:
+		var contributor: Dictionary = contributor_any
+		var delivered := int(contributor.get("delivered_qty", 0))
+		if delivered >= share_threshold and share_threshold > 0:
+			qualified_count += 1
+		if str(contributor.get("account_id", "")) == me_id:
+			me_delivered = delivered
+	var me_qualified := share_threshold > 0 and me_delivered >= share_threshold
+	var would_qualify := share_threshold > 0 and me_delivered + total_qty >= share_threshold
+	if not me_qualified and would_qualify and qualified_count >= TRIBE_ORDER_MAX_CONTRIBUTORS:
+		return _err(Stage2Codes.ORDER_CONTRIBUTOR_LIMIT)
+
+	# 校验全部通过后再落账（步进式写，失败不产生部分扣减）
+	var parts := PackedStringArray()
+	for item_id_any in wanted.keys():
+		var item_id := str(item_id_any)
+		var qty := int(wanted[item_id])
+		var req: Dictionary = req_by_id[item_id]
+		_change_inventory(_my_inventory, item_id, str(req.get("name", item_id)), -qty, true)
+		req["delivered"] = int(req.get("delivered", 0)) + qty
+		parts.append("%s ×%d" % [str(req.get("name", item_id)), qty])
 	var found := false
 	for contributor_any in contributors:
 		var contributor: Dictionary = contributor_any
 		if str(contributor.get("account_id", "")) == me_id:
-			contributor["delivered_qty"] = int(contributor.get("delivered_qty", 0)) + qty
+			contributor["delivered_qty"] = int(contributor.get("delivered_qty", 0)) + total_qty
 			found = true
 			break
 	if not found:
-		contributors.append({"account_id": me_id, "name": str(_player.get("name", "我")), "delivered_qty": qty})
+		contributors.append({"account_id": me_id, "name": str(_player.get("name", "我")), "delivered_qty": total_qty})
 	order["contributors"] = contributors
 
-	var required_total := 0
-	var delivered_total := 0
+	delivered_total = 0
 	for req_any in requirements:
 		var r: Dictionary = req_any
-		required_total += int(r.get("qty", 0))
 		delivered_total += int(r.get("delivered", 0))
 	var message := ""
 	if delivered_total >= required_total:
 		var min_c := int(order.get("min_contributors", TRIBE_ORDER_MIN_CONTRIBUTORS))
-		if contributors.size() >= min_c:
+		var qualified: Array = []
+		for contributor_any in contributors:
+			var contributor: Dictionary = contributor_any
+			if int(contributor.get("delivered_qty", 0)) >= share_threshold:
+				qualified.append(contributor)
+		if qualified.size() >= min_c:
 			var preview: Dictionary = order.get("reward_preview", {})
 			var allocations := _make_allocations(
 				int(preview.get("total_coins", 0)),
 				int(preview.get("total_xp", 0)),
-				contributors
+				qualified
 			)
 			order["status"] = "settled"
 			order["settled_at"] = now
@@ -484,12 +596,21 @@ static func deliver_order(order_id: String, item_id: String, qty: int) -> Dictio
 				var alloc: Dictionary = alloc_any
 				if str(alloc.get("account_id", "")) == me_id:
 					_player["coins"] = int(_player.get("coins", 0)) + int(alloc.get("reward_coins", 0))
-			message = "部落订单已交满且贡献人数达标，已结算并发放奖励"
+			message = "部落订单已交满且贡献人数达标（%d 人），已结算并发放奖励" % qualified.size()
 		else:
-			message = "进度已满，但贡献人数 %d/%d 未达门槛，奖励暂不发放（进度保留）" % [contributors.size(), min_c]
+			order["status"] = "pending_contributors"
+			message = "进度已满，但计入贡献人数 %d/%d 未达门槛，订单挂起待补足贡献人（周结算仍不足将作废并原路退回）" % [qualified.size(), min_c]
 	else:
-		message = "已交付 %s ×%d（进度 %d/%d）" % [str(req.get("name", item_id)), qty, delivered_total, required_total]
-	return _ok({"order": _order_view(order), "message": message})
+		order["status"] = "open"
+		message = "已交付 %s（进度 %d/%d）" % ["、".join(parts), delivered_total, required_total]
+	var view := _order_view(order)
+	return _ok({
+		"order": view,
+		"settlement_block_reason": str(view.get("settlement_block_reason", "")),
+		"contributor_count": int(view.get("contributor_count", 0)),
+		"max_contributors": TRIBE_ORDER_MAX_CONTRIBUTORS,
+		"message": message,
+	})
 
 static func get_warehouse() -> Dictionary:
 	_ensure_ready()
@@ -785,12 +906,12 @@ static func _build_targets(now: int) -> Array:
 	return targets
 
 static func _make_default_orders(now: int) -> Array:
+	# 定稿示例 T6：4 人 3:3:2:2（24/24/16/16），每人均达到 20%×80=16 的贡献门槛
 	var settled_contributors: Array = [
-		{"account_id": "acc_ahe", "name": "阿禾", "delivered_qty": 8},
-		{"account_id": "acc_xiaosui", "name": "小穗", "delivered_qty": 8},
-		{"account_id": "acc_damai", "name": "大麦", "delivered_qty": 8},
-		{"account_id": "acc_doudou", "name": "豆豆", "delivered_qty": 8},
-		{"account_id": "acc_me", "name": "老白", "delivered_qty": 48},
+		{"account_id": "acc_ahe", "name": "阿禾", "delivered_qty": 24},
+		{"account_id": "acc_xiaosui", "name": "小穗", "delivered_qty": 24},
+		{"account_id": "acc_damai", "name": "大麦", "delivered_qty": 16},
+		{"account_id": "acc_me", "name": "老白", "delivered_qty": 16},
 	]
 	var settled_preview := {"total_coins": 880, "total_xp": 132, "tp_on_settlement": TRIBE_ORDER_TP}
 	return [
@@ -991,32 +1112,43 @@ static func _order_view(order: Dictionary) -> Dictionary:
 		"percent": percent,
 		"complete": delivered_total >= required_total,
 	}
+	var share_threshold := int(ceil(float(required_total) * TRIBE_ORDER_MIN_SHARE_PER_MEMBER))
 	var contributors: Array = view.get("contributors", [])
 	var contrib_sum := 0
 	for contributor_any in contributors:
 		var contributor: Dictionary = contributor_any
 		contrib_sum += int(contributor.get("delivered_qty", 0))
+	var qualified_count := 0
 	for contributor_any in contributors:
 		var contributor: Dictionary = contributor_any
 		var delivered := int(contributor.get("delivered_qty", 0))
+		var qualified := share_threshold > 0 and delivered >= share_threshold
+		contributor["qualified"] = qualified
 		contributor["ratio"] = float(delivered) / float(contrib_sum) if contrib_sum > 0 else 0.0
+		if qualified:
+			qualified_count += 1
 	view["contributors"] = contributors
-	view["contributor_count"] = contributors.size()
+	view["contributor_count"] = qualified_count
+	view["max_contributors"] = TRIBE_ORDER_MAX_CONTRIBUTORS
+	view["min_share_per_member"] = TRIBE_ORDER_MIN_SHARE_PER_MEMBER
+	view["share_threshold_qty"] = share_threshold
 	var min_c := int(view.get("min_contributors", TRIBE_ORDER_MIN_CONTRIBUTORS))
 	var status := str(view.get("status", "open"))
 	var me_id := str(_player.get("id", ""))
-	var me := {"account_id": me_id, "contributed": false, "delivered_qty": 0, "share": 0.0}
+	var me := {"account_id": me_id, "contributed": false, "qualified": false, "delivered_qty": 0, "share": 0.0}
 	for contributor_any in contributors:
 		var contributor: Dictionary = contributor_any
 		if str(contributor.get("account_id", "")) == me_id:
 			me["contributed"] = true
+			me["qualified"] = bool(contributor.get("qualified", false))
 			me["delivered_qty"] = int(contributor.get("delivered_qty", 0))
 			me["share"] = float(contributor.get("ratio", 0.0))
 			break
 	view["me"] = me
-	view["can_deliver"] = status == "open" and delivered_total < required_total
+	# 定稿：挂起态仍可继续交付补足贡献人（can_deliver=true）；已结算/作废/过期不可交付
+	view["can_deliver"] = status == "open" or status == "pending_contributors"
 	var block_reason := ""
-	if status == "open" and delivered_total >= required_total and contributors.size() < min_c:
+	if status == "pending_contributors" or (status == "open" and delivered_total >= required_total and qualified_count < min_c):
 		block_reason = "min_contributors"
 	view["settlement_block_reason"] = block_reason
 	return view
@@ -1191,6 +1323,18 @@ static func _items_view(list: Array) -> Array:
 			"qty": int(item.get("qty", 0)),
 		})
 	return out
+
+static func _is_valid_tag(tag: String) -> bool:
+	# 定稿：恰好 4 个字符（按字素，中文算 1），仅中文/英文字母/数字
+	if tag.length() != 4:
+		return false
+	for i in tag.length():
+		var code := tag.unicode_at(i)
+		var is_ascii_alnum := (code >= 48 and code <= 57) or (code >= 65 and code <= 90) or (code >= 97 and code <= 122)
+		var is_cjk := code >= 0x4E00 and code <= 0x9FFF
+		if not is_ascii_alnum and not is_cjk:
+			return false
+	return true
 
 static func _is_forbidden_warehouse_item(item_id: String) -> bool:
 	for forbidden_any in FORBIDDEN_WAREHOUSE_ITEMS:

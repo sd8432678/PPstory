@@ -89,11 +89,29 @@ func _make_member_row(member: Dictionary, my_role: String) -> PanelContainer:
 	row.add_child(Stage2Ui.label("加入于 %s" % joined_day, &"RowNote", 12, Stage2Ui.MUTED))
 	row.add_child(Stage2Ui.spacer())
 	if my_role == "leader" and not is_me and role != "leader":
-		var kick_btn := Stage2Ui.button("踢出", Vector2(72, 32))
+		var transfer_btn := Stage2Ui.button("转让", Vector2(64, 32))
+		transfer_btn.pressed.connect(_on_transfer_pressed.bind(account_id, str(member.get("name", "成员")), transfer_btn))
+		row.add_child(transfer_btn)
+		var kick_btn := Stage2Ui.button("踢出", Vector2(64, 32))
 		kick_btn.pressed.connect(_on_kick_pressed.bind(account_id, str(member.get("name", "成员")), kick_btn))
 		row.add_child(kick_btn)
 	card.add_child(row)
 	return card
+
+func _on_transfer_pressed(account_id: String, member_name: String, button: Button) -> void:
+	if button.disabled:
+		return
+	button.disabled = true
+	_status.text = "正在转让族长给 %s…" % member_name
+	var result: Dictionary = await Stage2.transfer_leadership(account_id)
+	if not bool(result.get("ok", false)):
+		var message := "转让失败：" + Stage2.error_text(int(result.get("code", 0)), str(result.get("msg", "")))
+		await refresh()
+		_status.text = message
+		return
+	var message := "已将族长转让给 %s，当前身份为成员" % member_name
+	await refresh()
+	_status.text = message
 
 func _on_kick_pressed(account_id: String, member_name: String, button: Button) -> void:
 	if button.disabled:

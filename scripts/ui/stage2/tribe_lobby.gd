@@ -169,7 +169,7 @@ func _render_unjoined(data: Dictionary) -> void:
 		&"RowNote", 14, Stage2Ui.DARK
 	))
 	intro_box.add_child(Stage2Ui.wrapped_label(
-		"创建部落：Lv.%d 解锁 · 花费 %s 金币 · 名称 2-8 字、标签 4 字\n加入部落：Lv.%d 解锁 · 免费 · 每部落最多 10 人；成员满 3 人互助才激活" % [
+		"创建部落：Lv.%d 解锁 · 花费 %s 金币 · 名称 2-8 字、标签恰 4 位中文/英文字母/数字（全局唯一）\n加入部落：Lv.%d 解锁 · 免费 · 每部落最多 10 人；成员满 3 人互助才激活" % [
 			int(eligibility.get("create_min_level", 5)),
 			Protocol.group_digits(int(eligibility.get("create_cost_coins", 3000))),
 			int(eligibility.get("join_min_level", 3)),
@@ -196,7 +196,7 @@ func _render_unjoined(data: Dictionary) -> void:
 	name_edit.add_theme_color_override("placeholder_color", Stage2Ui.MUTED)
 	create_row.add_child(name_edit)
 	var tag_edit := LineEdit.new()
-	tag_edit.placeholder_text = "标签（4 字）"
+	tag_edit.placeholder_text = "标签（4 位中文/字母/数字）"
 	tag_edit.max_length = 4
 	tag_edit.custom_minimum_size = Vector2(140, 36)
 	tag_edit.add_theme_color_override("placeholder_color", Stage2Ui.MUTED)
@@ -271,10 +271,30 @@ func _blockers_text(blockers: Array, is_create: bool) -> String:
 
 # ---------------------------------------------------------------- 操作
 
+func _is_valid_tag(tag: String) -> bool:
+	# 定稿：恰好 4 个字符（中文算 1），仅中文/英文字母/数字
+	if tag.length() != 4:
+		return false
+	for i in tag.length():
+		var code := tag.unicode_at(i)
+		var is_ascii_alnum := (code >= 48 and code <= 57) or (code >= 65 and code <= 90) or (code >= 97 and code <= 122)
+		var is_cjk := code >= 0x4E00 and code <= 0x9FFF
+		if not is_ascii_alnum and not is_cjk:
+			return false
+	return true
+
 func _on_create_pressed(name_edit: LineEdit, tag_edit: LineEdit, button: Button) -> void:
+	var clean_name := name_edit.text.strip_edges()
+	var clean_tag := tag_edit.text.strip_edges()
+	if clean_name.length() < 2 or clean_name.length() > 8:
+		_status.text = "创建失败：部落名称需为 2-8 个字"
+		return
+	if not _is_valid_tag(clean_tag):
+		_status.text = "创建失败：部落标签需恰为 4 位中文、英文字母或数字"
+		return
 	button.disabled = true
 	_status.text = "创建中…"
-	var result: Dictionary = await Stage2.create_tribe(name_edit.text, tag_edit.text)
+	var result: Dictionary = await Stage2.create_tribe(clean_name, clean_tag)
 	if not bool(result.get("ok", false)):
 		_status.text = "创建失败：" + Stage2.error_text(int(result.get("code", 0)), str(result.get("msg", "")))
 		button.disabled = false

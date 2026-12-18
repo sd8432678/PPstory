@@ -33,6 +33,8 @@ func refresh() -> void:
 	var data: Dictionary = result.get("data", {})
 	var orders: Array = data.get("orders", [])
 	var min_contributors := int(data.get("min_contributors", 3))
+	var max_contributors := int(data.get("max_contributors", 5))
+	var min_share := float(data.get("min_share_per_member", 0.2))
 
 	var header := Stage2Ui.card()
 	var header_box := Stage2Ui.vbox(6)
@@ -45,9 +47,12 @@ func refresh() -> void:
 	header_box.add_child(head_row)
 	var next_refresh := maxi(int(data.get("next_refresh_at", 0)) - Stage2.now_ms(), 0)
 	header_box.add_child(Stage2Ui.wrapped_label(
-		"下次刷新：%s · 结算需至少 %d 人贡献 · 奖励按实际交付比例分配，未交付者不分；未达门槛时进度保留、奖励暂不发放。" % [
+		"下次刷新：%s · 结算需至少 %d 人计入贡献（最多 %d 人；每人累计交付 ≥ %d%% 总需求才计入，非分配比例）· 单次交付 ≥ min(%d%% 总需求, 剩余需求) 向上取整 · 奖励按达标成员累计交付占比分配，未达门槛者不参与。" % [
 			Stage2.format_remaining_ms(next_refresh),
 			min_contributors,
+			max_contributors,
+			int(round(min_share * 100.0)),
+			int(round(min_share * 100.0)),
 		],
 		&"RowNote", 12, Stage2Ui.MUTED
 	))
@@ -61,7 +66,7 @@ func refresh() -> void:
 	for order_any in orders:
 		var order: Dictionary = order_any
 		_body.add_child(_make_order_card(order, min_contributors))
-	_set_status("Mock 数据 · 交付 10 件试算进度；贡献人数达到 3 人且需求交满后由服务端结算", false)
+	_set_status("Mock 数据 · 单次按达标下限试算交付；3 人计入且需求交满后由服务端结算，满额不足 3 人挂起、周结算仍不足则作废并原路退回", false)
 
 func _make_order_card(order: Dictionary, min_contributors: int) -> PanelContainer:
 	var card := Stage2Ui.card()
@@ -83,6 +88,10 @@ func _make_order_card(order: Dictionary, min_contributors: int) -> PanelContaine
 	match status:
 		"settled":
 			head.add_child(Stage2Ui.badge("已结算", Stage2Ui.GREEN, Stage2Ui.CREAM))
+		"pending_contributors":
+			head.add_child(Stage2Ui.badge("待补足贡献人", Stage2Ui.BRASS, Stage2Ui.DARK))
+		"voided":
+			head.add_child(Stage2Ui.badge("已作废 · 已退回", Stage2Ui.RED, Stage2Ui.CREAM))
 		"expired":
 			head.add_child(Stage2Ui.badge("已过期", Stage2Ui.RED, Stage2Ui.CREAM))
 		_:
@@ -97,28 +106,40 @@ func _make_order_card(order: Dictionary, min_contributors: int) -> PanelContaine
 	progress_row.add_child(Stage2Ui.label("进度 %d / %d（%d%%）" % [delivered, required, percent], &"RowNote", 13, Stage2Ui.DARK))
 	box.add_child(progress_row)
 
-	var threshold_text := "贡献人数 %d / %d" % [contributor_count, min_contributors]
+	var max_contributors := int(order.get("max_contributors", 5))
+	var share_pct := int(round(float(order.get("min_share_per_member", 0.2)) * 100.0))
+	var threshold_qty := int(order.get("share_threshold_qty", 0))
+	var threshold_text := "计入贡献人数 %d / %d（最多 %d 人，每人累计 ≥ %d 件）" % [
+		contributor_count, min_contributors, max_contributors, threshold_qty,
+	]
 	if status == "settled":
 		threshold_text += " · 已满足门槛并完成结算"
 		box.add_child(Stage2Ui.label(threshold_text, &"RowNote", 13, Stage2Ui.GREEN))
+	elif status == "pending_contributors":
+		threshold_text += " · 已交满但人数不足，挂起待补足"
+		box.add_child(Stage2Ui.label(threshold_text, &"RowNote", 13, Stage2Ui.RED))
+	elif status == "voided":
+		threshold_text += " · 周结算人数不足，已作废并原路退回"
+		box.add_child(Stage2Ui.label(threshold_text, &"RowNote", 13, Stage2Ui.RED))
 	elif contributor_count >= min_contributors:
 		threshold_text += " · 已达门槛，需求交满后结算"
 		box.add_child(Stage2Ui.label(threshold_text, &"RowNote", 13, Stage2Ui.GREEN))
 	else:
-		threshold_text += " · 未达门槛，奖励暂不发放（进度保留）"
+		threshold_text += " · 未达门槛，%d%% 总需求为计入门槛（非分配比例）" % share_pct
 		box.add_child(Stage2Ui.label(threshold_text, &"RowNote", 13, Stage2Ui.RED))
 	if str(order.get("settlement_block_reason", "")) == "min_contributors":
 		box.add_child(Stage2Ui.wrapped_label(
-			"需求已交满，但贡献人数不足 %d 人，奖励暂不发放，进度保留。" % min_contributors,
+			"需求已交满，但计入贡献人数不足 %d 人，奖励暂不发放（挂起待补足；周结算仍不足将作废并原路退回已交付物品）。" % min_contributors,
 			&"RowNote", 12, Stage2Ui.RED
 		))
 
 	var me: Dictionary = order.get("me", {})
 	if bool(me.get("contributed", false)):
-		box.add_child(Stage2Ui.label(
-			"我的交付：%d 件（占已交付 %.1f%%）" % [int(me.get("delivered_qty", 0)), float(me.get("share", 0.0)) * 100.0],
-			&"RowNote", 13, Stage2Ui.DARK
-		))
+		var me_text := "我的交付：%d 件（占已交付 %.1f%%" % [int(me.get("delivered_qty", 0)), float(me.get("share", 0.0)) * 100.0]
+		if not bool(me.get("qualified", false)):
+			me_text += "，未达计入门槛 %d 件" % threshold_qty
+		me_text += "）"
+		box.add_child(Stage2Ui.label(me_text, &"RowNote", 13, Stage2Ui.DARK))
 	else:
 		box.add_child(Stage2Ui.label("我的交付：尚未参与", &"RowNote", 13, Stage2Ui.MUTED))
 
@@ -131,6 +152,9 @@ func _make_order_card(order: Dictionary, min_contributors: int) -> PanelContaine
 		&"RowNote", 12, Stage2Ui.MUTED
 	))
 
+	var required_total := int(progress.get("required_qty", 0))
+	var remaining_total := maxi(0, required_total - delivered)
+	var min_delivery := mini(threshold_qty, remaining_total)
 	for req_any in requirements:
 		var req: Dictionary = req_any
 		var remaining := int(req.get("remaining", 0))
@@ -140,11 +164,14 @@ func _make_order_card(order: Dictionary, min_contributors: int) -> PanelContaine
 			&"", 14, Stage2Ui.DARK
 		))
 		req_row.add_child(Stage2Ui.spacer())
-		if status == "open" and bool(order.get("can_deliver", false)) and remaining > 0:
-			var qty := mini(10, remaining)
+		if (status == "open" or status == "pending_contributors") and bool(order.get("can_deliver", false)) and remaining > 0 and not bool(progress.get("complete", false)):
+			# 定稿：单次交付量需达到 min(20% 总需求, 剩余需求)；Mock 订单为单物品需求，直接按达标下限交付
+			var qty := mini(remaining, maxi(min_delivery, 1))
 			var deliver_btn := Stage2Ui.button("交付 %s ×%d" % [str(req.get("name", "")), qty], Vector2(128, 32))
 			deliver_btn.pressed.connect(_on_deliver_pressed.bind(order_id, str(req.get("item_id", "")), qty, deliver_btn))
 			req_row.add_child(deliver_btn)
+		elif status == "voided":
+			req_row.add_child(Stage2Ui.label("已作废 · 已退回", &"RowNote", 12, Stage2Ui.RED))
 		elif status == "expired":
 			req_row.add_child(Stage2Ui.label("已过期", &"RowNote", 12, Stage2Ui.RED))
 		box.add_child(req_row)
@@ -176,7 +203,7 @@ func _on_deliver_pressed(order_id: String, item_id: String, qty: int, button: Bu
 		return
 	button.disabled = true
 	_set_status("交付中…", false)
-	var result: Dictionary = await Stage2.deliver_order(order_id, item_id, qty)
+	var result: Dictionary = await Stage2.deliver_order(order_id, [{"item_id": item_id, "qty": qty}])
 	var is_error := not bool(result.get("ok", false))
 	var message := ""
 	if is_error:

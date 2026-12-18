@@ -35,6 +35,10 @@ func disband_tribe() -> Dictionary:
 	await _delay()
 	return Stage2Mock.disband_tribe()
 
+func transfer_leadership(account_id: String) -> Dictionary:
+	await _delay()
+	return Stage2Mock.transfer_leadership(account_id)
+
 # ---------------------------------------------------------------- 成员列表
 
 func fetch_members() -> Dictionary:
@@ -65,13 +69,14 @@ func aid_guard(target_account_id: String) -> Dictionary:
 
 # ---------------------------------------------------------------- 部落订单
 
-func fetch_orders() -> Dictionary:
+func fetch_orders(week_no: int = 0) -> Dictionary:
 	await _delay()
-	return Stage2Mock.get_orders()
+	return Stage2Mock.get_orders(week_no)
 
-func deliver_order(order_id: String, item_id: String, qty: int) -> Dictionary:
+## 定稿交付体：items 为 [{"item_id": "wheat", "qty": 24}] 批量请求，原子校验
+func deliver_order(order_id: String, items: Array) -> Dictionary:
 	await _delay()
-	return Stage2Mock.deliver_order(order_id, item_id, qty)
+	return Stage2Mock.deliver_order(order_id, items)
 
 # ---------------------------------------------------------------- 部落仓库
 
