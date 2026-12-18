@@ -28,14 +28,20 @@ const (
 	CodeTribeInactive       = 2111
 	CodeTribeDailyExhausted = 2112
 	CodeTribeInvalidTarget  = 2113
-	CodeTribeShareLimit     = 2120
+	// 互助（B 批）：2114 合并“地块状态不支持 / 今日已帮收 / 产量过低”，2115 每地块每日限浇一次。
+	CodeTribeAidPlotInvalid = 2114
+	CodeTribeAidPlotWatered = 2115
+	// 阶段 1 联动（B 批）：同部落成员不可互偷。
+	CodeTribeSameTribeSteal = 2124
+
+	CodeTribeShareLimit        = 2120
 	CodeTribeOrderInsufficient = 2116
-	CodeTribeOrderInvalid   = 2117
-	CodeTribeQtyInvalid     = 2118
-	CodeTribeWarehouseLocked = 2119
-	CodeTribeWarehouseFull  = 2126
-	CodeTribeItemForbidden  = 2127
-	CodeTribeWarehouseShort = 2122
+	CodeTribeOrderInvalid      = 2117
+	CodeTribeQtyInvalid        = 2118
+	CodeTribeWarehouseLocked   = 2119
+	CodeTribeWarehouseFull     = 2126
+	CodeTribeItemForbidden     = 2127
+	CodeTribeWarehouseShort    = 2122
 )
 
 // Envelope 是所有 HTTP 响应与 WebSocket 帧共用的外层结构。

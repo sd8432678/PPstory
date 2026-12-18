@@ -141,9 +141,12 @@ type ActionResult struct {
 	Gained    []InventoryItem  `json:"gained,omitempty"`
 	Order     *OrderView       `json:"order,omitempty"`
 	Steal     *StealRecordView `json:"steal,omitempty"`
-	Sold      *SoldView        `json:"sold,omitempty"`
-	Bought    *SeedPurchase    `json:"bought,omitempty"`
-	Cost      int64            `json:"cost,omitempty"`
+	// Blocked 守夜拦截标记：拦截时 code=0、blocked=true、loot 为空。
+	Blocked bool            `json:"blocked"`
+	Loot    []InventoryItem `json:"loot"`
+	Sold    *SoldView       `json:"sold,omitempty"`
+	Bought  *SeedPurchase   `json:"bought,omitempty"`
+	Cost    int64           `json:"cost,omitempty"`
 }
 
 // LoginResult 游客登录结果。

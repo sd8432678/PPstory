@@ -48,6 +48,55 @@ type TribeAidLog struct {
 	CreatedAt  int64
 }
 
+// TribeGuard 守夜 buff。同一目标只保留一条，重复守夜刷新到期时间。
+type TribeGuard struct {
+	TargetID  string
+	TribeID   int64
+	HelperID  string
+	ExpiresAt int64 // Unix 毫秒
+	UpdatedAt int64
+}
+
+// TribeAidSettleRequest 互助结算请求。服务层已完成成员、目标与配置校验，
+// 仓储在单事务内完成“状态校验 → 每日一次判定 → 次数/XP 扣减 → 奖励或 buff 写入”。
+type TribeAidSettleRequest struct {
+	TribeID    int64
+	HelperID   string
+	TargetID   string
+	Action     string // harvest | water | guard
+	PlotIndex  int
+	DayStartAt int64
+	NowMs      int64
+	// Limit 为当前部落等级下的每日上限；XP/XPCap 用于互助 XP 日上限。
+	Limit int
+	XP    int
+	XPCap int
+	// TP 为本次互助给部落的贡献点。
+	TP int64
+	// RewardRate 帮收红利比例（floor(剩余产量 × rate)）。
+	RewardRate float64
+	// WaterRate 帮浇缩短剩余时间的比例。
+	WaterRate float64
+	// GuardDurationSeconds 守夜时长（秒）。
+	GuardDurationSeconds int64
+	// YieldItemIDs 作物 ID → 产物 item_id，帮收时由仓储按实际地块作物取产物。
+	YieldItemIDs map[string]string
+}
+
+// TribeAidSettleResult 互助结算结果。
+type TribeAidSettleResult struct {
+	Daily            TribeAidDaily
+	XPGranted        int
+	TPTotal          int64
+	RewardItemID     string
+	RewardItemName   string
+	RewardQty        int64
+	TimeReductionSec int64
+	NewRemainSeconds int64
+	Guard            *TribeGuard
+	GuardRefreshed   bool
+}
+
 // TribeOrderRequirement 部落订单需求项。
 type TribeOrderRequirement struct {
 	ItemID    string `json:"item_id"`

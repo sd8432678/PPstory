@@ -139,6 +139,73 @@ func (a *api) tribeAid(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, v)
 }
 
+// tribeAidParse 解析互助写请求：target_account_id 必填，plot_index 由各接口决定是否必填。
+func (a *api) tribeAidParse(w http.ResponseWriter, r *http.Request, needPlot bool) (string, int, bool) {
+	var req struct {
+		TargetAccountID string `json:"target_account_id"`
+		PlotIndex       *int   `json:"plot_index"`
+	}
+	if err := a.decodeJSON(w, r, &req); err != nil {
+		writeError(w, a.logger, err)
+		return "", 0, false
+	}
+	if req.TargetAccountID == "" {
+		writeError(w, a.logger, service.InvalidParam("target_account_id 不能为空"))
+		return "", 0, false
+	}
+	if needPlot && (req.PlotIndex == nil || *req.PlotIndex < 0) {
+		writeError(w, a.logger, service.InvalidParam("plot_index 不能为空"))
+		return "", 0, false
+	}
+	plotIndex := -1
+	if req.PlotIndex != nil {
+		plotIndex = *req.PlotIndex
+	}
+	return req.TargetAccountID, plotIndex, true
+}
+
+// tribeAidHarvest POST /api/v1/tribe/aid/harvest
+func (a *api) tribeAidHarvest(w http.ResponseWriter, r *http.Request) {
+	targetID, plotIndex, ok := a.tribeAidParse(w, r, true)
+	if !ok {
+		return
+	}
+	v, err := a.tribeSvc.HarvestAid(r.Context(), accountIDFrom(r.Context()), targetID, plotIndex)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, v)
+}
+
+// tribeAidWater POST /api/v1/tribe/aid/water
+func (a *api) tribeAidWater(w http.ResponseWriter, r *http.Request) {
+	targetID, plotIndex, ok := a.tribeAidParse(w, r, true)
+	if !ok {
+		return
+	}
+	v, err := a.tribeSvc.WaterAid(r.Context(), accountIDFrom(r.Context()), targetID, plotIndex)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, v)
+}
+
+// tribeAidGuard POST /api/v1/tribe/aid/guard
+func (a *api) tribeAidGuard(w http.ResponseWriter, r *http.Request) {
+	targetID, _, ok := a.tribeAidParse(w, r, false)
+	if !ok {
+		return
+	}
+	v, err := a.tribeSvc.GuardAid(r.Context(), accountIDFrom(r.Context()), targetID)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, v)
+}
+
 // tribeOrders GET /api/v1/tribe/orders
 func (a *api) tribeOrders(w http.ResponseWriter, r *http.Request) {
 	v, err := a.tribeSvc.Orders(r.Context(), accountIDFrom(r.Context()))

@@ -206,6 +206,8 @@ type NeighborFilter struct {
 	DayStartMs int64
 	// NowMs 当前时间毫秒。
 	NowMs int64
+	// ExcludeTribeID 非 0 时排除同部落账号（阶段 2 integration.steal.neighborsExcludeSameTribe）。
+	ExcludeTribeID int64
 }
 
 // NeighborCandidate 邻居候选：只带推荐打分需要的字段。

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ppstory/server/internal/cache"
 	"github.com/ppstory/server/internal/domain"
 	"github.com/ppstory/server/internal/game"
 	"github.com/ppstory/server/internal/platform/idgen"
@@ -31,7 +32,9 @@ type TribeService struct {
 	catalog *game.Catalog
 	cfg     *stage2.Config
 	loc     *time.Location
-	now     func() time.Time
+	// kv 邻居推荐缓存；加入/退出/踢人/解散后按成员失效。
+	kv  cache.KVStore
+	now func() time.Time
 }
 
 // NewTribeService 创建部落服务。
@@ -41,6 +44,9 @@ func NewTribeService(st store.Store, catalog *game.Catalog, cfg *stage2.Config, 
 	}
 	return &TribeService{store: st, catalog: catalog, cfg: cfg, loc: loc, now: time.Now}
 }
+
+// SetNeighborCache 注入邻居推荐缓存，用于部落成员变化时失效 /players 结果。
+func (s *TribeService) SetNeighborCache(kv cache.KVStore) { s.kv = kv }
 
 // ---------- 视图 ----------
 
@@ -143,6 +149,17 @@ type TribeAidPlotView struct {
 	RipeAt           int64  `json:"ripe_at"`
 	RemainSeconds    int64  `json:"remain_seconds"`
 	RewardPreviewQty int64  `json:"reward_preview_qty"`
+	HarvestedToday   bool   `json:"harvested_today"`
+	WateredToday     bool   `json:"watered_today"`
+}
+
+// TribeGuardView 守夜 buff。Active=false 时其余字段为 0。
+type TribeGuardView struct {
+	Active           bool    `json:"active"`
+	ExpiresAt        int64   `json:"expires_at"`
+	RemainingSeconds int64   `json:"remaining_seconds"`
+	DurationSeconds  int64   `json:"duration_seconds"`
+	StealBlockChance float64 `json:"steal_block_chance"`
 }
 
 // TribeAidTargetView 互助目标成员。
@@ -150,6 +167,7 @@ type TribeAidTargetView struct {
 	AccountID string             `json:"account_id"`
 	Name      string             `json:"name"`
 	Level     int                `json:"level"`
+	Guard     *TribeGuardView    `json:"guard"`
 	Plots     []TribeAidPlotView `json:"plots"`
 }
 
@@ -160,6 +178,43 @@ type TribeAidView struct {
 	Daily      DailyAidView         `json:"daily"`
 	XPDailyCap int                  `json:"xp_daily_cap"`
 	Targets    []TribeAidTargetView `json:"targets"`
+}
+
+// TribeAidRewardView 帮收红利。
+type TribeAidRewardView struct {
+	ItemID   string `json:"item_id"`
+	ItemName string `json:"item_name"`
+	Qty      int64  `json:"qty"`
+}
+
+// TribeAidContributionView 本次互助的 TP 变化。
+type TribeAidContributionView struct {
+	TPAdded int64 `json:"tp_added"`
+	TPTotal int64 `json:"tp_total"`
+}
+
+// TribeAidXPView 互助 XP 变化（受每日上限约束，超限仍给 TP）。
+type TribeAidXPView struct {
+	Granted   int `json:"granted"`
+	DailyUsed int `json:"daily_used"`
+	DailyCap  int `json:"daily_cap"`
+}
+
+// TribeAidResultView 帮收 / 帮浇 / 守夜统一响应。
+type TribeAidResultView struct {
+	Action               string                   `json:"action"`
+	TargetAccountID      string                   `json:"target_account_id"`
+	PlotIndex            int                      `json:"plot_index,omitempty"`
+	Reward               *TribeAidRewardView      `json:"reward,omitempty"`
+	TimeReductionSeconds int64                    `json:"time_reduction_seconds,omitempty"`
+	NewRemainSeconds     int64                    `json:"new_remain_seconds,omitempty"`
+	Guard                *TribeGuardView          `json:"guard,omitempty"`
+	Blocked              bool                     `json:"blocked"`
+	Refreshed            bool                     `json:"refreshed"`
+	Contribution         TribeAidContributionView `json:"contribution"`
+	XP                   TribeAidXPView           `json:"xp"`
+	Daily                AidBalance               `json:"daily"`
+	Message              string                   `json:"message"`
 }
 
 // TribeBrief 部落简要信息。
@@ -560,7 +615,27 @@ func (s *TribeService) Join(ctx context.Context, accountID string, tribeID int64
 		}
 		return nil, mapStoreErr(err)
 	}
+	s.invalidateTribeNeighborCache(ctx, tribeID)
 	return s.Overview(ctx, accountID)
+}
+
+// invalidateTribeNeighborCache 部落成员变化后失效全部成员的 /players 缓存。
+// 失败不阻断业务，缓存到期后会自愈（宁可多推同部落也不报错）。
+func (s *TribeService) invalidateTribeNeighborCache(ctx context.Context, tribeID int64) {
+	invalidateNeighborCache(ctx, s.kv, s.tribeMemberIDs(ctx, tribeID), tribeID)
+}
+
+// tribeMemberIDs 读取当前成员账号；成员被移除前先取快照，保证被移除者与留守者缓存都失效。
+func (s *TribeService) tribeMemberIDs(ctx context.Context, tribeID int64) []string {
+	members, err := s.store.ListTribeMembers(ctx, tribeID)
+	if err != nil {
+		return nil
+	}
+	ids := make([]string, 0, len(members))
+	for _, m := range members {
+		ids = append(ids, m.AccountID)
+	}
+	return ids
 }
 
 // Leave 退出部落（族长需先转让或解散）。
@@ -573,6 +648,7 @@ func (s *TribeService) Leave(ctx context.Context, accountID string) error {
 		return TribeError(protocol.CodeTribeNoPermission, "族长不能直接退出，请先转让族长或解散部落")
 	}
 	nowMs := s.nowMs()
+	memberIDs := s.tribeMemberIDs(ctx, t.ID)
 	if err := s.store.RefundTribeDeliveries(ctx, t.ID, accountID, nowMs); err != nil {
 		return mapStoreErr(err)
 	}
@@ -580,6 +656,7 @@ func (s *TribeService) Leave(ctx context.Context, accountID string) error {
 		return mapStoreErr(err)
 	}
 	_ = acct
+	invalidateNeighborCache(ctx, s.kv, memberIDs, t.ID)
 	if err := s.store.SetTribeCooldown(ctx, accountID, "leave", nowMs+s.cfg.Unlock.LeaveCooldownSeconds*1000); err != nil {
 		return mapStoreErr(err)
 	}
@@ -596,9 +673,11 @@ func (s *TribeService) Disband(ctx context.Context, accountID string) error {
 		return TribeError(protocol.CodeTribeNoPermission, "只有族长可以解散部落")
 	}
 	nowMs := s.nowMs()
+	memberIDs := s.tribeMemberIDs(ctx, t.ID)
 	if err := s.store.DisbandTribe(ctx, t.ID, nowMs); err != nil {
 		return mapStoreErr(err)
 	}
+	invalidateNeighborCache(ctx, s.kv, memberIDs, t.ID)
 	if err := s.store.SetTribeCooldown(ctx, accountID, "disband", nowMs+s.cfg.Unlock.DissolveCooldownSeconds*1000); err != nil {
 		return mapStoreErr(err)
 	}
@@ -639,12 +718,14 @@ func (s *TribeService) Kick(ctx context.Context, accountID, targetID string) (in
 		return 0, TribeError(protocol.CodeNotFound, "成员不存在")
 	}
 	nowMs := s.nowMs()
+	memberIDs := s.tribeMemberIDs(ctx, t.ID)
 	if err := s.store.RefundTribeDeliveries(ctx, t.ID, targetID, nowMs); err != nil {
 		return 0, mapStoreErr(err)
 	}
 	if err := s.store.RemoveTribeMember(ctx, t.ID, targetID); err != nil {
 		return 0, mapStoreErr(err)
 	}
+	invalidateNeighborCache(ctx, s.kv, memberIDs, t.ID)
 	return t.MemberCount - 1, nil
 }
 
@@ -689,7 +770,7 @@ func (s *TribeService) Aid(ctx context.Context, accountID string) (*TribeAidView
 	if err != nil {
 		return nil, err
 	}
-	lv := s.level(t.Level)
+	lv := s.levelOf(t)
 	harvest, water, guard := s.aidLimits(lv)
 	day := s.GameDayStart(s.now())
 	d, err := s.store.GetTribeDaily(ctx, t.ID, accountID, day.UnixMilli())
@@ -715,6 +796,23 @@ func (s *TribeService) Aid(ctx context.Context, accountID string) (*TribeAidView
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
+	// 互助流水是“每地块每日 1 次”的权威来源，面板直接按当日流水标注。
+	logs, err := s.store.ListTribeAidLogs(ctx, t.ID, day.UnixMilli())
+	if err != nil {
+		return nil, mapStoreErr(err)
+	}
+	flags := make(map[string]bool, len(logs))
+	for _, l := range logs {
+		flags[aidPlotFlagKey(l.TargetID, l.Action, l.PlotIndex)] = true
+	}
+	guards, err := s.store.ListTribeGuards(ctx, t.ID)
+	if err != nil {
+		return nil, mapStoreErr(err)
+	}
+	guardOf := make(map[string]domain.TribeGuard, len(guards))
+	for _, g := range guards {
+		guardOf[g.TargetID] = g
+	}
 	nowMs := s.nowMs()
 	for _, mem := range members {
 		if mem.AccountID == accountID {
@@ -724,7 +822,13 @@ func (s *TribeService) Aid(ctx context.Context, accountID string) (*TribeAidView
 		if err != nil {
 			continue
 		}
-		tv := TribeAidTargetView{AccountID: mem.AccountID, Name: target.Nickname, Level: target.Level, Plots: []TribeAidPlotView{}}
+		gv := &TribeGuardView{DurationSeconds: s.cfg.Aid.Guard.DurationSeconds, StealBlockChance: s.cfg.Aid.Guard.StealBlockChance}
+		if g, ok := guardOf[mem.AccountID]; ok && g.ExpiresAt > nowMs {
+			gv.Active = true
+			gv.ExpiresAt = g.ExpiresAt
+			gv.RemainingSeconds = (g.ExpiresAt - nowMs + 999) / 1000
+		}
+		tv := TribeAidTargetView{AccountID: mem.AccountID, Name: target.Nickname, Level: target.Level, Guard: gv, Plots: []TribeAidPlotView{}}
 		for i := range target.Plots {
 			p := target.Plots[i]
 			if !p.Unlocked || p.CropID == "" {
@@ -741,6 +845,8 @@ func (s *TribeService) Aid(ctx context.Context, accountID string) (*TribeAidView
 			pv := TribeAidPlotView{
 				PlotIndex: p.Index, CropID: p.CropID, CropName: crop.Name, State: state,
 				RipeAt: p.RipeAt, RemainSeconds: int64(remainSeconds(p.RipeAt, nowMs)),
+				HarvestedToday: flags[aidPlotFlagKey(mem.AccountID, "harvest", p.Index)],
+				WateredToday:   flags[aidPlotFlagKey(mem.AccountID, "water", p.Index)],
 			}
 			if state == domain.PlotStateRipe {
 				left := p.YieldTotal - p.StolenQty
@@ -757,10 +863,171 @@ func (s *TribeService) Aid(ctx context.Context, accountID string) (*TribeAidView
 	return out, nil
 }
 
-// ConsumeAid 供 B 批帮收/帮浇/守夜调用：校验→扣减→结算在同一仓储事务内。
-// action 取 harvest / water / guard；返回扣减后的余额与本次互助 XP。
-func (s *TribeService) ConsumeAid(ctx context.Context, accountID, action string) (*DailyAidView, int, error) {
-	return nil, 0, errors.New("ConsumeAid: 阶段 2 B 批实现")
+// ---------- 帮收 / 帮浇 / 守夜（B 批） ----------
+
+// aidPlotFlagKey 互助面板标记：目标地块当日是否已被帮收/帮浇。
+func aidPlotFlagKey(targetID, action string, plotIndex int) string {
+	return fmt.Sprintf("%s|%s|%d", targetID, action, plotIndex)
+}
+
+// levelOf 返回按 TP 推导后的当前部落等级权益（等级以 TP 为准，避免漏写 level 时权益滞后）。
+func (s *TribeService) levelOf(t *domain.Tribe) stage2.Level {
+	lvl := t.Level
+	if calc := s.cfg.LevelFor(t.ContributionPoints).Level; calc > lvl {
+		lvl = calc
+	}
+	return s.level(lvl)
+}
+
+// syncTribeLevel 结算 TP 后把等级落库，保证下一次读取的权益立即生效。
+func (s *TribeService) syncTribeLevel(ctx context.Context, tribeID int64) {
+	fresh, err := s.store.GetTribe(ctx, tribeID)
+	if err != nil {
+		return
+	}
+	lv := s.cfg.LevelFor(fresh.ContributionPoints)
+	if lv.Level != fresh.Level {
+		fresh.Level = lv.Level
+		fresh.UpdatedAt = s.nowMs()
+		_ = s.store.SaveTribe(ctx, fresh)
+	}
+}
+
+// HarvestAid 帮收：目标地块成熟时，帮助者获得 floor(剩余产量 × helperRewardRate)，主人不减产。
+func (s *TribeService) HarvestAid(ctx context.Context, accountID, targetID string, plotIndex int) (*TribeAidResultView, error) {
+	return s.settleAid(ctx, accountID, targetID, "harvest", plotIndex)
+}
+
+// WaterAid 帮浇：缩短剩余成熟时间 max(1, floor(remain_seconds × timeReductionRate))。
+func (s *TribeService) WaterAid(ctx context.Context, accountID, targetID string, plotIndex int) (*TribeAidResultView, error) {
+	return s.settleAid(ctx, accountID, targetID, "water", plotIndex)
+}
+
+// GuardAid 守夜：给同部落成员挂 2 小时 buff，同目标不叠加只刷新。
+func (s *TribeService) GuardAid(ctx context.Context, accountID, targetID string) (*TribeAidResultView, error) {
+	return s.settleAid(ctx, accountID, targetID, "guard", -1)
+}
+
+func (s *TribeService) settleAid(ctx context.Context, accountID, targetID, action string, plotIndex int) (*TribeAidResultView, error) {
+	_, t, _, err := s.requireMember(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	if targetID == accountID {
+		return nil, TribeError(protocol.CodeTribeInvalidTarget, "不能对自己发起互助")
+	}
+	if t.MemberCount < s.cfg.Unlock.MinMembersToActivate {
+		return nil, TribeError(protocol.CodeTribeInactive, "部落成员不足 %d 人，互助尚未激活", s.cfg.Unlock.MinMembersToActivate)
+	}
+	if _, err := s.store.GetTribeMember(ctx, t.ID, targetID); err != nil {
+		return nil, TribeError(protocol.CodeTribeInvalidTarget, "互助目标无效：仅可帮助同部落的其他成员")
+	}
+
+	lv := s.levelOf(t)
+	harvestLimit, waterLimit, guardLimit := s.aidLimits(lv)
+	req := domain.TribeAidSettleRequest{
+		TribeID: t.ID, HelperID: accountID, TargetID: targetID, Action: action,
+		PlotIndex: plotIndex, DayStartAt: s.GameDayStart(s.now()).UnixMilli(), NowMs: s.nowMs(),
+		XPCap: s.cfg.Aid.DailyXPCap, YieldItemIDs: s.yieldItemIDs(),
+	}
+	var limit int
+	var tp int64
+	switch action {
+	case "harvest":
+		limit, tp = harvestLimit, s.cfg.Contribution.Sources.HarvestAid
+		req.XP = s.cfg.Aid.Harvest.XP
+		req.RewardRate = s.cfg.Aid.Harvest.HelperRewardRate
+	case "water":
+		limit, tp = waterLimit, s.cfg.Contribution.Sources.WaterAid
+		req.XP = s.cfg.Aid.Water.XP
+		req.WaterRate = s.cfg.Aid.Water.TimeReductionRate
+	case "guard":
+		limit, tp = guardLimit, s.cfg.Contribution.Sources.GuardAid
+		req.XP = s.cfg.Aid.Guard.XP
+		req.GuardDurationSeconds = s.cfg.Aid.Guard.DurationSeconds
+	default:
+		return nil, InvalidParam("未知互助类型")
+	}
+	req.Limit, req.TP = limit, tp
+
+	res, err := s.store.SettleTribeAid(ctx, req)
+	if err != nil {
+		return nil, s.mapAidErr(action, err)
+	}
+	s.syncTribeLevel(ctx, t.ID)
+
+	used := res.Daily.HarvestUsed
+	if action == "water" {
+		used = res.Daily.WaterUsed
+	} else if action == "guard" {
+		used = res.Daily.GuardUsed
+	}
+	out := &TribeAidResultView{
+		Action: action, TargetAccountID: targetID, PlotIndex: plotIndex,
+		Contribution: TribeAidContributionView{TPAdded: tp, TPTotal: res.TPTotal},
+		XP:           TribeAidXPView{Granted: res.XPGranted, DailyUsed: res.Daily.XPUsed, DailyCap: s.cfg.Aid.DailyXPCap},
+		Daily:        AidBalance{Used: used, Limit: limit},
+	}
+	switch action {
+	case "harvest":
+		name := s.catalog.ItemName(res.RewardItemID)
+		out.Reward = &TribeAidRewardView{ItemID: res.RewardItemID, ItemName: name, Qty: res.RewardQty}
+		out.PlotIndex = plotIndex
+		out.Message = fmt.Sprintf("帮收成功：获得 %s ×%d（+%d TP，+%d 经验）", name, res.RewardQty, tp, res.XPGranted)
+	case "water":
+		out.TimeReductionSeconds = res.TimeReductionSec
+		out.NewRemainSeconds = res.NewRemainSeconds
+		out.PlotIndex = plotIndex
+		out.Message = fmt.Sprintf("帮浇成功：剩余时间缩短 %d 秒（+%d TP，+%d 经验）", res.TimeReductionSec, tp, res.XPGranted)
+	case "guard":
+		out.Blocked = false
+		out.Refreshed = res.GuardRefreshed
+		out.PlotIndex = 0
+		if res.Guard != nil {
+			out.Guard = &TribeGuardView{
+				Active: true, ExpiresAt: res.Guard.ExpiresAt,
+				RemainingSeconds: (res.Guard.ExpiresAt - req.NowMs + 999) / 1000,
+				DurationSeconds:  s.cfg.Aid.Guard.DurationSeconds,
+				StealBlockChance: s.cfg.Aid.Guard.StealBlockChance,
+			}
+		}
+		out.Message = fmt.Sprintf("守夜已生效：%d 小时内每次被偷 %.0f%% 概率拦截（+%d TP，+%d 经验）",
+			s.cfg.Aid.Guard.DurationSeconds/3600, s.cfg.Aid.Guard.StealBlockChance*100, tp, res.XPGranted)
+	}
+	return out, nil
+}
+
+// yieldItemIDs 构建作物 → 产物映射，帮收结算按目标地块实际作物取产物。
+func (s *TribeService) yieldItemIDs() map[string]string {
+	out := make(map[string]string)
+	for _, c := range s.catalog.Crops() {
+		out[c.ID] = c.YieldItemID
+	}
+	return out
+}
+
+// mapAidErr 把仓储结算错误映射为契约 v2 的互助错误码。
+func (s *TribeService) mapAidErr(action string, err error) error {
+	switch {
+	case errors.Is(err, store.ErrTribeAidLowYield):
+		return TribeError(protocol.CodeTribeAidPlotInvalid, "该地块产量过低，无法帮收")
+	case errors.Is(err, store.ErrTribeAidPlotState):
+		if action == "water" {
+			return TribeError(protocol.CodeTribeAidPlotInvalid, "该地块不是生长中状态，无法帮浇")
+		}
+		return TribeError(protocol.CodeTribeAidPlotInvalid, "地块状态不支持或今日已帮收")
+	case errors.Is(err, store.ErrTribeAidDone):
+		if action == "water" {
+			return TribeError(protocol.CodeTribeAidPlotWatered, "该地块今日已浇水")
+		}
+		return TribeError(protocol.CodeTribeAidPlotInvalid, "该地块今日已帮收")
+	case errors.Is(err, store.ErrConflict):
+		return TribeError(protocol.CodeTribeDailyExhausted, "今日该类互助次数已用完")
+	case errors.Is(err, store.ErrNotFound):
+		return TribeError(protocol.CodeTribeInvalidTarget, "互助目标无效：仅可帮助同部落的其他成员")
+	default:
+		return mapStoreErr(err)
+	}
 }
 
 // ---------- 部落周订单 ----------

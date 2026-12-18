@@ -164,6 +164,9 @@ func run(configPath string, logger *slog.Logger) error {
 			return err
 		}
 		tribeSvc = service.NewTribeService(st, catalog, s2cfg, refreshLoc)
+		tribeSvc.SetNeighborCache(kv)
+		// 阶段 1 的偷菜与邻居推荐接入阶段 2 配置：同部落拒绝 + 守夜拦截 + 同部落过滤。
+		farmSvc.SetStage2Config(s2cfg)
 		logger.Info("阶段 2 配置已加载", "path", cfg.Stage2.ConfigPath, "version", s2cfg.Version,
 			"create_min_level", s2cfg.Unlock.CreateMinLevel, "orders_per_week", s2cfg.TribeOrders.PerWeek)
 	}

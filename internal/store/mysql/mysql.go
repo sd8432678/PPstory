@@ -103,6 +103,11 @@ func (s *Store) ListNeighborCandidates(ctx context.Context, viewerID string, f d
 		query += ` AND COALESCE(s.cnt, 0) < ?`
 		args = append(args, f.DailyStolenMax)
 	}
+	// 阶段 2：排除同部落候选（未加入部落时不加条件）。
+	if f.ExcludeTribeID != 0 {
+		query += ` AND (a.tribe_id IS NULL OR a.tribe_id <> ?)`
+		args = append(args, f.ExcludeTribeID)
+	}
 	query += ` ORDER BY a.last_login_at DESC, a.id ASC LIMIT ?`
 	args = append(args, limit)
 

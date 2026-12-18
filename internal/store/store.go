@@ -19,6 +19,10 @@ var (
 	ErrTribeCapacity      = errors.New("store: 部落仓库容量不足")
 	ErrTribeForbiddenItem = errors.New("store: 禁止存入该物品")
 	ErrTribeItemMissing   = errors.New("store: 物品不足")
+	// B 批互助结算错误。
+	ErrTribeAidPlotState = errors.New("store: 互助目标地块状态不支持")
+	ErrTribeAidLowYield  = errors.New("store: 帮收红利为 0")
+	ErrTribeAidDone      = errors.New("store: 该地块今日已互助")
 )
 
 // Tx 表示一次事务内的读写视图。
@@ -75,6 +79,15 @@ type TribeStore interface {
 	// ConsumeTribeAid 在单事务内完成“读余额→校验上限→扣减→写流水”。
 	// action 取 harvest / water / guard；limit 为配置上限，xp/xpCap 用于互助 XP。
 	ConsumeTribeAid(ctx context.Context, tribeID int64, accountID string, dayStartAt int64, action string, limit, xp, xpCap int, nowMs int64) (*domain.TribeAidDaily, error)
+	// SettleTribeAid 在单事务内完成“地块/守夜状态校验→每日一次判定→次数与 XP 扣减→
+	// 奖励/浇水/守夜写入→部落 TP 累加”。帮收红利为 0 时返回 ErrTribeAidLowYield，且不扣次数。
+	SettleTribeAid(ctx context.Context, req domain.TribeAidSettleRequest) (*domain.TribeAidSettleResult, error)
+	// GetTribeGuard 读取目标当前守夜 buff；不存在返回 ErrNotFound。
+	GetTribeGuard(ctx context.Context, targetID string) (*domain.TribeGuard, error)
+	// ListTribeGuards 读取部落内全部守夜 buff（含已过期，由业务层过滤）。
+	ListTribeGuards(ctx context.Context, tribeID int64) ([]domain.TribeGuard, error)
+	// ListTribeAidLogs 读取某游戏日的互助流水，用于互助面板的 harvested_today / watered_today。
+	ListTribeAidLogs(ctx context.Context, tribeID int64, dayStartAt int64) ([]domain.TribeAidLog, error)
 
 	// EnsureTribeOrders 按 (tribe_id, week_start_at, slot_index) 幂等写入本周订单。
 	EnsureTribeOrders(ctx context.Context, orders []domain.TribeOrder) error
