@@ -18,11 +18,13 @@ type api struct {
 	farm     *service.FarmService
 	orderSvc *service.OrderService
 	shopSvc  *service.ShopService
+	tribeSvc *service.TribeService
 	catalog  *game.Catalog
 	gameCfg  gameRules
 	logger   *slog.Logger
 	maxBody  int64
 	version  string
+	revision string
 }
 
 // gameRules catalog 接口下发的规则参数。
@@ -76,6 +78,6 @@ func writeError(w http.ResponseWriter, logger *slog.Logger, err error) {
 	if se.Code == protocol.CodeInternal && logger != nil {
 		logger.Error("请求处理失败", "error", err)
 	}
-	env := protocol.Envelope{Code: se.Code, Msg: se.Msg, ServerTime: time.Now().UnixMilli()}
+	env := protocol.Envelope{Code: se.Code, Msg: se.Msg, Data: se.Data, ServerTime: time.Now().UnixMilli()}
 	writeJSON(w, se.Status, env)
 }

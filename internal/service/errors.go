@@ -13,6 +13,8 @@ type Error struct {
 	Code   int
 	Status int
 	Msg    string
+	// Data 业务错误的补充数据（写入响应信封），如最低交付量、剩余需求。
+	Data any
 }
 
 func (e *Error) Error() string { return e.Msg }
@@ -64,6 +66,18 @@ func RateLimited(format string, args ...any) *Error {
 // Internal 服务端内部错误。
 func Internal(err error) *Error {
 	return &Error{Code: protocol.CodeInternal, Status: http.StatusInternalServerError, Msg: "服务暂时不可用，请稍后重试"}
+}
+
+// TribeError 阶段 2 部落业务错误。
+func TribeError(code int, format string, args ...any) *Error {
+	return newError(code, http.StatusOK, format, args...)
+}
+
+// TribeErrorData 带补充数据的阶段 2 部落业务错误。
+func TribeErrorData(code int, data any, format string, args ...any) *Error {
+	e := newError(code, http.StatusOK, format, args...)
+	e.Data = data
+	return e
 }
 
 // AsError 将任意错误归一为业务错误，未知错误统一收敛为内部错误。

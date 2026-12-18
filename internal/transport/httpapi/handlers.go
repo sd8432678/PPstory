@@ -9,7 +9,7 @@ import (
 )
 
 func (a *api) health(w http.ResponseWriter, r *http.Request) {
-	writeOK(w, map[string]any{"status": "ok", "version": a.version})
+	writeOK(w, map[string]any{"status": "ok", "version": a.version, "revision": a.revision})
 }
 
 // catalogHandler 返回静态玩法数据与规则参数，客户端启动时拉取一次即可。
@@ -18,7 +18,7 @@ func (a *api) catalogHandler(w http.ResponseWriter, r *http.Request) {
 		"crops":  a.catalog.Crops(),
 		"items":  a.catalog.Items(),
 		"rules":  a.gameCfg,
-		"server": map[string]any{"version": a.version},
+		"server": map[string]any{"version": a.version, "revision": a.revision},
 	})
 }
 
@@ -60,6 +60,25 @@ func (a *api) profile(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) myFarm(w http.ResponseWriter, r *http.Request) {
 	view, err := a.farm.Snapshot(r.Context(), accountIDFrom(r.Context()))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, view)
+}
+
+// farmAidRecords 我被帮收/帮浇的记录，供农场页展示。
+func (a *api) farmAidRecords(w http.ResponseWriter, r *http.Request) {
+	limit := 20
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			writeError(w, a.logger, service.InvalidParam("limit 必须是正整数"))
+			return
+		}
+		limit = n
+	}
+	view, err := a.tribeSvc.FarmAidRecords(r.Context(), accountIDFrom(r.Context()), limit)
 	if err != nil {
 		writeError(w, a.logger, err)
 		return

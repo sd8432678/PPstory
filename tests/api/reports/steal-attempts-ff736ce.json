@@ -1,0 +1,94 @@
+{
+  "version": "0.6.0-stage2b",
+  "revision": "ff736ce",
+  "finished_at": "2026-12-18T17:48:19.692052",
+  "passed": 10,
+  "total": 10,
+  "results": [
+    {
+      "check": "部署版本",
+      "expected": "0.6.0-stage2b / ff736ce",
+      "actual": "0.6.0-stage2b / ff736ce",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "/farm 含 steal_attempts",
+      "expected": "used=0 limit=10 remaining=10 resets_at=下一个04:00",
+      "actual": "{'used': 0, 'limit': 10, 'remaining': 10, 'resets_at': 1797624000000}（期望 resets_at=1797624000000）",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "resets_at 是 04:00",
+      "expected": "Asia/Shanghai 04:00:00",
+      "actual": "2026-12-19 04:00:00",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "/farms/{id} 含 steal_attempts",
+      "expected": "与 /farm 一致",
+      "actual": "{'used': 0, 'limit': 10, 'remaining': 10, 'resets_at': 1797624000000}",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "非法地块不消耗次数",
+      "expected": "code≠0 且 used 仍为 0",
+      "actual": "code=1004 msg=地块不存在 used=0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "成功偷菜返回 steal_attempts",
+      "expected": "used=1 remaining=9，且带 gained",
+      "actual": "code=0 attempts={'used': 1, 'limit': 10, 'remaining': 9, 'resets_at': 1797624000000} gained=1",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "5 秒冷却 1007",
+      "expected": "msg=偷菜太频繁，请 5 秒后再试，data 为空",
+      "actual": "code=1007 msg=偷菜太频繁，请 5 秒后再试 data=None",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "第 10 次后次数用尽",
+      "expected": "used=10 remaining=0",
+      "actual": "{'used': 10, 'limit': 10, 'remaining': 0, 'resets_at': 1797624000000} codes=[(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (0, 0), (1, 0), (2, 0), (3, 0)]",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "第 11 次每日上限 1007",
+      "expected": "msg=今日偷菜次数已用完（每日 10 次），明天再来，带 data.steal_attempts",
+      "actual": "code=1007 msg=今日偷菜次数已用完（每日 10 次），明天再来 attempts={'used': 10, 'limit': 10, 'remaining': 0, 'resets_at': 1797624000000}",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "次数用尽后视图一致",
+      "expected": "/farm 与 /farms/{id} 均 used=10 remaining=0",
+      "actual": "farm={'used': 10, 'limit': 10, 'remaining': 0, 'resets_at': 1797624000000} visit={'used': 10, 'limit': 10, 'remaining': 0, 'resets_at': 1797624000000}",
+      "pass": true,
+      "detail": {}
+    }
+  ],
+  "leftover": {
+    "accounts": [
+      "e2e_steal_atta_174520",
+      "e2e_steal_vb_174520",
+      "e2e_steal_vc_174520"
+    ],
+    "used": 10,
+    "resets_at": 1797624000000
+  },
+  "not_verified": [],
+  "supplement": {
+    "file": "tests/api/reports/steal-blocked-2124-ff736ce.json",
+    "blocked": "plot2 blocked=true，used=3/remaining=7，loot=null",
+    "same_tribe": "2124，M used=0/remaining=10"
+  }
+}

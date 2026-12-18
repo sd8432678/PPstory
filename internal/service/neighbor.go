@@ -8,11 +8,30 @@ import (
 	"sort"
 	"time"
 
+	"github.com/ppstory/server/internal/cache"
 	"github.com/ppstory/server/internal/domain"
 )
 
-// neighborCacheKey 邻居推荐结果缓存键前缀；按账号缓存，随每日重置与手动刷新失效。
-const neighborCacheKey = "neighbors:list:"
+// neighborCacheKey 邻居推荐结果缓存键：按账号 + 所属部落缓存。
+// 部落 ID 参与键名，加入/退出/踢人/解散后旧键自然失效。
+func neighborCacheKey(accountID string, tribeID int64) string {
+	return fmt.Sprintf("neighbors:list:%d:%s", tribeID, accountID)
+}
+
+// invalidateNeighborCache 删除受影响账号的邻居缓存。失败按“宁可多推同部落也不报错”兜底，
+// 缓存到期后会自愈，不影响任何结算。
+func invalidateNeighborCache(ctx context.Context, kv cache.KVStore, accountIDs []string, tribeIDs ...int64) {
+	if kv == nil {
+		return
+	}
+	for _, accountID := range accountIDs {
+		for _, tribeID := range tribeIDs {
+			_ = kv.DeleteValue(ctx, neighborCacheKey(accountID, tribeID))
+		}
+		// 未加入部落时的缓存键也要清，避免退出后仍命中旧的同部落过滤结果。
+		_ = kv.DeleteValue(ctx, neighborCacheKey(accountID, 0))
+	}
+}
 
 // NeighborFallbackTier 候选不足时的逐级放宽（与 social.neighbors.fallbackTiers 对应）。
 type NeighborFallbackTier struct {
@@ -82,24 +101,28 @@ func (o NeighborOptions) withDefaults() NeighborOptions {
 // Neighbors 返回四因子加权后的邻居推荐（带缓存）。
 // 缓存有效期到下一个每日重置点（resetHour）；手动刷新会覆盖缓存。
 func (s *FarmService) Neighbors(ctx context.Context, accountID string) ([]NeighborView, error) {
+	viewer, err := s.store.GetAccount(ctx, accountID)
+	if err != nil {
+		return nil, mapStoreErr(err)
+	}
 	if s.kv != nil {
-		if raw, err := s.kv.GetValue(ctx, neighborCacheKey+accountID); err == nil {
+		if raw, err := s.kv.GetValue(ctx, neighborCacheKey(accountID, viewer.TribeID)); err == nil {
 			var cached []NeighborView
 			if json.Unmarshal(raw, &cached) == nil {
 				return cached, nil
 			}
 		}
 	}
-	views, err := s.neighborsUncached(ctx, accountID)
+	views, err := s.neighborsUncached(ctx, viewer)
 	if err != nil {
 		return nil, err
 	}
-	s.cacheNeighbors(ctx, accountID, views)
+	s.cacheNeighbors(ctx, accountID, viewer.TribeID, views)
 	return views, nil
 }
 
 // cacheNeighbors 写入邻居推荐结果，TTL 对齐下一个每日重置点。
-func (s *FarmService) cacheNeighbors(ctx context.Context, accountID string, views []NeighborView) {
+func (s *FarmService) cacheNeighbors(ctx context.Context, accountID string, tribeID int64, views []NeighborView) {
 	if s.kv == nil {
 		return
 	}
@@ -112,17 +135,13 @@ func (s *FarmService) cacheNeighbors(ctx context.Context, accountID string, view
 	if err != nil {
 		return
 	}
-	_ = s.kv.SetValue(ctx, neighborCacheKey+accountID, raw, ttl)
+	_ = s.kv.SetValue(ctx, neighborCacheKey(accountID, tribeID), raw, ttl)
 }
 
 // neighborsUncached 实时计算推荐结果。
 // 候选不足 ResultCount 时按 fallbackTiers 逐级放宽；仍不足则返回实际数量，不填假数据。
 // 新手保护与休战账号在任何一级都不放开。
-func (s *FarmService) neighborsUncached(ctx context.Context, accountID string) ([]NeighborView, error) {
-	viewer, err := s.store.GetAccount(ctx, accountID)
-	if err != nil {
-		return nil, mapStoreErr(err)
-	}
+func (s *FarmService) neighborsUncached(ctx context.Context, viewer *domain.Account) ([]NeighborView, error) {
 	now := s.now()
 	opts := s.opts.Neighbors
 	tiers := len(opts.FallbackTiers)
@@ -132,8 +151,8 @@ func (s *FarmService) neighborsUncached(ctx context.Context, accountID string) (
 	var last []NeighborView
 	// tier0 基础过滤；tier1..tierN-1 为配置里的逐级放宽；仍不足时按 tierN 返回实际数量。
 	for tier := 0; tier < tiers; tier++ {
-		filter := s.neighborFilter(tier, now)
-		cands, err := s.store.ListNeighborCandidates(ctx, accountID, filter, neighborQueryLimit)
+		filter := s.neighborFilter(tier, now, viewer)
+		cands, err := s.store.ListNeighborCandidates(ctx, viewer.ID, filter, neighborQueryLimit)
 		if err != nil {
 			return nil, err
 		}
@@ -155,6 +174,10 @@ func (s *FarmService) RefreshNeighbors(ctx context.Context, accountID string) ([
 	opts := s.opts.Neighbors
 	if opts.ManualRefreshPerDay <= 0 {
 		return nil, Forbidden("今日没有手动刷新机会")
+	}
+	viewer, err := s.store.GetAccount(ctx, accountID)
+	if err != nil {
+		return nil, mapStoreErr(err)
 	}
 	now := s.now()
 	reset := s.nextNeighborReset(now)
@@ -178,7 +201,7 @@ func (s *FarmService) RefreshNeighbors(ctx context.Context, accountID string) ([
 			return nil, RateLimited("今日手动刷新次数已用完，%s 重置", reset.Format("2006-01-02 15:04"))
 		}
 	}
-	views, err := s.neighborsUncached(ctx, accountID)
+	views, err := s.neighborsUncached(ctx, viewer)
 	if err != nil {
 		if acquired > 0 && s.cooldown != nil {
 			_ = s.cooldown.ReleaseCooldown(ctx, fmt.Sprintf("neighbors:refresh:%s:%d", accountID, acquired))
@@ -186,7 +209,7 @@ func (s *FarmService) RefreshNeighbors(ctx context.Context, accountID string) ([
 		return nil, err
 	}
 	// 手动刷新结果覆盖缓存，其他实例随后读到的是新列表。
-	s.cacheNeighbors(ctx, accountID, views)
+	s.cacheNeighbors(ctx, accountID, viewer.TribeID, views)
 	return views, nil
 }
 
@@ -208,7 +231,7 @@ func (s *FarmService) neighborDayStart(now time.Time) time.Time {
 
 // neighborFilter 按 fallback 级别生成硬过滤条件。
 // tier0 基础；tier1 放宽最近登录；tier2 放开“当日被偷满”；tier3 只影响打分（不放开新手保护/休战）。
-func (s *FarmService) neighborFilter(tier int, now time.Time) domain.NeighborFilter {
+func (s *FarmService) neighborFilter(tier int, now time.Time, viewer *domain.Account) domain.NeighborFilter {
 	opts := s.opts.Neighbors
 	f := domain.NeighborFilter{
 		MinAccountAgeSeconds:   opts.MinAccountAgeSeconds,
@@ -217,6 +240,10 @@ func (s *FarmService) neighborFilter(tier int, now time.Time) domain.NeighborFil
 		DailyStolenMax:         opts.DailyStolenMax,
 		DayStartMs:             s.neighborDayStart(now).UnixMilli(),
 		NowMs:                  now.UnixMilli(),
+	}
+	// 阶段 2：按 integration.steal.neighborsExcludeSameTribe 排除同部落候选。
+	if s.stage2 != nil && s.stage2.Integration.Steal.NeighborsExcludeSameTribe && viewer.TribeID != 0 {
+		f.ExcludeTribeID = viewer.TribeID
 	}
 	if tier >= 1 {
 		f.LastLoginWithinSeconds = relaxedLoginWindowSeconds

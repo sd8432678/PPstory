@@ -21,15 +21,39 @@ type Store struct {
 	steals      []domain.StealRecord
 	stealIndex  map[string]struct{} // thiefID + "|" + cycleKey
 	neighborRel map[string]int64    // thiefID + "|" + victimID → last_stolen_at
+
+	tribes        map[int64]*domain.Tribe
+	tribeSeq      int64
+	members       map[int64]map[string]*domain.TribeMember
+	aidDaily      map[string]*domain.TribeAidDaily
+	aidLogs       []domain.TribeAidLog
+	guards        map[string]*domain.TribeGuard
+	dailyLogins   map[string]bool
+	stealAttempts map[string]int
+	orders        map[string]*domain.TribeOrder
+	deliveries    map[string]map[string]*domain.TribeDelivery
+	warehouse     map[int64]map[string]int64
+	whLogs        []domain.TribeWarehouseLog
+	cooldowns     map[string]domain.TribeCooldown
 }
 
 // New 创建内存仓储。
 func New() *Store {
 	return &Store{
-		accounts:    make(map[string]*domain.Account),
-		byDevice:    make(map[string]string),
-		stealIndex:  make(map[string]struct{}),
-		neighborRel: make(map[string]int64),
+		accounts:      make(map[string]*domain.Account),
+		byDevice:      make(map[string]string),
+		stealIndex:    make(map[string]struct{}),
+		neighborRel:   make(map[string]int64),
+		tribes:        make(map[int64]*domain.Tribe),
+		members:       make(map[int64]map[string]*domain.TribeMember),
+		aidDaily:      make(map[string]*domain.TribeAidDaily),
+		guards:        make(map[string]*domain.TribeGuard),
+		dailyLogins:   make(map[string]bool),
+		stealAttempts: make(map[string]int),
+		orders:        make(map[string]*domain.TribeOrder),
+		deliveries:    make(map[string]map[string]*domain.TribeDelivery),
+		warehouse:     make(map[int64]map[string]int64),
+		cooldowns:     make(map[string]domain.TribeCooldown),
 	}
 }
 
@@ -79,6 +103,9 @@ func (s *Store) ListNeighborCandidates(ctx context.Context, viewerID string, f d
 	out := make([]domain.NeighborCandidate, 0, len(s.accounts))
 	for _, a := range s.accounts {
 		if a.ID == viewerID {
+			continue
+		}
+		if f.ExcludeTribeID != 0 && a.TribeID == f.ExcludeTribeID {
 			continue
 		}
 		if !a.IsNPC && a.CreatedAt > f.NowMs-f.MinAccountAgeSeconds*1000 {

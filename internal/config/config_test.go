@@ -112,6 +112,34 @@ func TestTutorialBehaviorStepsMustBeReachable(t *testing.T) {
 	}
 }
 
+// 阶段 2 配置默认必须是仓库内相对路径（make run 在任意无 /etc/ppstory 的机器也要能起），
+// 并允许 PPSTORY_STAGE2_CONFIG 覆盖以适配部署机的绝对路径。
+func TestStage2ConfigPathDefaultsAndEnvOverride(t *testing.T) {
+	t.Setenv("PPSTORY_MYSQL_DSN", "ppstory:test@tcp(127.0.0.1:3306)/ppstory")
+	t.Setenv("PPSTORY_STAGE2_CONFIG", "")
+
+	cfg, err := Load(filepath.Join("..", "..", "config", "config.json"))
+	if err != nil {
+		t.Fatalf("加载基准配置失败: %v", err)
+	}
+	want := filepath.Join("config", "stage2_config.json")
+	if cfg.Stage2.ConfigPath != want {
+		t.Fatalf("stage2.config_path 默认应为 %q，实际 %q", want, cfg.Stage2.ConfigPath)
+	}
+	if filepath.IsAbs(cfg.Stage2.ConfigPath) {
+		t.Fatalf("默认路径不能是绝对路径: %q", cfg.Stage2.ConfigPath)
+	}
+
+	t.Setenv("PPSTORY_STAGE2_CONFIG", "/opt/ppstory/stage2_config.json")
+	cfg, err = Load(filepath.Join("..", "..", "config", "config.json"))
+	if err != nil {
+		t.Fatalf("环境变量覆盖后加载失败: %v", err)
+	}
+	if cfg.Stage2.ConfigPath != "/opt/ppstory/stage2_config.json" {
+		t.Fatalf("PPSTORY_STAGE2_CONFIG 未生效: %q", cfg.Stage2.ConfigPath)
+	}
+}
+
 // 示例配置必须与策划定稿的 16 级表、地块表一致。
 func TestExampleConfigsUse24Plots(t *testing.T) {
 	for _, name := range []string{"config.json", "config.production.json"} {

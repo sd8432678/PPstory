@@ -1,0 +1,47 @@
+PPstory 阶段 2 UI 冒烟 · Godot 4.5.1-stable (official) · 输出 /workspace/PPstory-client-s2/tools/out-stage2
+服务端：http://127.0.0.1:19082
+PASS  登录  · token=508b91…
+PASS  农场数据
+PASS  分辨率 1280×720  · (1280, 720)
+PASS  C1 部落入口存在  · 按钮「部落」
+PASS  未加入时入口无红点
+SHOT  s2_01_farm_entry.png（OK）
+PASS  部落面板打开
+PASS  大厅未加入态  · 尚未加入部落
+PASS  大厅创建/加入入口  · 创建部落卡片
+SHOT  s2_02_lobby_unjoined.png（OK）
+PASS  互助面板未加入空态
+SHOT  s2_03_aid_unjoined.png（OK）
+PASS  成员面板未加入空态
+SHOT  s2_04_members_unjoined.png（OK）
+PASS  仓库面板未加入空态
+SHOT  s2_05_warehouse_unjoined.png（OK）
+PASS  订单面板未加入空态
+SHOT  s2_06_orders_unjoined.png（OK）
+PASS  面板关闭
+PASS  大厅已加入态  · Mock 预览 · 麦田守望 [麦田互助] · Lv.3 · 5/10 人
+PASS  大厅等级与 TP  · TP 1,450 / 3,000 · 距 Lv.4 还差 1,550
+PASS  大厅成员数与激活状态
+PASS  大厅权益：帮收/帮浇/守夜/仓库
+SHOT  s2_07_lobby_joined.png（OK）
+PASS  成员列表 5 人  · 麦田守望 · 成员列表
+PASS  成员身份与在线状态
+SHOT  s2_08_members.png（OK）
+PASS  互助次数徽章  · 下一级 Lv.4 权益：每日帮收 5 / 帮浇 4 / 守夜 1，仓库 300 格，周订单 4 单（需 3,000 TP）
+PASS  互助倒计时（服务端剩余时间）  · 地块 #6 · 玉米 · 生长中 · 剩 4 分 20 秒
+SHOT  s2_09_aid.png（OK）
+PASS  订单需求展示  · 需求：小麦 ×120
+PASS  订单状态：进行中/已结算
+PASS  3 人门槛提示  · 计入贡献人数 2 / 3（最多 5 人，每人累计 ≥ 24 件；个人累计上限 72 件 / 60%） · 未达门槛，20% 总需求为计入门槛（非分配比例）
+PASS  本周订单数
+SHOT  s2_10_orders.png（OK）
+PASS  仓库容量 35/200  · 仓库格数
+PASS  仓库禁存说明
+PASS  仓库物品与日志
+SHOT  s2_11_warehouse.png（OK）
+PASS  C1 红点：有可交付订单时显示
+SHOT  s2_12_red_dot.png（OK）
+PASS  C1 红点：打开面板后清除
+SHOT  s2_13_red_dot_cleared.png（OK）
+PASS  Mock 未加入态
+SHOT  s2_14_lobby_none.png（OK）

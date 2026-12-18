@@ -1,6 +1,6 @@
 {
-  "version": "0.1.0",
-  "description": "阶段 2（部落互助）数值配置。与 stage3_config.json 同构、字段命名一致；阶段 1 不读取本文件，本文件不覆盖 mvp_config.json 0.5.2 的任何字段。",
+  "version": "0.2.2",
+  "description": "阶段 2（部落互助）数值配置。与 stage3_config.json 同构；阶段 1 不读取本文件，本文件不覆盖 mvp_config.json 0.5.2 的任何字段。0.2.2 帮收红利改为 max(1, floor(产量×10%))，并调整 TP 来源。",
   "timeUnit": "second",
   "currencyUnit": "coin",
   "unlock": {
@@ -16,21 +16,68 @@
   },
   "tribe": {
     "levels": [
-      { "level": 1, "contributionPoints": 0,    "harvestAidPerDay": 3, "waterAidPerDay": 0, "guardAidPerDay": 0, "warehouseSlots": 0,   "tribeOrdersPerWeek": 3 },
-      { "level": 2, "contributionPoints": 400,  "harvestAidPerDay": 4, "waterAidPerDay": 4, "guardAidPerDay": 0, "warehouseSlots": 100, "tribeOrdersPerWeek": 3 },
-      { "level": 3, "contributionPoints": 1200, "harvestAidPerDay": 5, "waterAidPerDay": 4, "guardAidPerDay": 1, "warehouseSlots": 200, "tribeOrdersPerWeek": 3 },
-      { "level": 4, "contributionPoints": 3000, "harvestAidPerDay": 5, "waterAidPerDay": 4, "guardAidPerDay": 1, "warehouseSlots": 300, "tribeOrdersPerWeek": 4 },
-      { "level": 5, "contributionPoints": 6000, "harvestAidPerDay": 5, "waterAidPerDay": 5, "guardAidPerDay": 2, "warehouseSlots": 400, "tribeOrdersPerWeek": 4 }
+      {
+        "level": 1,
+        "contributionPoints": 0,
+        "harvestAidPerDay": 3,
+        "waterAidPerDay": 0,
+        "guardAidPerDay": 0,
+        "warehouseSlots": 0,
+        "tribeOrdersPerWeek": 3
+      },
+      {
+        "level": 2,
+        "contributionPoints": 400,
+        "harvestAidPerDay": 4,
+        "waterAidPerDay": 4,
+        "guardAidPerDay": 0,
+        "warehouseSlots": 100,
+        "tribeOrdersPerWeek": 3
+      },
+      {
+        "level": 3,
+        "contributionPoints": 1200,
+        "harvestAidPerDay": 5,
+        "waterAidPerDay": 4,
+        "guardAidPerDay": 1,
+        "warehouseSlots": 200,
+        "tribeOrdersPerWeek": 3
+      },
+      {
+        "level": 4,
+        "contributionPoints": 3000,
+        "harvestAidPerDay": 5,
+        "waterAidPerDay": 4,
+        "guardAidPerDay": 1,
+        "warehouseSlots": 300,
+        "tribeOrdersPerWeek": 4
+      },
+      {
+        "level": 5,
+        "contributionPoints": 6000,
+        "harvestAidPerDay": 5,
+        "waterAidPerDay": 5,
+        "guardAidPerDay": 2,
+        "warehouseSlots": 400,
+        "tribeOrdersPerWeek": 4
+      }
     ],
-    "nameRule": { "minLength": 2, "maxLength": 8, "unique": true, "tagLength": 4 }
+    "nameRule": {
+      "minLength": 2,
+      "maxLength": 8,
+      "unique": true,
+      "tagLength": 4,
+      "tagUnique": false,
+      "note": "部落名全局唯一；tag 只做长度/字符集/敏感词校验，不要求唯一"
+    }
   },
   "contribution": {
     "sources": {
-      "harvestAid": 10,
+      "harvestAid": 15,
       "waterAid": 10,
       "guardAid": 15,
       "tribeOrderComplete": 100,
-      "memberDailyFirstLogin": 5
+      "memberDailyFirstLogin": 10
     },
     "formula": "TP 为部落累计值，只增不减；成员退出不扣 TP",
     "note": "5 人满活跃约 200 TP/天，Lv5 门槛 6000 对应约 30 天"
@@ -39,15 +86,16 @@
     "harvest": {
       "targetState": "mature_plot",
       "plotsPerAction": 1,
-      "helperRewardRate": 0.10,
+      "helperRewardRate": 0.1,
+      "helperRewardMinQty": 1,
       "ownerLossRate": 0.0,
       "xp": 4,
       "singleCooldownSeconds": 0,
-      "note": "帮助者按该地块本次产量的 10% 取整拿作物，主人全额收，不扣任何东西"
+      "note": "帮助者按该地块本次产量的 10% 向下取整拿作物，最低 1 个；主人全额收，不扣任何东西"
     },
     "water": {
       "targetState": "growing_plot",
-      "timeReductionRate": 0.10,
+      "timeReductionRate": 0.1,
       "stackable": false,
       "oncePerPlotPerDay": true,
       "xp": 3,
@@ -56,10 +104,11 @@
     },
     "guard": {
       "durationSeconds": 7200,
-      "stolenLossReduction": 0.50,
       "xp": 3,
       "stackable": false,
-      "note": "给成员农场挂守夜，2 小时内该农场被偷量减半；同一目标不能叠加，只刷新时长"
+      "note": "守夜期间对目标农场的每次偷窃独立判定，50% 概率拦截；拦截时不写防守方被偷流水、不占防守方冷却，但消耗攻击方当日偷窃次数",
+      "stealBlockChance": 0.5,
+      "onBlocked": "consume_attacker_steal_attempt_no_defender_log"
     },
     "dailyXpCap": 30,
     "note": "互助 XP 有每日总上限，超过上限只记 TP，避免互助变成升级主路径"
@@ -69,20 +118,46 @@
     "refreshHour": 4,
     "perWeek": 3,
     "minContributors": 3,
-    "minSharePerMember": 0.20,
-    "rewardMultiplierVsPersonal": 2.2,
-    "xpMultiplierVsPersonal": 2.2,
     "contributionPoints": 100,
     "distributeBy": "delivered_ratio",
     "slotExempt": true,
-    "note": "部落订单不占个人 3 个订单槽；奖励按实际交付比例分配，未交付者不分"
+    "note": "部落订单不占个人 3 个订单槽；奖励按实际交付比例分配，未交付者不分",
+    "minShareForContributor": 0.2,
+    "maxSharePerMember": 0.6,
+    "shareRule": "minShareForContributor 是计入贡献人数的累计门槛（20%），maxSharePerMember = 1-(minContributors-1)×minShareForContributor = 60%，保证交满 100% 至少需要 3 人",
+    "weekKey": "week_start_at",
+    "rewardRateVsPrice": 2.2,
+    "xpRateVsBase": 1.32,
+    "requirement": {
+      "mode": "deterministic_hash",
+      "hashInput": [
+        "tribe_id",
+        "week_start_at",
+        "slot"
+      ],
+      "cropPool": "top3_by_price_among_unlocked",
+      "targetValueCoins": 3000,
+      "quantityRoundTo": 5,
+      "quantityClamp": [
+        15,
+        80
+      ],
+      "quantityFormula": "clamp(round_to_5(targetValueCoins / sellPrice), 15, 80)",
+      "rewardFormula": "qty * sellPrice * rewardRateVsPrice",
+      "xpFormula": "qty * cropXp * xpRateVsBase",
+      "singleItemPerOrder": true,
+      "refundRule": "refund_each_item_in_items_array",
+      "note": "一单只要求一种作物（与个人订单一致）；items[] 是接口形状，退款必须按项循环，单物品只是当前需求下的必然结果"
+    }
   },
   "warehouse": {
     "unlockTribeLevel": 2,
     "slotsPerTribeLevel": 100,
     "accessRule": "all_members",
     "logRetentionSeconds": 604800,
-    "forbiddenItems": ["troops"],
+    "forbiddenItems": [
+      "troops"
+    ],
     "note": "只存作物，不存兵种；存取全成员开放，靠日志追责"
   },
   "integration": {
@@ -91,9 +166,18 @@
       "neighborsExcludeSameTribe": true,
       "note": "阶段 2 上线时把 mvp_config.json 的 neighborFilter.excludeSameTribe 从 false 切 true，代码不改"
     },
-    "plots": { "aidScope": "member_plots_only", "maxPlotsPerTargetPerDay": 20 },
-    "orders": { "tribeOrderSlot": "separate", "personalSlotsUnaffected": true },
-    "level": { "aidDailyXpCapReferenced": true, "note": "互助 XP 计入等级，但受 aid.dailyXpCap 30 限制" },
+    "plots": {
+      "aidScope": "member_plots_only",
+      "maxPlotsPerTargetPerDay": 20
+    },
+    "orders": {
+      "tribeOrderSlot": "separate",
+      "personalSlotsUnaffected": true
+    },
+    "level": {
+      "aidDailyXpCapReferenced": true,
+      "note": "互助 XP 计入等级，但受 aid.dailyXpCap 30 限制"
+    },
     "stage3": {
       "tribeRequiredForWar": true,
       "civilizationPointsSource": "tribe_members_harvest_value",

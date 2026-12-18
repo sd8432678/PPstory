@@ -154,7 +154,19 @@ static func farm(data: Dictionary) -> Dictionary:
 		"height": int(ceil(PLOT_COUNT / float(FARM_WIDTH))),
 		"plots": plots,
 		"inventory": data.get("inventory", []),
+		"guard": guard(data.get("guard", {})),
 		"server_time": int(data.get("server_time", 0)),
+	}
+
+## 阶段 2 C6：守夜 buff（GET /farms/{id} 可选字段，缺省视为无守夜）
+static func guard(raw_any: Variant) -> Dictionary:
+	var raw: Dictionary = raw_any if typeof(raw_any) == TYPE_DICTIONARY else {}
+	return {
+		"active": bool(raw.get("active", false)),
+		"expires_at": int(raw.get("expires_at", 0)),
+		"remaining_seconds": int(raw.get("remaining_seconds", 0)),
+		"duration_seconds": int(raw.get("duration_seconds", 7200)),
+		"steal_block_chance": float(raw.get("steal_block_chance", 0.5)),
 	}
 
 static func order(raw: Dictionary) -> Dictionary:

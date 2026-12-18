@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://scripts/farm/farm_scene.gd" id="1_scene"]
 [ext_resource type="PackedScene" path="res://scenes/farm/farm_grid.tscn" id="2_grid"]
@@ -11,6 +11,7 @@
 [ext_resource type="Theme" path="res://ui/theme/panel_skin.tres" id="9_panel_skin"]
 [ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_modal.png" id="10_modal"]
 [ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_close.png" id="11_close"]
+[ext_resource type="PackedScene" path="res://ui/stage2/tribe_panel.tscn" id="12_tribe"]
 
 [sub_resource type="StyleBoxTexture" id="SB_bar"]
 texture = ExtResource("7_bar")
@@ -135,6 +136,24 @@ text = "背包"
 unique_name_in_owner = true
 layout_mode = 2
 text = "邻居"
+
+[node name="TribeBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "部落"
+
+[node name="TribeDot" type="Label" parent="HUD/Root/TopBar/Margin/HBox/TribeBtn"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_left = 30.0
+offset_top = -10.0
+offset_right = 48.0
+offset_bottom = 8.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.862745, 0.227451, 0.196078, 1)
+theme_override_font_sizes/font_size = 14
+text = "●"
 
 [node name="LogoutBtn" type="Button" parent="HUD/Root/TopBar/Margin/HBox"]
 unique_name_in_owner = true
@@ -468,7 +487,7 @@ theme_override_constants/margin_bottom = 5
 
 [node name="HBox" type="HBoxContainer" parent="HUD/Root/StatusBar/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="ExpCaption" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
 layout_mode = 2
@@ -489,6 +508,27 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HudValueDark"
 text = "Lv.1 · 0/200"
+
+[node name="GuardBuffLabel" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 0)
+layout_mode = 2
+mouse_filter = 1
+theme_type_variation = &"HudNoteDark"
+theme_override_font_sizes/font_size = 13
+text = ""
+text_overrun_behavior = 3
+
+[node name="AidBuffLabel" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(112, 0)
+layout_mode = 2
+mouse_filter = 1
+theme_type_variation = &"HudNoteDark"
+theme_override_font_sizes/font_size = 13
+text = ""
+text_overrun_behavior = 3
 
 [node name="NextGoalLabel" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
 unique_name_in_owner = true
@@ -556,3 +596,7 @@ unique_name_in_owner = true
 
 [node name="InventoryPanel" parent="HUD/Root" instance=ExtResource("6_inventory")]
 unique_name_in_owner = true
+
+[node name="TribePanel" parent="HUD/Root" instance=ExtResource("12_tribe")]
+unique_name_in_owner = true
+z_index = 3

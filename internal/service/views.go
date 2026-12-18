@@ -72,18 +72,37 @@ type VisitPlotView struct {
 }
 
 // FarmView 自己的农场快照。
+// StealAttemptsView 攻方当日偷菜次数。04:00 游戏日重置。
+type StealAttemptsView struct {
+	Used      int   `json:"used"`
+	Limit     int   `json:"limit"`
+	Remaining int   `json:"remaining"`
+	ResetsAt  int64 `json:"resets_at"`
+}
+
+// StealAttemptsErrorData 次数用尽（1007）时的错误响应体，字段位置与成功响应一致。
+type StealAttemptsErrorData struct {
+	StealAttempts *StealAttemptsView `json:"steal_attempts"`
+}
+
+// FarmView 自己农场。
 type FarmView struct {
-	Player     PlayerView      `json:"player"`
-	Plots      []OwnerPlotView `json:"plots"`
-	Inventory  []InventoryItem `json:"inventory"`
-	ServerTime int64           `json:"server_time"`
+	Player        PlayerView         `json:"player"`
+	Plots         []OwnerPlotView    `json:"plots"`
+	Inventory     []InventoryItem    `json:"inventory"`
+	ServerTime    int64              `json:"server_time"`
+	StealAttempts *StealAttemptsView `json:"steal_attempts,omitempty"`
+	// Guard 守夜 buff；未开启阶段 2 或无有效守夜时省略。
+	Guard *TribeGuardView `json:"guard,omitempty"`
 }
 
 // VisitView 他人农场快照。
 type VisitView struct {
-	Player     PlayerView      `json:"player"`
-	Plots      []VisitPlotView `json:"plots"`
-	ServerTime int64           `json:"server_time"`
+	Player        PlayerView         `json:"player"`
+	Plots         []VisitPlotView    `json:"plots"`
+	ServerTime    int64              `json:"server_time"`
+	StealAttempts *StealAttemptsView `json:"steal_attempts,omitempty"`
+	Guard         *TribeGuardView    `json:"guard,omitempty"`
 }
 
 // OrderItemView 订单条目视图。
@@ -141,9 +160,14 @@ type ActionResult struct {
 	Gained    []InventoryItem  `json:"gained,omitempty"`
 	Order     *OrderView       `json:"order,omitempty"`
 	Steal     *StealRecordView `json:"steal,omitempty"`
-	Sold      *SoldView        `json:"sold,omitempty"`
-	Bought    *SeedPurchase    `json:"bought,omitempty"`
-	Cost      int64            `json:"cost,omitempty"`
+	// Blocked 守夜拦截标记：拦截时 code=0、blocked=true、loot 为空。
+	Blocked bool            `json:"blocked"`
+	Loot    []InventoryItem `json:"loot"`
+	// StealAttempts 本次偷菜后的当日剩余次数（仅偷菜响应返回）。
+	StealAttempts *StealAttemptsView `json:"steal_attempts,omitempty"`
+	Sold          *SoldView          `json:"sold,omitempty"`
+	Bought        *SeedPurchase      `json:"bought,omitempty"`
+	Cost          int64              `json:"cost,omitempty"`
 }
 
 // LoginResult 游客登录结果。

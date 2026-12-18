@@ -161,6 +161,8 @@ type Account struct {
 	LastLoginAt int64
 	// IsNPC NPC 农场：配置驱动的固定账号，不走新手保护，周期恢复作物，推荐排序永远排在真实玩家之后。
 	IsNPC bool
+	// TribeID 所属部落（阶段 2）。0 表示未加入。
+	TribeID int64
 	// PlotSig/OrderSig 是加载时的地块与订单签名，仅用于持久化时跳过未变更的行（不落库、不参与序列化）。
 	PlotSig   string `json:"-"`
 	OrderSig  string `json:"-"`
@@ -204,6 +206,8 @@ type NeighborFilter struct {
 	DayStartMs int64
 	// NowMs 当前时间毫秒。
 	NowMs int64
+	// ExcludeTribeID 非 0 时排除同部落账号（阶段 2 integration.steal.neighborsExcludeSameTribe）。
+	ExcludeTribeID int64
 }
 
 // NeighborCandidate 邻居候选：只带推荐打分需要的字段。

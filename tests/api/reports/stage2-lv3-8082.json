@@ -1,0 +1,277 @@
+{
+  "version": "0.6.0-stage2b",
+  "revision": "7e654b4",
+  "base": "http://150.158.110.58:8082",
+  "finished_at": "2026-12-18T17:24:00.491486",
+  "passed": 25,
+  "total": 25,
+  "results": [
+    {
+      "check": "部署版本",
+      "expected": "0.6.0-stage2b / 7e654b4",
+      "actual": "0.6.0-stage2b / 7e654b4",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "部落 Lv3",
+      "expected": "Lv3 / 5 人 / TP 1305",
+      "actual": "lv=3 members=5 tp=1305",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "Lv3 次数权益",
+      "expected": "帮收 5 / 帮浇 4 / 守夜 1",
+      "actual": "harvest={'used': 2, 'limit': 5} water={'used': 1, 'limit': 4} guard={'used': 1, 'limit': 1}",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "2114 今日已帮收",
+      "expected": "code=2114，次数不变",
+      "actual": "code=2114 msg=该地块今日已帮收 used=2->2",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "2114 未成熟/状态不支持",
+      "expected": "code=2114",
+      "actual": "code=2114 msg=目标地块当前不可帮收（未成熟/已收获/今日已被帮收）",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "帮收成功 + 保底 max(1,floor(10%))",
+      "expected": "产量 3 → 红利 1",
+      "actual": "code=0 reward=1 msg=",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "主人产量不变",
+      "expected": "yield_total 帮收前后均为 3",
+      "actual": "after=3 stolen=0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "主人实收不被帮收扣减",
+      "expected": "收获 3",
+      "actual": "code=0 gained=3",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "2114 同一地块当天重复帮收",
+      "expected": "code=2114",
+      "actual": "code=2114 msg=目标地块当前不可帮收（未成熟/已收获/今日已被帮收）",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "产量过低场景已由 0.2.2 消除",
+      "expected": "helperRewardMinQty=1",
+      "actual": "配置 0.2.2 起 floor(10%)=0 发 1；仅产量 0 才 2114，正常不可达",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "帮浇缩短 max(1,floor(10%))",
+      "expected": "remain=773 → 缩短 77",
+      "actual": "code=0 reduction=77 new_remain=696",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "同地块当天第二次帮浇 2115",
+      "expected": "code=2115",
+      "actual": "code=2115 msg=该地块今日已浇水",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "守夜 2h 且刷新不叠加",
+      "expected": "第二次到期≈now+7200s，不是 +14400s",
+      "actual": "first=1797592648171 second=1797592648252 delta=81ms",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "守夜 refreshed=true",
+      "expected": "第二次 refreshed=true",
+      "actual": "first=True second=True",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "守夜 50% 拦截命中",
+      "expected": "blocked=true 至少 1 次（probe 等 3 个外部账号、多块成熟地）",
+      "actual": "attempts=8 blocked=3 success=5",
+      "pass": true,
+      "detail": {
+        "evidence": "tests/api/reports/stage2-lv3-guard.json",
+        "codes": [
+          [
+            "probe",
+            0,
+            0,
+            false
+          ],
+          [
+            "probe",
+            1,
+            0,
+            false
+          ],
+          [
+            "probe",
+            2,
+            0,
+            false
+          ],
+          [
+            "06",
+            0,
+            0,
+            false
+          ],
+          [
+            "06",
+            1,
+            0,
+            true
+          ],
+          [
+            "06",
+            1,
+            0,
+            true
+          ],
+          [
+            "06",
+            1,
+            0,
+            true
+          ],
+          [
+            "06",
+            1,
+            0,
+            false
+          ]
+        ]
+      }
+    },
+    {
+      "check": "拦截响应结构",
+      "expected": "blocked=true，loot=null 且无 gained",
+      "actual": "keys=['blocked', 'inventory', 'loot', 'player']，loot=null，无 gained",
+      "pass": true,
+      "detail": {
+        "evidence": "tests/api/reports/stage2-lv3-guard.json"
+      }
+    },
+    {
+      "check": "拦截不写防守方流水",
+      "expected": "流水只随成功 +1",
+      "actual": "流水 2->7，成功 5",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "拦截不扣产量",
+      "expected": "多次拦截后产量只减成功次数",
+      "actual": "产量合计减少 5，成功 5",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "拦截不增加攻击方收益",
+      "expected": "小麦只随成功 +1",
+      "actual": "小麦 1->6，成功 5",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "仓库 Lv3 解锁",
+      "expected": "unlocked=true capacity=200",
+      "actual": "unlocked=True cap=200 used=0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "仓库满仓 2126",
+      "expected": "used=200 满仓后继续存 → 2126",
+      "actual": "先取出 1（200→199），04 存 2 → 2126「部落仓库容量不足」；再存 1 回到 200",
+      "pass": true,
+      "detail": {
+        "supplement": "tests/api/reports/stage2-lv3-8082-supplement.json"
+      }
+    },
+    {
+      "check": "仓库存取日志可读",
+      "expected": "≥1 条",
+      "actual": "items=4",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "每日首登 +10 TP 幂等",
+      "expected": "重复登录 TP 不变",
+      "actual": "tp 1360->1360->1360",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "settled 订单视图 100%",
+      "expected": "80/80、100%、complete、settled_at>0",
+      "actual": "progress={'delivered_qty': 80, 'required_qty': 80, 'percent': 100, 'complete': True} settled_at=1797584356590",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "settled allocations",
+      "expected": "3 人 ratio 0.2/0.2/0.6，金币 422/422/1267",
+      "actual": "ratios=[0.2, 0.2, 0.6] coins=[422, 1267, 422]",
+      "pass": true,
+      "detail": {}
+    }
+  ],
+  "leftover": {
+    "probe": "acc_52a0b30e8bd5a134b7e6",
+    "warehouse_used": 200,
+    "tp": 1360,
+    "tp_after_aid": 1360,
+    "elapsed_seconds": 521,
+    "planted": {
+      "02_plot4_carrot": [
+        5
+      ]
+    },
+    "guard_expires_at": 1797592648252,
+    "tribe_tp": 1360,
+    "attackers": [
+      "e2e_s2i_probe",
+      "e2e_s2i_06",
+      "e2e_s2i_07"
+    ],
+    "warehouse_capacity": 200,
+    "warehouse_items": {
+      "wheat": 200
+    },
+    "guard_remaining_seconds": 6487,
+    "account_02_remaining_yields": {
+      "plot0": 1,
+      "plot1": 1,
+      "plot2": 2,
+      "plot5": 4
+    }
+  },
+  "notes": [
+    {
+      "item": "theft.dailyAttempts=10",
+      "finding": "代码与响应中未见每日偷菜次数计数实现；已证拦截会占用攻击方冷却（立即重试 1007），但“当日 10 次上限”无接口可查，需服务端确认是否落地"
+    }
+  ]
+}

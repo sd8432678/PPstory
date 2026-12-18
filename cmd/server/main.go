@@ -21,6 +21,7 @@ import (
 	"github.com/ppstory/server/internal/game"
 	"github.com/ppstory/server/internal/platform/idgen"
 	"github.com/ppstory/server/internal/service"
+	"github.com/ppstory/server/internal/stage2"
 	"github.com/ppstory/server/internal/store"
 	"github.com/ppstory/server/internal/store/memory"
 	mysqlstore "github.com/ppstory/server/internal/store/mysql"
@@ -31,27 +32,33 @@ import (
 	_ "time/tzdata"
 )
 
-// version 由构建脚本通过 -ldflags 注入，默认开发版本。
-var version = "0.1.0-dev"
+// version/revision 由构建脚本通过 -ldflags 注入，默认开发版本。
+var (
+	version  = "0.1.0-dev"
+	revision = "unknown"
+)
 
 func main() {
 	configPath := flag.String("config", defaultConfigPath(), "配置文件路径")
+	stage2Path := flag.String("stage2", "", "阶段 2 配置文件路径（覆盖 config.stage2.config_path 与 PPSTORY_STAGE2_CONFIG）")
 	flag.Parse()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
-	if err := run(*configPath, logger); err != nil {
+	if err := run(*configPath, *stage2Path, logger); err != nil {
 		logger.Error("服务启动失败", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(configPath string, logger *slog.Logger) error {
+func run(configPath, stage2Path string, logger *slog.Logger) error {
 	cfg, err := config.Load(configPath)
 	if err != nil {
 		return err
 	}
+	// 命令行优先级最高；环境变量已在 config.Load 内覆盖配置文件。
+	cfg.Stage2.ConfigPath = stage2PathWithFlag(cfg.Stage2.ConfigPath, stage2Path)
 	catalog, err := game.NewCatalog(cfg.Game.Crops, cfg.Game.Items)
 	if err != nil {
 		return err
@@ -135,12 +142,14 @@ func run(configPath string, logger *slog.Logger) error {
 		StarterXP:        cfg.Game.Tutorial.StarterXP,
 	}, orderSvc, sessions, time.Duration(cfg.Game.SessionTTLHours)*time.Hour)
 	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
-		StealCooldown: time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,
-		StealPerVisit: cfg.Game.StealPerVisit,
-		Levels:        cfg.Game.Levels,
-		PlotUnlocks:   cfg.Game.PlotUnlocks,
-		QuestSteps:    cfg.Game.Tutorial.Steps,
-		Neighbors:     neighborOptions(cfg.Social.Neighbors, refreshLoc),
+		StealCooldown:  time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,
+		StealPerVisit:  cfg.Game.StealPerVisit,
+		DailyAttempts:  cfg.Theft.DailyAttempts,
+		DailyResetHour: cfg.Social.Neighbors.ResetHour,
+		Levels:         cfg.Game.Levels,
+		PlotUnlocks:    cfg.Game.PlotUnlocks,
+		QuestSteps:     cfg.Game.Tutorial.Steps,
+		Neighbors:      neighborOptions(cfg.Social.Neighbors, refreshLoc),
 	}, cooldown)
 	farmSvc.SetNeighborCache(kv)
 
@@ -155,17 +164,35 @@ func run(configPath string, logger *slog.Logger) error {
 	}
 
 	hub := ws.NewHub(logger, cfg.HTTP.WebSocketPushQueueSize, cfg.HTTP.AllowedOrigins, presence, instanceID)
+	// 阶段 2：独立配置文件，缺文件或版本不符直接启动失败（配置与二进制成对发布）。
+	var tribeSvc *service.TribeService
+	if cfg.Stage2.ConfigPath != "" {
+		s2cfg, err := stage2.Load(cfg.Stage2.ConfigPath)
+		if err != nil {
+			return err
+		}
+		tribeSvc = service.NewTribeService(st, catalog, s2cfg, refreshLoc)
+		tribeSvc.SetNeighborCache(kv)
+		authSvc.SetStage2Config(s2cfg, refreshLoc)
+		// 阶段 1 的偷菜与邻居推荐接入阶段 2 配置：同部落拒绝 + 守夜拦截 + 同部落过滤。
+		farmSvc.SetStage2Config(s2cfg)
+		logger.Info("阶段 2 配置已加载", "path", cfg.Stage2.ConfigPath, "version", s2cfg.Version,
+			"create_min_level", s2cfg.Unlock.CreateMinLevel, "orders_per_week", s2cfg.TribeOrders.PerWeek)
+	}
+
 	router := httpapi.NewRouter(httpapi.Deps{
 		Auth:             authSvc,
 		Farm:             farmSvc,
 		Orders:           orderSvc,
 		Shop:             service.NewShopService(st, catalog, bus, cfg.Game.Levels),
+		Tribe:            tribeSvc,
 		Catalog:          catalog,
 		Game:             cfg.Game,
 		OrderCfg:         cfg.Orders,
 		SocialCfg:        cfg.Social,
 		Logger:           logger,
 		Version:          version,
+		Revision:         revision,
 		AllowedOrigins:   cfg.HTTP.AllowedOrigins,
 		MaxBodyBytes:     cfg.HTTP.MaxBodyBytes,
 		Idempotency:      idem,
@@ -280,4 +307,13 @@ func defaultConfigPath() string {
 		return path
 	}
 	return "config/config.json"
+}
+
+// stage2PathWithFlag 计算最终生效的阶段 2 配置路径：命令行显式传入优先，
+// 否则沿用配置文件（可能已被 PPSTORY_STAGE2_CONFIG 覆盖）的值；空串表示不启用阶段 2。
+func stage2PathWithFlag(cfgValue, flagValue string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	return cfgValue
 }
