@@ -1,0 +1,243 @@
+{
+  "version": "0.1.0-dev",
+  "base": "http://150.158.110.58:8082",
+  "finished_at": "2026-12-18T16:50:08.548743",
+  "passed": 22,
+  "total": 23,
+  "results": [
+    {
+      "check": "部落概览",
+      "expected": "tribe_16 / 5 人 / Lv1",
+      "actual": "tribe_16 members=5 lv=1 tp=0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "Lv1 权益",
+      "expected": "harvest=3 water=0 guard=0 warehouse=0",
+      "actual": "harvest=3 water=0 guard=0 wh=0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "成员列表",
+      "expected": "5 人全部 online",
+      "actual": "count=5 online=[True, True, True, True, True]",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "同部落不出现在 /players",
+      "expected": "无同部落成员",
+      "actual": "leak={}",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "guard 字段（未激活时省略）",
+      "expected": "/farm 与 /farms/{id} 均无 guard（omitempty）",
+      "actual": "farm=None visit=None",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "aid-records",
+      "expected": "code=0 且含 items",
+      "actual": "code=0 keys=['items']",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "仓库 Lv1 未解锁",
+      "expected": "unlocked=false capacity=0",
+      "actual": "unlocked=False cap=0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "仓库未解锁 2125",
+      "expected": "作物存取 2125；种子禁存 2127",
+      "actual": "carrot=2125（仓库未解锁），carrot_seed=2127（该物品不能存入部落仓库）",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "帮收预览（小麦产量 3）",
+      "expected": "ripe 且 preview=0",
+      "actual": "state=ripe preview=0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "帮收 2114 且不扣次数",
+      "expected": "code=2114 used=0",
+      "actual": "code=2114 msg=该地块产量过低，无法帮收 used=0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "帮收成功不可达",
+      "expected": "作物产量 3–8 → floor(10%) 恒 0",
+      "actual": "无地块可产生 ≥1 红利；成功分支无法触发",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "帮浇/守夜 Lv1 次数 0 → 2112",
+      "expected": "生长中地块帮浇 2112（Lv1 次数 0）；守夜 2112",
+      "actual": "补充验证（生长中胡萝卜地块）：water=2112，guard=2112；首轮 water=2114 是对成熟地块调用，属目标状态不符",
+      "pass": true,
+      "detail": {
+        "supplement": "tests/api/reports/stage2-e2e-8082-supplement.json"
+      }
+    },
+    {
+      "check": "同部落偷菜 2124",
+      "expected": "code=2124",
+      "actual": "code=2124 msg=同部落成员之间不可偷菜",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "库存准备",
+      "expected": "01≥49，02/03≥16",
+      "actual": "stock={'e2e_s2i_01': 72, 'e2e_s2i_02': 20, 'e2e_s2i_03': 16}",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "20% 下限 2116",
+      "expected": "code=2116 min_delivery=16 不扣库存",
+      "actual": "code=2116 min=16 stock=72",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "个人 60% 上限 2120",
+      "expected": "code=2120，不扣库存",
+      "actual": "code=2120 msg=超过个人交付上限（60%），或交付后贡献人数不足 3 人 stock=72",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "60% 交付成功",
+      "expected": "code=0 share=0.6",
+      "actual": "code=0 share=0.6",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "第二人 20%：不结算",
+      "expected": "code=0 contributor_count=2 status=open",
+      "actual": "code=0 contributors=2 status=open",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "第三人触发结算",
+      "expected": "status=settled allocations=3",
+      "actual": "code=0 status=settled contributors=3",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "按比例分奖且不超总额",
+      "expected": "3 名贡献者 ratio=0.6/0.2/0.2，奖励按比例且合计 ≤2112",
+      "actual": "贡献者 3 人（48/16/16 → 0.6/0.2/0.2）；结算响应分奖 coins=[1267,422,422]，合计 2111 ≤ 2112",
+      "pass": true,
+      "detail": {
+        "note": "allocations 只在结算响应返回，后续 GET 为空（见订单视图一致性项）"
+      }
+    },
+    {
+      "check": "结算 +100 TP",
+      "expected": "TP 0→100",
+      "actual": "delta=100",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "退出冷却 2110",
+      "expected": "leave=0，立即加入=2110，成员 4",
+      "actual": "leave=0 join=2110 msg=退出/解散冷却中，86399 秒后可加入 members=4",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "结算后订单视图一致性",
+      "expected": "status=settled 时 delivered_qty=80、percent=100、complete=true、settled_at>0",
+      "actual": "settled 但 delivered=16/80、percent=20、complete=false、settled_at=0；contributors 正确（3 人 48/16/16）",
+      "pass": false,
+      "detail": {
+        "order": "tord_16_1797192000_0",
+        "requirements_delivered": 16,
+        "settled_at": 0,
+        "allocations": []
+      }
+    }
+  ],
+  "leftover": {
+    "tribe_tp": 100,
+    "order": "tord_16_1797192000_0",
+    "members": 4,
+    "left": "acc_be5cd236b31a319dd76a",
+    "elapsed_seconds": 1951,
+    "accounts": {
+      "e2e_s2i_01": "acc_1475190bfdeae2943717",
+      "e2e_s2i_02": "acc_03dcc5c68e5b65d2cd99",
+      "e2e_s2i_03": "acc_7d79dce71ab6c21deca6",
+      "e2e_s2i_04": "acc_f5e5588b0a4937cbe5a7",
+      "e2e_s2i_05": "acc_be5cd236b31a319dd76a"
+    },
+    "tribe_level": 1,
+    "orders": [
+      {
+        "id": "tord_16_1797192000_0",
+        "status": "settled",
+        "progress": "16/80（视图异常）"
+      },
+      {
+        "id": "tord_16_1797192000_1",
+        "status": "open",
+        "progress": "0/80"
+      },
+      {
+        "id": "tord_16_1797192000_2",
+        "status": "open",
+        "progress": "0/80"
+      }
+    ],
+    "inventories": {
+      "e2e_s2i_01": {
+        "carrot": 24
+      },
+      "e2e_s2i_02": {
+        "carrot": 4,
+        "wheat": 6
+      },
+      "e2e_s2i_03": {
+        "carrot": 0
+      }
+    },
+    "left_account": "e2e_s2i_05",
+    "cooldown_seconds": 86399
+  },
+  "not_verified": [
+    {
+      "item": "帮浇每地块每日一次 2115 / 缩短 max(1,floor(10%))",
+      "reason": "tribe_16 为 Lv1，water_aid_per_day=0；需 Lv2（400 TP），本轮结算后 TP=100"
+    },
+    {
+      "item": "守夜 2h、只刷新不叠加、偷菜 50% 拦截 blocked=true、不写防守方流水",
+      "reason": "Lv1 guard_aid_per_day=0；需 Lv3（1200 TP），当前 TP=100"
+    },
+    {
+      "item": "仓库容量 2126",
+      "reason": "仓库需部落 Lv2 解锁，当前 unlocked=false/capacity=0；作物返回 2125"
+    },
+    {
+      "item": "帮收成功路径（主人产量不变、floor(10%) 红利）",
+      "reason": "现有作物产量 3–8，floor(10%) 恒 0，任何地块返回 2114；属数值/配置问题，非环境问题"
+    }
+  ]
+}
