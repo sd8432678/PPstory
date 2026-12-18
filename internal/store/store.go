@@ -105,6 +105,8 @@ type TribeStore interface {
 	ListTribeGuards(ctx context.Context, tribeID int64) ([]domain.TribeGuard, error)
 	// ListTribeAidLogs 读取某游戏日的互助流水，用于互助面板的 harvested_today / watered_today。
 	ListTribeAidLogs(ctx context.Context, tribeID int64, dayStartAt int64) ([]domain.TribeAidLog, error)
+	// ListTribeAidRecords 读取某玩家被帮收/帮浇的记录，按时间倒序，供农场页展示。
+	ListTribeAidRecords(ctx context.Context, targetID string, limit int) ([]domain.TribeAidRecord, error)
 
 	// EnsureTribeOrders 按 (tribe_id, week_start_at, slot_index) 幂等写入本周订单。
 	EnsureTribeOrders(ctx context.Context, orders []domain.TribeOrder) error

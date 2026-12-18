@@ -67,6 +67,25 @@ func (a *api) myFarm(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, view)
 }
 
+// farmAidRecords 我被帮收/帮浇的记录，供农场页展示。
+func (a *api) farmAidRecords(w http.ResponseWriter, r *http.Request) {
+	limit := 20
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			writeError(w, a.logger, service.InvalidParam("limit 必须是正整数"))
+			return
+		}
+		limit = n
+	}
+	view, err := a.tribeSvc.FarmAidRecords(r.Context(), accountIDFrom(r.Context()), limit)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, view)
+}
+
 func (a *api) inventory(w http.ResponseWriter, r *http.Request) {
 	items, err := a.farm.Inventory(r.Context(), accountIDFrom(r.Context()))
 	if err != nil {

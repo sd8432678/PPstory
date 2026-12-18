@@ -159,7 +159,7 @@ func (s *Store) SettleTribeAid(ctx context.Context, req domain.TribeAidSettleReq
 		if newRemain < 1 {
 			newRemain = 1
 		}
-		payload, _ := json.Marshal(map[string]any{"reduction_seconds": reduction})
+		payload, _ := json.Marshal(map[string]any{"crop_id": plot.CropID, "reduction_seconds": reduction})
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO tribe_aid_log (id, tribe_id, helper_id, target_id, action, plot_index, day_start_at, payload, created_at)
 			 VALUES (?, ?, ?, ?, 'water', ?, ?, ?, ?)`,
@@ -241,6 +241,35 @@ func (s *Store) SettleTribeAid(ctx context.Context, req domain.TribeAidSettleReq
 		return nil, fmt.Errorf("mysql: 提交互助事务失败: %w", err)
 	}
 	return res, nil
+}
+
+// ListTribeAidRecords 读取某玩家被帮收/帮浇的记录，按时间倒序。
+func (s *Store) ListTribeAidRecords(ctx context.Context, targetID string, limit int) ([]domain.TribeAidRecord, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT l.id, l.action, l.helper_id, COALESCE(a.nickname, ''), l.plot_index, l.payload, l.created_at
+		 FROM tribe_aid_log l LEFT JOIN accounts a ON a.id = l.helper_id
+		 WHERE l.target_id = ? AND l.action IN ('harvest', 'water')
+		 ORDER BY l.created_at DESC, l.id DESC LIMIT ?`, targetID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("mysql: 查询被帮助记录失败: %w", err)
+	}
+	defer rows.Close()
+	out := make([]domain.TribeAidRecord, 0)
+	for rows.Next() {
+		var r domain.TribeAidRecord
+		var payload []byte
+		if err := rows.Scan(&r.ID, &r.Action, &r.HelperID, &r.HelperName, &r.PlotIndex, &payload, &r.CreatedAt); err != nil {
+			return nil, fmt.Errorf("mysql: 读取被帮助记录失败: %w", err)
+		}
+		var p struct {
+			CropID string `json:"crop_id"`
+			Qty    int64  `json:"qty"`
+		}
+		_ = json.Unmarshal(payload, &p)
+		r.CropID, r.Qty = p.CropID, p.Qty
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // GetTribeGuard 读取目标当前守夜 buff。

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ppstory/server/internal/domain"
+	"github.com/ppstory/server/internal/events"
 	"github.com/ppstory/server/internal/stage2"
 	"github.com/ppstory/server/internal/store"
 
@@ -24,6 +25,77 @@ func setTargetPlots(t *testing.T, st store.Store, accountID string, plots []doma
 		return nil
 	}); err != nil {
 		t.Fatalf("准备地块失败: %v", err)
+	}
+}
+
+func TestFarmAidRecordsAndGuardView(t *testing.T) {
+	svc, st, catalog, accts := setupTribe(t, 3)
+	ctx := context.Background()
+	leader, target := accts[0], accts[1]
+	tribe, _ := st.GetTribe(ctx, mustTribeID(t, st, leader.ID))
+	tribe.ContributionPoints = 1200
+	tribe.Level = 3
+	if err := st.SaveTribe(ctx, tribe); err != nil {
+		t.Fatalf("提升部落等级失败: %v", err)
+	}
+	nowMs := svc.nowMs()
+	setTargetPlots(t, st, target.ID, []domain.Plot{
+		{Index: 0, Unlocked: true, State: domain.PlotStateGrowing, CropID: "wheat", RipeAt: nowMs - 1000, YieldTotal: 23},
+		{Index: 1, Unlocked: true, State: domain.PlotStateGrowing, CropID: "carrot", RipeAt: nowMs + 260_000, YieldTotal: 20},
+	})
+	if _, err := svc.HarvestAid(ctx, leader.ID, target.ID, 0); err != nil {
+		t.Fatalf("帮收失败: %v", err)
+	}
+	if _, err := svc.WaterAid(ctx, leader.ID, target.ID, 1); err != nil {
+		t.Fatalf("帮浇失败: %v", err)
+	}
+	if _, err := svc.GuardAid(ctx, leader.ID, target.ID); err != nil {
+		t.Fatalf("守夜失败: %v", err)
+	}
+
+	records, err := svc.FarmAidRecords(ctx, target.ID, 20)
+	if err != nil {
+		t.Fatalf("读取被帮助记录失败: %v", err)
+	}
+	if len(records.Items) != 2 {
+		t.Fatalf("应有 2 条记录，实际 %d", len(records.Items))
+	}
+	byAction := map[string]FarmAidRecordView{}
+	for _, r := range records.Items {
+		byAction[r.Action] = r
+	}
+	h := byAction["harvest"]
+	if h.HelperAccountID != leader.ID || h.HelperName != leader.Nickname || h.PlotIndex != 0 || h.CropID != "wheat" || h.CropName == "" || h.Qty != 2 {
+		t.Fatalf("帮收记录不符合预期: %+v", h)
+	}
+	w := byAction["water"]
+	if w.PlotIndex != 1 || w.CropID != "carrot" || w.CropName == "" || w.Qty != 0 {
+		t.Fatalf("帮浇记录不符合预期: %+v", w)
+	}
+	one, _ := svc.FarmAidRecords(ctx, target.ID, 1)
+	if len(one.Items) != 1 {
+		t.Fatalf("limit=1 应只返回 1 条，实际 %d", len(one.Items))
+	}
+
+	// 守夜 buff 在 /farm 与 /farms/{id} 的农场视图里都要可见。
+	farm := NewFarmService(st, catalog, events.NewBus(), FarmOptions{}, nil)
+	farm.SetStage2Config(svc.cfg)
+	snap, err := farm.Snapshot(ctx, target.ID)
+	if err != nil || snap.Guard == nil {
+		t.Fatalf("自己的农场应返回守夜 buff: view=%+v err=%v", snap, err)
+	}
+	if !snap.Guard.Active || snap.Guard.DurationSeconds != 7200 || snap.Guard.StealBlockChance != 0.5 || snap.Guard.RemainingSeconds <= 0 {
+		t.Fatalf("守夜字段不符合契约: %+v", snap.Guard)
+	}
+	visit, err := farm.Visit(ctx, leader.ID, target.ID)
+	if err != nil || visit.Guard == nil || !visit.Guard.Active {
+		t.Fatalf("拜访农场应返回守夜 buff: view=%+v err=%v", visit, err)
+	}
+	// 过期后不再下发。
+	farm.now = func() time.Time { return time.Now().Add(3 * time.Hour) }
+	expired, err := farm.Snapshot(ctx, target.ID)
+	if err != nil || expired.Guard != nil {
+		t.Fatalf("守夜过期后不应返回 guard: view=%+v err=%v", expired, err)
 	}
 }
 

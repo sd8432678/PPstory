@@ -77,6 +77,8 @@ type FarmView struct {
 	Plots      []OwnerPlotView `json:"plots"`
 	Inventory  []InventoryItem `json:"inventory"`
 	ServerTime int64           `json:"server_time"`
+	// Guard 守夜 buff；未开启阶段 2 或无有效守夜时省略。
+	Guard *TribeGuardView `json:"guard,omitempty"`
 }
 
 // VisitView 他人农场快照。
@@ -84,6 +86,7 @@ type VisitView struct {
 	Player     PlayerView      `json:"player"`
 	Plots      []VisitPlotView `json:"plots"`
 	ServerTime int64           `json:"server_time"`
+	Guard      *TribeGuardView `json:"guard,omitempty"`
 }
 
 // OrderItemView 订单条目视图。

@@ -2,8 +2,10 @@ package memory
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
+	"sort"
 
 	"github.com/ppstory/server/internal/domain"
 	"github.com/ppstory/server/internal/platform/idgen"
@@ -170,7 +172,7 @@ func (s *Store) SettleTribeAid(ctx context.Context, req domain.TribeAidSettleReq
 		s.aidLogs = append(s.aidLogs, domain.TribeAidLog{
 			ID: idgen.New("aid"), TribeID: req.TribeID, HelperID: req.HelperID, TargetID: req.TargetID,
 			Action: req.Action, PlotIndex: req.PlotIndex, DayStartAt: req.DayStartAt,
-			Payload: fmt.Sprintf(`{"reduction_seconds":%d}`, res.TimeReductionSec), CreatedAt: nowMs,
+			Payload: fmt.Sprintf(`{"crop_id":%q,"reduction_seconds":%d}`, plot.CropID, res.TimeReductionSec), CreatedAt: nowMs,
 		})
 	}
 	if t, ok := s.tribes[req.TribeID]; ok && req.TP > 0 {
@@ -216,6 +218,40 @@ func (s *Store) ListTribeAidLogs(ctx context.Context, tribeID int64, dayStartAt 
 		if l.TribeID == tribeID && l.DayStartAt == dayStartAt {
 			out = append(out, l)
 		}
+	}
+	return out, nil
+}
+
+func (s *Store) ListTribeAidRecords(ctx context.Context, targetID string, limit int) ([]domain.TribeAidRecord, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]domain.TribeAidRecord, 0)
+	for _, l := range s.aidLogs {
+		if l.TargetID != targetID || (l.Action != "harvest" && l.Action != "water") {
+			continue
+		}
+		r := domain.TribeAidRecord{
+			ID: l.ID, Action: l.Action, HelperID: l.HelperID, PlotIndex: l.PlotIndex, CreatedAt: l.CreatedAt,
+		}
+		if a, ok := s.accounts[l.HelperID]; ok {
+			r.HelperName = a.Nickname
+		}
+		var p struct {
+			CropID string `json:"crop_id"`
+			Qty    int64  `json:"qty"`
+		}
+		_ = json.Unmarshal([]byte(l.Payload), &p)
+		r.CropID, r.Qty = p.CropID, p.Qty
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CreatedAt == out[j].CreatedAt {
+			return out[i].ID > out[j].ID
+		}
+		return out[i].CreatedAt > out[j].CreatedAt
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
 	}
 	return out, nil
 }

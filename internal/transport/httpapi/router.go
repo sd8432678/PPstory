@@ -107,6 +107,7 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("GET /api/v1/tribes", auth(a.tribeList))
 		mux.Handle("GET /api/v1/tribe/members", auth(a.tribeMembers))
 		mux.Handle("GET /api/v1/tribe/aid", auth(a.tribeAid))
+		mux.Handle("GET /api/v1/farms/me/aid-records", auth(a.farmAidRecords))
 		mux.Handle("POST /api/v1/tribe/aid/harvest", idemAuth(a.tribeAidHarvest))
 		mux.Handle("POST /api/v1/tribe/aid/water", idemAuth(a.tribeAidWater))
 		mux.Handle("POST /api/v1/tribe/aid/guard", idemAuth(a.tribeAidGuard))

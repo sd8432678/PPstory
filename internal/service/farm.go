@@ -85,7 +85,14 @@ func (s *FarmService) Snapshot(ctx context.Context, accountID string) (*FarmView
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
-	return s.buildFarm(acct, s.now().UnixMilli()), nil
+	nowMs := s.now().UnixMilli()
+	view := s.buildFarm(acct, nowMs)
+	guard, err := s.guardView(ctx, accountID, nowMs)
+	if err != nil {
+		return nil, err
+	}
+	view.Guard = guard
+	return view, nil
 }
 
 // Inventory 返回仓库列表。
@@ -359,7 +366,40 @@ func (s *FarmService) Visit(ctx context.Context, viewerID, targetID string) (*Vi
 		}
 		view.Plots = append(view.Plots, item)
 	}
+	guard, err := s.guardView(ctx, targetID, nowMs)
+	if err != nil {
+		return nil, err
+	}
+	view.Guard = guard
 	return view, nil
+}
+
+// guardView 读取并格式化目标当前守夜 buff；无阶段 2 配置、无记录或已过期时返回 nil。
+func (s *FarmService) guardView(ctx context.Context, targetID string, nowMs int64) (*TribeGuardView, error) {
+	if s.stage2 == nil {
+		return nil, nil
+	}
+	g, err := s.store.GetTribeGuard(ctx, targetID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if g.ExpiresAt <= nowMs {
+		return nil, nil
+	}
+	remain := (g.ExpiresAt - nowMs + 999) / 1000
+	if remain < 0 {
+		remain = 0
+	}
+	return &TribeGuardView{
+		Active:           true,
+		ExpiresAt:        g.ExpiresAt,
+		RemainingSeconds: remain,
+		DurationSeconds:  s.stage2.Aid.Guard.DurationSeconds,
+		StealBlockChance: s.stage2.Aid.Guard.StealBlockChance,
+	}, nil
 }
 
 // Steal 偷菜：客户端只上报目标地块，数量与归属全部由服务端裁决。

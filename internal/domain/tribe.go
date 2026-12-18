@@ -48,6 +48,18 @@ type TribeAidLog struct {
 	CreatedAt  int64
 }
 
+// TribeAidRecord 被帮助记录（只读），用于农场页展示帮收/帮浇明细。
+type TribeAidRecord struct {
+	ID         string
+	Action     string // harvest | water
+	HelperID   string
+	HelperName string
+	PlotIndex  int
+	CropID     string
+	Qty        int64
+	CreatedAt  int64
+}
+
 // TribeGuard 守夜 buff。同一目标只保留一条，重复守夜刷新到期时间。
 type TribeGuard struct {
 	TargetID  string

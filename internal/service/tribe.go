@@ -893,6 +893,50 @@ func (s *TribeService) syncTribeLevel(ctx context.Context, tribeID int64) {
 	}
 }
 
+// FarmAidRecordView 被帮助记录条目。
+type FarmAidRecordView struct {
+	ID              string `json:"id"`
+	Action          string `json:"action"`
+	HelperAccountID string `json:"helper_account_id"`
+	HelperName      string `json:"helper_name"`
+	PlotIndex       int    `json:"plot_index"`
+	CropID          string `json:"crop_id"`
+	CropName        string `json:"crop_name"`
+	Qty             int64  `json:"qty"`
+	CreatedAt       int64  `json:"created_at"`
+}
+
+// FarmAidRecordsView 被帮助记录列表。
+type FarmAidRecordsView struct {
+	Items []FarmAidRecordView `json:"items"`
+}
+
+// FarmAidRecords 读取自己被帮收/帮浇的记录，按时间倒序。
+func (s *TribeService) FarmAidRecords(ctx context.Context, accountID string, limit int) (*FarmAidRecordsView, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	records, err := s.store.ListTribeAidRecords(ctx, accountID, limit)
+	if err != nil {
+		return nil, mapStoreErr(err)
+	}
+	out := &FarmAidRecordsView{Items: make([]FarmAidRecordView, 0, len(records))}
+	for _, r := range records {
+		item := FarmAidRecordView{
+			ID: r.ID, Action: r.Action, HelperAccountID: r.HelperID, HelperName: r.HelperName,
+			PlotIndex: r.PlotIndex, CropID: r.CropID, Qty: r.Qty, CreatedAt: r.CreatedAt,
+		}
+		if def, ok := s.catalog.Crop(r.CropID); ok {
+			item.CropName = def.Name
+		}
+		out.Items = append(out.Items, item)
+	}
+	return out, nil
+}
+
 // HarvestAid 帮收：目标地块成熟时，帮助者获得 floor(剩余产量 × helperRewardRate)，主人不减产。
 func (s *TribeService) HarvestAid(ctx context.Context, accountID, targetID string, plotIndex int) (*TribeAidResultView, error) {
 	return s.settleAid(ctx, accountID, targetID, "harvest", plotIndex)
