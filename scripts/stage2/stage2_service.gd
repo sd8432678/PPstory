@@ -301,6 +301,19 @@ func fetch_warehouse() -> Dictionary:
 		data["forbidden_items"] = DEFAULT_FORBIDDEN_ITEMS.duplicate()
 	else:
 		data["forbidden_items"] = data["forbidden_items"].duplicate()
+	# 服务端 my_inventory 是完整背包（含种子等不可存物品）；仓库仅可存作物，
+	# 过滤掉种子与 forbidden_items，避免页面给出必然返回 2127 的存入按钮。
+	var forbidden: Array = data["forbidden_items"]
+	var storeable: Array = []
+	for item_any in data["my_inventory"]:
+		if typeof(item_any) != TYPE_DICTIONARY:
+			continue
+		var item: Dictionary = (item_any as Dictionary).duplicate(true)
+		var item_id := str(item.get("item_id", ""))
+		if item_id == "" or item_id.ends_with("_seed") or forbidden.has(item_id):
+			continue
+		storeable.append(item)
+	data["my_inventory"] = storeable
 	result["data"] = data
 	return result
 

@@ -126,7 +126,7 @@ func _make_target_card(target: Dictionary, daily: Dictionary, active: bool) -> P
 	if guard_active:
 		var guard_label := Stage2Ui.label("", &"RowNote", 12, Stage2Ui.GREEN)
 		head.add_child(guard_label)
-		_add_countdown(guard_label, int(guard.get("expires_at", 0)), "守夜中 · 剩 ", "", "守夜已到期")
+		_add_countdown(guard_label, int(guard.get("expires_at", 0)), "守夜中 · ", "", "守夜已到期")
 	else:
 		head.add_child(Stage2Ui.label("未守夜", &"RowNote", 12, Stage2Ui.MUTED))
 	head.add_child(Stage2Ui.spacer())
@@ -187,7 +187,7 @@ func _make_target_card(target: Dictionary, daily: Dictionary, active: bool) -> P
 			var row := Stage2Ui.hbox(8)
 			var status_label := Stage2Ui.label("", &"", 14, Stage2Ui.DARK)
 			var suffix := "（今日已浇水）" if watered else ""
-			var prefix := "地块 #%d · %s · 生长中 · 剩 " % [plot_index + 1, crop_name]
+			var prefix := "地块 #%d · %s · 生长中 · " % [plot_index + 1, crop_name]
 			var expired_text := "地块 #%d · %s · 已成熟" % [plot_index + 1, crop_name]
 			row.add_child(status_label)
 			_add_countdown(status_label, int(plot.get("ripe_at", 0)), prefix, suffix, expired_text)

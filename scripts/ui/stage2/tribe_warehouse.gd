@@ -66,7 +66,7 @@ func refresh() -> void:
 	cap_box.add_child(cap_head)
 	cap_box.add_child(Stage2Ui.progress_bar(float(used), float(maxi(capacity, 1)), 420.0))
 	cap_box.add_child(Stage2Ui.wrapped_label(
-		"部落 Lv.%d · 仅可存取作物，兵种禁止存入；存取日志保留 7 天（可追溯到人）。" % int(data.get("tribe_level", 1)),
+		"部落 Lv.%d · 仅可存取作物（种子、兵种等不可存入）；存取日志保留 7 天（可追溯到人）。" % int(data.get("tribe_level", 1)),
 		&"RowNote", 12, Stage2Ui.MUTED
 	))
 	capacity_card.add_child(cap_box)
