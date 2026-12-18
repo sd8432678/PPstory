@@ -1,5 +1,5 @@
 {
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "阶段 2（部落互助）数值配置。与 stage3_config.json 同构；阶段 1 不读取本文件，本文件不覆盖 mvp_config.json 0.5.2 的任何字段。0.2.0 按服务端评审改了守夜语义与订单份额命名。",
   "timeUnit": "second",
   "currencyUnit": "coin",
@@ -73,14 +73,14 @@
   },
   "contribution": {
     "sources": {
-      "harvestAid": 10,
+      "harvestAid": 15,
       "waterAid": 10,
       "guardAid": 15,
       "tribeOrderComplete": 100,
-      "memberDailyFirstLogin": 5
+      "memberDailyFirstLogin": 10
     },
     "formula": "TP 为部落累计值，只增不减；成员退出不扣 TP",
-    "note": "5 人满活跃约 200 TP/天，Lv5 门槛 6000 对应约 30 天"
+    "note": "5 人满活跃：Lv1 约 138 TP/天、Lv2 约 193、Lv3 约 223；Lv2 门槛 400 对应创建后第 3 天，Lv3 门槛 1200 对应第 7 天"
   },
   "aid": {
     "harvest": {
@@ -90,7 +90,9 @@
       "ownerLossRate": 0.0,
       "xp": 4,
       "singleCooldownSeconds": 0,
-      "note": "帮助者按该地块本次产量的 10% 取整拿作物，主人全额收，不扣任何东西"
+      "note": "产生 1 单位作物所需的最小红利；作物产量 3–8，floor(产量×10%) 恒为 0，故设下限 1。主人全额收，不扣任何东西",
+      "helperRewardMinQty": 1,
+      "rewardFormula": "max(helperRewardMinQty, floor(yield * helperRewardRate))"
     },
     "water": {
       "targetState": "growing_plot",

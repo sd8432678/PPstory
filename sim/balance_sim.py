@@ -516,8 +516,24 @@ def s2_impact(seeds=9):
             o_val = (p.order_income - prev_o) / max(1, p.orders_filled - prev_p)
             prev_o, prev_p = p.order_income, p.orders_filled
             rows[d].append((r["level"], r["plots"], r["income"], o_val))
-    lv = S2["tribe"]["levels"][-1]
     members, week = 5, S2["tribeOrders"]["perWeek"]
+    lv = S2["tribe"]["levels"][-1]
+    # 按 TP 累计推部落等级（5 人满活跃，D4 建会）
+    src = S2["contribution"]["sources"]
+    thr = [x["contributionPoints"] for x in S2["tribe"]["levels"]]
+    tp, tlvl = 0, 1
+    tribe_lv_by_day = {}
+    for d in range(1, 15):
+        cur = S2["tribe"]["levels"][tlvl - 1]
+        if d >= 4:
+            tp += (cur["harvestAidPerDay"] * src["harvestAid"]
+                   + cur["waterAidPerDay"] * src["waterAid"]
+                   + cur["guardAidPerDay"] * src["guardAid"]
+                   + members * src["memberDailyFirstLogin"]
+                   + cur["tribeOrdersPerWeek"] * src["tribeOrderComplete"] / 7)
+        while tlvl < 5 and tp >= thr[tlvl]:
+            tlvl += 1
+        tribe_lv_by_day[d] = tlvl
     print("\n== 表 M 阶段 2 互助对收入的影响（5 人部落，全员满次数） ==")
     print(f"{'天':>3}{'等级':>4}{'地块':>5}{'基准收入':>9}{'帮收':>7}{'帮浇':>7}{'部落订单':>9}{'合计':>8}{'占比':>7}")
     for d in (1, 3, 7, 10, 14):
@@ -525,8 +541,11 @@ def s2_impact(seeds=9):
         plots = round(_st.median(x[1] for x in rows[d]))
         inc = _st.mean(x[2] for x in rows[d])
         c = _top_crop(lvl)
-        harvest = lv["harvestAidPerDay"] * S2["aid"]["harvest"]["helperRewardRate"] * c.price * c.yield_
-        water = lv["waterAidPerDay"] * S2["aid"]["water"]["timeReductionRate"] * (inc / max(plots, 1))
+        tlv = S2["tribe"]["levels"][tribe_lv_by_day[d] - 1]
+        qty = max(S2["aid"]["harvest"].get("helperRewardMinQty", 1),
+                  int(c.yield_ * S2["aid"]["harvest"]["helperRewardRate"]))
+        harvest = tlv["harvestAidPerDay"] * qty * c.price
+        water = tlv["waterAidPerDay"] * S2["aid"]["water"]["timeReductionRate"] * (inc / max(plots, 1))
         req = S2["tribeOrders"]["requirement"]
         pool = sorted([x for x in CROPS if x.lv <= lvl], key=lambda x: -x.price)[:3]
         vals = []
@@ -537,7 +556,7 @@ def s2_impact(seeds=9):
         orders = 0.0 if d < 4 else week / 7 * _st.mean(vals) / members
         total = harvest + water + orders
         print(f"{d:>3}{lvl:>4}{plots:>5}{inc:>9,.0f}{harvest:>7,.0f}{water:>7,.0f}{orders:>9,.0f}{total:>8,.0f}{total/inc:>7.1%}")
-    print(f"（帮收按当日最高解锁作物的单块封盘价值 × 10% × 次数；帮浇按次数 × 10% × 单地块日均收入；"
+    print(f"（帮收按 max(1, floor(产量×10%)) 单位 × 当日最高解锁作物售价 × 当日次数；帮浇按次数 × 10% × 单地块日均收入；"
           f"部落订单按每 {week} 单、2.2 倍、5 人分摊）")
     print(f"互助 XP 日上限 {S2['aid']['dailyXpCap']}，满 14 天累计上限 {S2['aid']['dailyXpCap']*14} XP")
 
