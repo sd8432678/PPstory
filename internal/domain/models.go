@@ -159,8 +159,10 @@ type Account struct {
 	LastRefillPoint int64
 	// LastLoginAt 最近登录时间（epoch 秒），邻居推荐的活跃度依据，服务端权威。
 	LastLoginAt int64
-	CreatedAt   int64
-	UpdatedAt   int64
+	// IsNPC NPC 农场：配置驱动的固定账号，不走新手保护，周期恢复作物，推荐排序永远排在真实玩家之后。
+	IsNPC     bool
+	CreatedAt int64
+	UpdatedAt int64
 }
 
 // StealRecord 偷菜流水。thief_id + cycle_key 唯一，保证同一地块同一茬只能偷一次。
@@ -208,6 +210,7 @@ type NeighborCandidate struct {
 	Nickname     string
 	Level        int
 	PlotCount    int
+	IsNPC        bool
 	CreatedAt    int64
 	LastLoginAt  int64 // epoch 秒
 	LastStolenAt int64 // 我上次偷他的毫秒时间戳，0 表示从未偷过

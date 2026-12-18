@@ -26,6 +26,8 @@ type Tx interface {
 	AddStealRecord(ctx context.Context, rec *domain.StealRecord) error
 	// TouchNeighborPair 记录“某玩家上次偷某目标”的时间，供邻居推荐新鲜度因子使用。
 	TouchNeighborPair(ctx context.Context, playerID, targetID string, at int64) error
+	// CountStealsByVictim 统计某目标从 sinceMs 起被偷成功次数，用于 NPC 农场的每日上限。
+	CountStealsByVictim(ctx context.Context, victimID string, sinceMs int64) (int, error)
 }
 
 // Store 账号聚合与偷菜流水的持久化接口。

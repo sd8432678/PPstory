@@ -385,6 +385,16 @@ func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotI
 		if plotIndex < 0 || plotIndex >= len(victim.Plots) {
 			return NotFound("地块不存在")
 		}
+		// NPC 农场是低 DAU 兜底，但仍遵守每日被偷上限，避免被无限刷。
+		if victim.IsNPC {
+			stolen, err := tx.CountStealsByVictim(ctx, victimID, s.neighborDayStart(now).UnixMilli())
+			if err != nil {
+				return err
+			}
+			if stolen >= s.opts.Neighbors.DailyStolenMax {
+				return Conflict("这个农场今天已经被偷满了，明天再来")
+			}
+		}
 		plot := &victim.Plots[plotIndex]
 		if effectiveState(*plot, nowMs) != domain.PlotStateRipe {
 			return Conflict("这块地还没有成熟")

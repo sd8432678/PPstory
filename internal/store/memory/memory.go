@@ -81,7 +81,7 @@ func (s *Store) ListNeighborCandidates(ctx context.Context, viewerID string, f d
 		if a.ID == viewerID {
 			continue
 		}
-		if a.CreatedAt > f.NowMs-f.MinAccountAgeSeconds*1000 {
+		if !a.IsNPC && a.CreatedAt > f.NowMs-f.MinAccountAgeSeconds*1000 {
 			continue
 		}
 		if a.LastLoginAt*1000 < f.NowMs-f.LastLoginWithinSeconds*1000 {
@@ -97,7 +97,7 @@ func (s *Store) ListNeighborCandidates(ctx context.Context, viewerID string, f d
 			continue
 		}
 		c := domain.NeighborCandidate{
-			ID: a.ID, Nickname: a.Nickname, Level: a.Level, PlotCount: a.PlotCount,
+			ID: a.ID, Nickname: a.Nickname, Level: a.Level, PlotCount: a.PlotCount, IsNPC: a.IsNPC,
 			CreatedAt: a.CreatedAt, LastLoginAt: a.LastLoginAt,
 			LastStolenAt: s.neighborRel[neighborKey(viewerID, a.ID)], StolenToday: stolenToday,
 			StealableQty: make(map[string]int),
@@ -235,6 +235,21 @@ func (t *txn) AddStealRecord(ctx context.Context, rec *domain.StealRecord) error
 func (t *txn) TouchNeighborPair(ctx context.Context, playerID, targetID string, at int64) error {
 	t.pairs = append(t.pairs, pairTouch{playerID: playerID, targetID: targetID, at: at})
 	return nil
+}
+
+func (t *txn) CountStealsByVictim(ctx context.Context, victimID string, sinceMs int64) (int, error) {
+	n := 0
+	for _, r := range t.store.steals {
+		if r.VictimID == victimID && r.CreatedAt >= sinceMs {
+			n++
+		}
+	}
+	for _, r := range t.records {
+		if r.VictimID == victimID && r.CreatedAt >= sinceMs {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func stealKey(thiefID, cycleKey string) string {

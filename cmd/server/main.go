@@ -142,6 +142,16 @@ func run(configPath string, logger *slog.Logger) error {
 		Neighbors:     neighborOptions(cfg.Social.Neighbors, refreshLoc),
 	}, cooldown)
 
+	// NPC 农场：低 DAU 时的可偷兜底。启动即对齐，运行期按配置周期恢复作物。
+	npcSvc := service.NewNPCService(st, catalog, service.NPCOptions{
+		Respawn:  time.Duration(cfg.Theft.NPCRespawnSeconds) * time.Second,
+		MaxPlots: cfg.Game.MaxPlots,
+		Farms:    npcFarmOptions(cfg.Theft.NPCFarms),
+	})
+	if err := npcSvc.Ensure(ctx); err != nil {
+		logger.Error("NPC 农场初始化失败（不影响启动，下个恢复周期重试）", "err", err)
+	}
+
 	hub := ws.NewHub(logger, cfg.HTTP.WebSocketPushQueueSize, cfg.HTTP.AllowedOrigins, presence, instanceID)
 	router := httpapi.NewRouter(httpapi.Deps{
 		Auth:             authSvc,
@@ -170,6 +180,7 @@ func run(configPath string, logger *slog.Logger) error {
 	}
 
 	go hub.Run(ctx, bus)
+	go npcSvc.Run(ctx)
 
 	serveErr := make(chan error, 1)
 	go func() {
@@ -194,6 +205,19 @@ func run(configPath string, logger *slog.Logger) error {
 	hub.Shutdown()
 	logger.Info("服务已停止")
 	return nil
+}
+
+// npcFarmOptions 把配置映射为服务层 NPC 农场定义。
+func npcFarmOptions(farms []config.NPCFarm) []service.NPCFarmDef {
+	out := make([]service.NPCFarmDef, 0, len(farms))
+	for _, farm := range farms {
+		plots := make([]service.NPCPlotDef, 0, len(farm.Plots))
+		for _, plot := range farm.Plots {
+			plots = append(plots, service.NPCPlotDef{Index: plot.Index, CropID: plot.CropID, YieldTotal: plot.YieldTotal})
+		}
+		out = append(out, service.NPCFarmDef{Key: farm.Key, Nickname: farm.Nickname, Level: farm.Level, Plots: plots})
+	}
+	return out
 }
 
 // neighborOptions 把配置映射为服务层参数（服务层不直接依赖 config 包）。

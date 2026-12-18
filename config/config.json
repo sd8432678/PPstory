@@ -162,6 +162,82 @@
       ]
     }
   },
+  "theft": {
+    "npcRespawnSeconds": 1800,
+    "npcFarms": [
+      {
+        "key": "npc_zhang",
+        "nickname": "老张的农场",
+        "level": 3,
+        "plots": [
+          {
+            "index": 0,
+            "cropId": "wheat",
+            "yieldTotal": 30
+          },
+          {
+            "index": 1,
+            "cropId": "carrot",
+            "yieldTotal": 20
+          }
+        ]
+      },
+      {
+        "key": "npc_man",
+        "nickname": "小满的果园",
+        "level": 6,
+        "plots": [
+          {
+            "index": 0,
+            "cropId": "wheat",
+            "yieldTotal": 30
+          },
+          {
+            "index": 1,
+            "cropId": "carrot",
+            "yieldTotal": 20
+          },
+          {
+            "index": 2,
+            "cropId": "potato",
+            "yieldTotal": 15
+          },
+          {
+            "index": 3,
+            "cropId": "corn",
+            "yieldTotal": 12
+          }
+        ]
+      },
+      {
+        "key": "npc_fu",
+        "nickname": "阿福的菜地",
+        "level": 12,
+        "plots": [
+          {
+            "index": 0,
+            "cropId": "wheat",
+            "yieldTotal": 30
+          },
+          {
+            "index": 1,
+            "cropId": "tomato",
+            "yieldTotal": 10
+          },
+          {
+            "index": 2,
+            "cropId": "pumpkin",
+            "yieldTotal": 9
+          },
+          {
+            "index": 3,
+            "cropId": "potato",
+            "yieldTotal": 15
+          }
+        ]
+      }
+    ]
+  },
   "game": {
     "initial_coins": 200,
     "initial_plots": 6,

@@ -226,9 +226,14 @@ func (s *FarmService) scoreNeighbors(viewer *domain.Account, cands []domain.Neig
 			Score:               math.Round(score*10000) / 10000,
 			Tier:                tier,
 			LastLoginAt:         c.LastLoginAt,
+			NPC:                 c.IsNPC,
 		})
 	}
 	sort.SliceStable(views, func(i, j int) bool {
+		// 真实玩家永远排在 NPC 之前；NPC 只在真实候选不足时补足。
+		if views[i].NPC != views[j].NPC {
+			return !views[i].NPC
+		}
 		if diff := views[i].Score - views[j].Score; diff > 1e-9 || diff < -1e-9 {
 			return diff > 0
 		}

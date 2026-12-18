@@ -1,6 +1,6 @@
 # 订单过期 staging 与多实例联调环境
 
-更新时间：2026-12-18（服务端 0.4.8，策划 0.5.2 口径）
+更新时间：2026-12-18（服务端 0.5.2，对应策划 0.5.2 口径）
 
 ## 1. 地址与隔离
 
@@ -27,6 +27,7 @@ staging 配置（`/etc/ppstory/config-staging.json`，只改这一段，线上�
 
 - 订单 120 秒到期；到期即移除槽位，**不立即补单**；
 - 刷新点改成每小时整点，只为让“下一个刷新点补满”能在 1 小时内观察到；线上仍是 `[0,6,12,18]`，代码同一份、按配置执行；
+- NPC 农场恢复周期改成 60 秒（线上 1800 秒），方便一次用例内看到 `stolen_qty` 归零、作物重回成熟；
 - 到期前 60 秒进入倒计时（`expiring_soon=true`）；
 - 新手首单（`expires_at=0`）不参与 TTL 与刷新，过期用例看其余 2 张普通单。
 
@@ -64,7 +65,7 @@ curl -s $BASE/api/v1/profile -H "Authorization: Bearer $TOKEN"
 curl -s $BASE/api/v1/inventory -H "Authorization: Bearer $TOKEN"
 ```
 
-服务端已用 `e2e_052_*` 账号完整跑过一遍（结果见 `docs/deployment.md` 0.4.8 记录）：
+服务端已用 `e2e_052_*` 账号完整跑过一遍（结果见 `docs/deployment.md` 0.5.2 记录）：
 `t0` 3 张、`remain=119` → 65 秒后 `expiring_soon=true/remain=54` → 130 秒后只剩首单 → 把 `order_slot_state.last_refill_point` 回拨到上一个刷新点后补回 3 张、重复读取仍 3 张，`last_refill_point` 落库为刷新点整点。
 
 > 回拨 `last_refill_point` 是运维验证手段，不开放给客户端；测试请按“整点前建号 + 等整点”的方式观察。
@@ -86,6 +87,6 @@ curl -s $BASE/api/v1/inventory -H "Authorization: Bearer $TOKEN"
 ## 5. 恢复 / 关闭
 
 - staging 只读独立库，随时可重启：`systemctl restart ppstory-server-staging`；
-- 想把 staging 恢复成“刚部署”的状态（清空测试数据）：从生产备份导入 `ppstory_staging` 后重跑 `0011_neighbors_order_slots.sql`；
+- 想把 staging 恢复成“刚部署”的状态（清空测试数据）：从生产备份导入 `ppstory_staging` 后重跑 `0011_neighbors_order_slots.sql`、`0012_npc_farms.sql`；
 - 不需要短 TTL 时：`systemctl stop ppstory-server-staging` 即可，生产 8080/8081 不受影响；
-- staging 配置备份在 `/etc/ppstory/config-staging.json.0.4.7.bak`，二进制回滚用 `/opt/ppstory/bin/ppstory-server-0.4.7`。
+- staging 配置备份在 `/etc/ppstory/config-staging.json.0.4.8.bak`，二进制回滚用 `/opt/ppstory/bin/ppstory-server-0.4.8` 或 `ppstory-server-0.4.7`。

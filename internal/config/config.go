@@ -21,7 +21,31 @@ type Config struct {
 	Redis   Redis   `json:"redis"`
 	Orders  Orders  `json:"orders"`
 	Social  Social  `json:"social"`
+	Theft   Theft   `json:"theft"`
 	Game    Game    `json:"game"`
+}
+
+// Theft 偷菜兜底配置：低 DAU 时用 NPC 农场保证玩家一进游戏就有可偷对象。
+// NPC 是配置驱动的真实账号（真实地块、真实结算），只是不进新手保护、周期恢复作物。
+type Theft struct {
+	// NPCRespawnSeconds 作物恢复周期，到期把配置里的地块重置为成熟满产。
+	NPCRespawnSeconds int       `json:"npcRespawnSeconds"`
+	NPCFarms          []NPCFarm `json:"npcFarms"`
+}
+
+// NPCFarm 一个 NPC 农场。key 固定，转成 device_id = "npc_<key>"，重启不会重复建号。
+type NPCFarm struct {
+	Key      string    `json:"key"`
+	Nickname string    `json:"nickname"`
+	Level    int       `json:"level"`
+	Plots    []NPCPlot `json:"plots"`
+}
+
+// NPCPlot NPC 地块模板。index 从 0 开始，YieldTotal 是封盘产量（决定可偷几份）。
+type NPCPlot struct {
+	Index      int    `json:"index"`
+	CropID     string `json:"cropId"`
+	YieldTotal int    `json:"yieldTotal"`
 }
 
 // Orders 订单生命周期与生成配置（策划 0.5.2 定稿）。
@@ -339,6 +363,9 @@ func (c *Config) applyDefaults() {
 	if c.Social.Neighbors.CandidateFilter.DailyStolenMax <= 0 {
 		c.Social.Neighbors.CandidateFilter.DailyStolenMax = 3
 	}
+	if c.Theft.NPCRespawnSeconds <= 0 {
+		c.Theft.NPCRespawnSeconds = 1800
+	}
 	if len(c.Game.Tutorial.Steps) == 0 {
 		c.Game.Tutorial = defaultTutorial()
 	}
@@ -391,6 +418,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.validateNeighbors(); err != nil {
+		return err
+	}
+	if err := c.validateTheft(); err != nil {
 		return err
 	}
 	if err := validateTutorial(c.Game.Tutorial, c.Game.Crops, c.Game.Levels); err != nil {
@@ -538,6 +568,59 @@ func (c *Config) validateOrders() error {
 		}
 		if first.PersistentUntilTutorialStep < 0 || first.PersistentUntilTutorialStep > len(c.Game.Tutorial.Steps) {
 			return fmt.Errorf("orders.firstOrder.persistentUntilTutorialStep 必须在 0..%d", len(c.Game.Tutorial.Steps))
+		}
+	}
+	return nil
+}
+
+// validateTheft 校验 NPC 农场模板。配置写错宁可启动失败，也不要在线上生成一个空农场。
+func (c *Config) validateTheft() error {
+	cropByID := make(map[string]domain.CropDef, len(c.Game.Crops))
+	for _, crop := range c.Game.Crops {
+		cropByID[crop.ID] = crop
+	}
+	seenKey := make(map[string]struct{}, len(c.Theft.NPCFarms))
+	for _, farm := range c.Theft.NPCFarms {
+		if farm.Key == "" {
+			return errors.New("theft.npcFarms 存在空 key")
+		}
+		for _, r := range farm.Key {
+			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '_' {
+				return fmt.Errorf("theft.npcFarms.key 只允许小写字母/数字/下划线: %s", farm.Key)
+			}
+		}
+		if _, dup := seenKey[farm.Key]; dup {
+			return fmt.Errorf("theft.npcFarms.key 重复: %s", farm.Key)
+		}
+		seenKey[farm.Key] = struct{}{}
+		if farm.Nickname == "" {
+			return fmt.Errorf("NPC 农场 %s 缺少可读名称", farm.Key)
+		}
+		if farm.Level < 1 || farm.Level > len(c.Game.Levels) {
+			return fmt.Errorf("NPC 农场 %s 的 level 必须在 1..%d", farm.Key, len(c.Game.Levels))
+		}
+		if len(farm.Plots) == 0 {
+			return fmt.Errorf("NPC 农场 %s 至少要有 1 块地", farm.Key)
+		}
+		seenPlot := make(map[int]struct{}, len(farm.Plots))
+		for _, plot := range farm.Plots {
+			if plot.Index < 0 || plot.Index >= c.Game.MaxPlots {
+				return fmt.Errorf("NPC 农场 %s 的地块下标越界: %d", farm.Key, plot.Index)
+			}
+			if _, dup := seenPlot[plot.Index]; dup {
+				return fmt.Errorf("NPC 农场 %s 的地块下标重复: %d", farm.Key, plot.Index)
+			}
+			seenPlot[plot.Index] = struct{}{}
+			crop, ok := cropByID[plot.CropID]
+			if !ok {
+				return fmt.Errorf("NPC 农场 %s 引用了不存在的作物: %s", farm.Key, plot.CropID)
+			}
+			if plot.YieldTotal <= 0 {
+				return fmt.Errorf("NPC 农场 %s 的作物产量必须大于 0", farm.Key)
+			}
+			if crop.UnlockLevel > farm.Level {
+				return fmt.Errorf("NPC 农场 %s 等级 %d 种不了未解锁作物 %s", farm.Key, farm.Level, plot.CropID)
+			}
 		}
 	}
 	return nil

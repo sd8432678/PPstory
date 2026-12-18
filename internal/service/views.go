@@ -29,6 +29,8 @@ type NeighborView struct {
 	// Tier 本次结果使用的 fallback 级别，0 表示基础过滤。
 	Tier        int   `json:"tier"`
 	LastLoginAt int64 `json:"last_login_at"`
+	// NPC NPC 农场（低 DAU 兜底），客户端可加标识；排序永远在真实玩家之后。
+	NPC bool `json:"npc"`
 }
 
 // InventoryItem 仓库条目，带展示名，客户端无需再查表。

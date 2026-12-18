@@ -58,6 +58,10 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 	if deviceID == "" {
 		return nil, "", 0, false, 0, InvalidParam("device_id 不能为空")
 	}
+	// NPC 农场用可预测的 device_id，禁止客户端用游客登录接管。
+	if strings.HasPrefix(deviceID, "npc_") {
+		return nil, "", 0, false, 0, Forbidden("该设备号不可用")
+	}
 	nickname = strings.TrimSpace(nickname)
 	if n := len([]rune(nickname)); n > 16 {
 		return nil, "", 0, false, 0, InvalidParam("昵称不能超过 16 个字符")
@@ -101,7 +105,9 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 	if err != nil {
 		return nil, "", 0, false, 0, err
 	}
-
+	if acct.IsNPC {
+		return nil, "", 0, false, 0, Forbidden("该设备号不可用")
+	}
 	// 登录即刷新 last_login_at（邻居推荐活跃度的服务端权威来源），同时按累计 XP 校正等级。
 	if err := s.store.Update(ctx, func(tx store.Tx) error {
 		a, err := tx.Account(ctx, acct.ID)

@@ -406,3 +406,48 @@ t+130s    total=1（只剩首单），普通单直接消失      ← 到期移�
 8. 跨实例写路径：8081 播种 → 8080 读到 `growing`；8081 收获 → 8080 出售；8081 解锁第 7 块 → 8080 复查 `unlocked=true`；8081 交付首单 → 金币 +58 / 经验 +7，`orders` 保留 3 张 open。
 
 回滚：二进制 `backups/ppstory-server.prev_0.4.7_2026-12-18_0831`（即 `/opt/ppstory/bin/ppstory-server-0.4.7`），配置 `/etc/ppstory/config*.json.0.4.7.bak`。0011 全是加列/建表，旧二进制不读新列；`accounts.last_refill_at` 在 0.4.8 里仍同步写入，回滚后不会立刻补单。
+
+## 14. 0.5.2 部署记录（2026-12-18 08:43）——NPC 农场 + 版本号统一
+
+**版本口径统一**：之前二进制自报 0.4.8、文档写“按策划 0.5.2 落地”，测试与客户端对不上。从本版起二进制版本号与策划口径统一为 **0.5.2**，`/healthz`、启动日志、部署记录三处一致；0.4.8 只作为内部过渡版本保留在回滚目录（`ppstory-server-0.4.8`）。
+
+实现：
+
+- `theft.npcFarms`：3 个固定 NPC 农场（老张的农场 Lv3 / 小满的果园 Lv6 / 阿福的菜地 Lv12），`device_id = npc_<key>`，启动时建号或对齐模板；`accounts.is_npc=1`；
+- NPC 不走 48h 新手保护（候选 SQL：`is_npc=1 OR created_at<=now-48h`），但正常受 7 天未登录过滤、`neighbor_pair` 新鲜度和当日被偷上限约束；
+- 推荐排序真实玩家永远在前，NPC 只在不足 20 时补足，NPC 之间按同一四因子公式排序；响应新增 `npc` 字段；
+- NPC 地块按配置生成成熟作物（`ripe_at=now`、`planted_at` 按生长时长回推），偷菜走同一事务结算（`stolen_qty` 自增 + `neighbor_pair` + 冷却）；
+- 每日上限硬拦：NPC 当日被偷次数 ≥ `candidateFilter.dailyStolenMax`（3）时，偷菜返回 `1005 这个农场今天已经被偷满了，明天再来`；
+- 恢复任务每 `theft.npcRespawnSeconds`（线上 1800 秒）把 NPC 地块重置为成熟满产，staging 配 60 秒便于验证；
+- 迁移 `0012_npc_farms.sql`：`accounts.is_npc`；
+- 安全：NPC 的 `device_id` 可预测，游客登录对 `npc_` 前缀直接 `1003`，并二次校验 `is_npc`，避免客户端接管 NPC 账号。
+
+部署与验证：
+
+```text
+backup: backups/ppstory_2026-12-18_084313.sql.gz (19944 字节)
+migration: 0012_npc_farms applied -> ppstory / ppstory_staging；is_npc tinyint(1) NOT NULL DEFAULT 0
+healthz: 8080/8081/8082 -> {"status":"ok","version":"0.5.2"}
+启动日志: NPC 农场就绪 x3（acc_e880...老张 / acc_1381...小满 / acc_9e95...阿福，created=true）
+```
+
+```text
+GET /api/v1/players（新账号，真实账号都在 48h 保护期）
+0 npc=false e2e_npc_real  lv2  value60    score0.576
+1 npc=true  阿福的菜地    lv12 value5420  score0.700
+2 npc=true  小满的果园    lv6  value2130  score0.663
+3 npc=true  老张的农场    lv3  value330   score0.573
+→ 真实玩家排第一，NPC 分数更高也不越位
+
+8081 连续偷小满的果园：
+plot0 code0 qty1 / plot1 code0 qty1 / plot2 code0 qty1
+plot3 code1005 这个农场今天已经被偷满了，明天再来（当日 stolen_today=3，硬拦生效）
+地块 stolen_qty: 1/1/1/0（同一结算扣减，第 4 块未扣）
+
+staging（npcRespawnSeconds=60）：
+steal code0 -> stolen_qty=1
+t+10s 恢复任务跑过 -> stolen_qty=0，ripe_at 前移到 08:44:14
+journal: reason=respawn x3
+```
+
+清理：`e2e_npc_*` 账号已在两个库删除，NPC 农场保留。回滚：`/opt/ppstory/bin/ppstory-server-0.4.8`、`config*.json.0.4.8.bak`；`is_npc` 为加列，旧二进制不读，可直接回滚。

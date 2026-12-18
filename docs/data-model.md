@@ -32,7 +32,8 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 | quest_counters | json | 新手链计数器（`harvest_count` 类步骤），键为步骤 ID |
 | inventory_items | 表 | 仓库物品与数量；种子通过 `POST /api/v1/shop/seeds/buy` 购买，价格取作物 `seed_price` |
 | flags | uint64 | 账号标记位；`bit0 = STARTER_XP_GRANTED`，用于启动经验 60 XP 的一次性发放 |
-| last_refill_at | int64 | 0.4.7 的订单刷新点；0.4.8 起只做回滚兼容写入，权威值在 `order_slot_state.last_refill_point` |
+| is_npc | bool | NPC 农场标记；NPC 不走 48h 新手保护、推荐排序永远在真实玩家之后、偷菜受每日上限硬拦 |
+| last_refill_at | int64 | 0.4.7 的订单刷新点；0.5.2 起只做回滚兼容写入，权威值在 `order_slot_state.last_refill_point` |
 | last_login_at | int64 | 最近登录时间（epoch 秒），服务端权威；邻居活跃度只看它，登录时刷新 |
 | tribe_id | int64/null | 部落 ID；阶段 1 恒 NULL，索引留到阶段 2 |
 | created_at / updated_at | int64 | Unix 毫秒 |
@@ -140,7 +141,7 @@ CONSTRAINT fk_orders_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON
 ```
 
 - `(account_id, status, expires_at)` 覆盖“我的待接订单”“过期扫描”两类查询。
-- 0.4.8 起过期订单与新手机制移除的首单会从表里删除（`DELETE ... id NOT IN 当前聚合`），只保留 `open` 与 `completed` 历史。
+- 0.5.2 起过期订单与新手机制移除的首单会从表里删除（`DELETE ... id NOT IN 当前聚合`），只保留 `open` 与 `completed` 历史。
 
 ### order_items
 
@@ -164,6 +165,14 @@ KEY idx_steal_thief (thief_id, created_at)
 
 - `uk_steal_thief_cycle`：并发重复偷菜时，第二个事务提交会报 1062，服务端转成业务冲突，保证不会重复加物品。
 - 两个方向索引分别服务“谁偷了我”“我偷了谁”，按时间倒序分页。
+
+### NPC 农场
+
+- `config.theft.npcFarms` 定义 3 个固定农场（key/nickname/level/plots），启动时按 `device_id = npc_<key>` 建号或对齐模板，账号标记 `accounts.is_npc = 1`；
+- NPC 是普通账号：地块、封盘产量、偷菜流水、`neighbor_pair`、每日被偷统计全部走同一套表与结算，不做特殊分支（唯一差异是 `is_npc` 带来的新手保护豁免、排序与每日上限硬拦）；
+- 地块模板写入 `plots`：`state=growing`、`ripe_at=now`、`yield_total` 取配置，`planted_at` 按作物生长时长回推；
+- 恢复任务每 `npcRespawnSeconds`（线上 1800 秒）把配置地块重置为成熟满产（`stolen_qty=0`、新 `planted_at` 即新茬），NPC 自己不会收获；
+- 因 NPC 是真实行，删号会级联清理 `plots` / `inventory_items` / `orders` / `neighbor_pair`；`steal_records` 无外键，测试数据需手工清理。
 
 ### neighbor_pair
 

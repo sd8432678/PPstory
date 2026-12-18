@@ -86,8 +86,8 @@ func (s *Store) ListNeighborCandidates(ctx context.Context, viewerID string, f d
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
-	args := []any{viewerID, f.DayStartMs, viewerID, f.NowMs - f.MinAccountAgeSeconds*1000, (f.NowMs / 1000) - f.LastLoginWithinSeconds}
-	query := `SELECT a.id, a.nickname, a.level, a.plot_count, a.created_at, a.last_login_at,
+	args := []any{viewerID, f.DayStartMs, viewerID, (f.NowMs / 1000) - f.LastLoginWithinSeconds, f.NowMs - f.MinAccountAgeSeconds*1000}
+	query := `SELECT a.id, a.nickname, a.level, a.plot_count, a.is_npc, a.created_at, a.last_login_at,
 	                 COALESCE(np.last_stolen_at, 0), COALESCE(s.cnt, 0)
 	          FROM accounts a
 	          LEFT JOIN neighbor_pair np ON np.player_id = ? AND np.target_id = a.id
@@ -95,7 +95,8 @@ func (s *Store) ListNeighborCandidates(ctx context.Context, viewerID string, f d
 	              SELECT victim_id, COUNT(*) AS cnt FROM steal_records
 	              WHERE created_at >= ? GROUP BY victim_id
 	          ) s ON s.victim_id = a.id
-	          WHERE a.id <> ? AND a.created_at <= ? AND a.last_login_at >= ?`
+	          WHERE a.id <> ? AND a.last_login_at >= ?
+	            AND (a.is_npc = 1 OR a.created_at <= ?)`
 	if f.ExcludeDailyStolenMax {
 		query += ` AND COALESCE(s.cnt, 0) < ?`
 		args = append(args, f.DailyStolenMax)
@@ -111,7 +112,7 @@ func (s *Store) ListNeighborCandidates(ctx context.Context, viewerID string, f d
 	out := make([]domain.NeighborCandidate, 0, limit)
 	for rows.Next() {
 		c := domain.NeighborCandidate{StealableQty: make(map[string]int)}
-		if err := rows.Scan(&c.ID, &c.Nickname, &c.Level, &c.PlotCount, &c.CreatedAt, &c.LastLoginAt,
+		if err := rows.Scan(&c.ID, &c.Nickname, &c.Level, &c.PlotCount, &c.IsNPC, &c.CreatedAt, &c.LastLoginAt,
 			&c.LastStolenAt, &c.StolenToday); err != nil {
 			return nil, fmt.Errorf("mysql: 读取邻居候选失败: %w", err)
 		}
@@ -380,8 +381,22 @@ func (t *txn) TouchNeighborPair(ctx context.Context, playerID, targetID string, 
 	return nil
 }
 
+func (t *txn) CountStealsByVictim(ctx context.Context, victimID string, sinceMs int64) (int, error) {
+	var n int
+	if err := t.tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM steal_records WHERE victim_id = ? AND created_at >= ?`, victimID, sinceMs).Scan(&n); err != nil {
+		return 0, fmt.Errorf("mysql: 统计被偷次数失败: %w", err)
+	}
+	for _, r := range t.records {
+		if r.VictimID == victimID && r.CreatedAt >= sinceMs {
+			n++
+		}
+	}
+	return n, nil
+}
+
 const accountColumns = `a.id, a.device_id, a.nickname, a.level, a.coins, a.exp, a.plot_count,
-	a.quest_step, a.quest_counters, a.flags,
+	a.quest_step, a.quest_counters, a.flags, a.is_npc,
 	COALESCE(s.last_refill_point, a.last_refill_at) AS last_refill_point,
 	a.last_login_at, a.created_at, a.updated_at`
 
@@ -395,7 +410,7 @@ func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*d
 	var counters []byte
 	err := tx.QueryRowContext(ctx, query, id).Scan(
 		&a.ID, &a.DeviceID, &a.Nickname, &a.Level, &a.Coins, &a.Exp, &a.PlotCount,
-		&a.QuestStep, &counters, &a.Flags, &a.LastRefillPoint, &a.LastLoginAt, &a.CreatedAt, &a.UpdatedAt)
+		&a.QuestStep, &counters, &a.Flags, &a.IsNPC, &a.LastRefillPoint, &a.LastLoginAt, &a.CreatedAt, &a.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, store.ErrNotFound
 	}
@@ -518,15 +533,15 @@ func saveAccount(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
 	}
 	_, err := tx.ExecContext(ctx,
 		`INSERT INTO accounts (id, device_id, nickname, level, coins, exp, plot_count, quest_step, quest_counters,
-		                       flags, last_refill_at, last_login_at, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		                       flags, is_npc, last_refill_at, last_login_at, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON DUPLICATE KEY UPDATE nickname = VALUES(nickname), level = VALUES(level), coins = VALUES(coins),
 		   exp = VALUES(exp), plot_count = VALUES(plot_count), quest_step = VALUES(quest_step),
-		   quest_counters = VALUES(quest_counters), flags = VALUES(flags),
+		   quest_counters = VALUES(quest_counters), flags = VALUES(flags), is_npc = VALUES(is_npc),
 		   last_refill_at = VALUES(last_refill_at), last_login_at = VALUES(last_login_at),
 		   updated_at = VALUES(updated_at)`,
 		a.ID, a.DeviceID, a.Nickname, a.Level, a.Coins, a.Exp, a.PlotCount, a.QuestStep, counters,
-		a.Flags, a.LastRefillPoint, a.LastLoginAt, a.CreatedAt, a.UpdatedAt)
+		a.Flags, a.IsNPC, a.LastRefillPoint, a.LastLoginAt, a.CreatedAt, a.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("mysql: 保存账号失败: %w", err)
 	}
