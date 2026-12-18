@@ -3,7 +3,7 @@ extends RefCounted
 ## 阶段 2 客户端 A 批 · 纯本地 Mock 数据源（不接真服务端）
 ## 所有返回值按 docs/stage2-api-contract.md 的「服务端信封 + data」组织，
 ## 页面只依赖 Stage2 服务门面，后续切真实 HTTP 时无需重写页面。
-## 数值口径来自 config/stage2_config.json 0.1.0（只读）。
+## 数值口径来自 config/stage2_config.json 0.2.0（只读）。
 
 const MAX_MEMBERS := 10
 const MIN_MEMBERS_ACTIVE := 3
@@ -20,7 +20,8 @@ const WAREHOUSE_LOG_RETENTION_SECONDS := 604800
 const FORBIDDEN_WAREHOUSE_ITEMS := ["troops"]
 const TRIBE_ORDER_MIN_CONTRIBUTORS := 3
 const TRIBE_ORDER_MAX_CONTRIBUTORS := 5
-const TRIBE_ORDER_MIN_SHARE_PER_MEMBER := 0.20
+const TRIBE_ORDER_MIN_SHARE_FOR_CONTRIBUTOR := 0.20
+const TRIBE_ORDER_MAX_SHARE_PER_MEMBER := 0.60
 const TRIBE_ORDER_HISTORY_WEEKS := 4
 const TRIBE_ORDER_REWARD_MULTIPLIER := 2.2
 const TRIBE_ORDER_XP_MULTIPLIER := 2.2
@@ -100,12 +101,11 @@ static func create_tribe(name: String, tag: String) -> Dictionary:
 		return _err(Stage2Codes.TRIBE_NAME_INVALID, "部落名称需为 2-8 个字")
 	if not _is_valid_tag(clean_tag):
 		return _err(Stage2Codes.TRIBE_NAME_INVALID, "部落标签需恰为 4 位中文、英文字母或数字")
+	# v2 定稿：仅部落名全局唯一，tag 只校验长度/字符集/敏感词，不要求唯一
 	for item_any in _joinable:
 		var item: Dictionary = item_any
 		if str(item.get("name", "")) == clean_name:
 			return _err(Stage2Codes.TRIBE_NAME_TAKEN, "部落名称已被占用")
-		if str(item.get("tag", "")) == clean_tag:
-			return _err(Stage2Codes.TRIBE_NAME_TAKEN, "部落标签已被占用")
 	if int(_player.get("level", 1)) < CREATE_MIN_LEVEL:
 		return _err(Stage2Codes.LEVEL_TOO_LOW, "创建部落需要 Lv.%d" % CREATE_MIN_LEVEL)
 	if int(_player.get("coins", 0)) < CREATE_COST_COINS:
@@ -314,10 +314,11 @@ static func aid_harvest(target_account_id: String, plot_index: int) -> Dictionar
 		return _err(Stage2Codes.AID_PLOT_STATE_INVALID, "该地块今日已被帮收")
 	var crop_id := str(plot.get("crop_id", ""))
 	var crop_name := str(plot.get("crop_name", crop_id))
-	var qty := int(floor(float(int(plot.get("yield_total", 0))) * 0.10))
-	# 定稿：帮收红利向下取整为 0 时不消耗次数、不结算，直接返回 2118
+	# v2 定稿：接口不下发 yield_total，只下发服务端算好的 reward_preview_qty
+	var qty := int(plot.get("reward_preview_qty", 0))
+	# 帮收红利为 0 时不消耗次数、不结算，直接返回 2114（2118 已废弃不复用）
 	if qty <= 0:
-		return _err(Stage2Codes.AID_HARVEST_YIELD_TOO_LOW)
+		return _err(Stage2Codes.AID_PLOT_STATE_INVALID, "该地块产量过低，无法帮收")
 	plot["harvested_today"] = true
 	_daily["harvest"]["used"] = int(_daily["harvest"]["used"]) + 1
 	_add_inventory(crop_id, crop_name, qty)
@@ -408,7 +409,7 @@ static func aid_guard(target_account_id: String) -> Dictionary:
 	var tp_added := int(CONTRIBUTION_SOURCES.get("guard_aid", 15))
 	_add_tp(tp_added)
 	var xp_granted := _grant_xp(3)
-	var message := "守夜已生效：2 小时内被偷量减半（+%d TP，+%d 经验）" % [tp_added, xp_granted]
+	var message := "守夜已生效：2 小时内每次被偷 50%% 概率拦截（+%d TP，+%d 经验）" % [tp_added, xp_granted]
 	if was_active:
 		message = "守夜已续期：到期时间刷新为 2 小时后（+%d TP，+%d 经验）" % [tp_added, xp_granted]
 	return _ok({
@@ -419,8 +420,9 @@ static func aid_guard(target_account_id: String) -> Dictionary:
 			"expires_at": int(guard.get("expires_at", 0)),
 			"remaining_seconds": GUARD_DURATION_SECONDS,
 			"duration_seconds": GUARD_DURATION_SECONDS,
-			"stolen_loss_reduction": 0.50,
+			"steal_block_chance": 0.50,
 		},
+		"blocked": false,
 		"refreshed": was_active,
 		"contribution": {"tp_added": tp_added, "tp_total": int(_tribe.get("contribution_points", 0))},
 		"xp": {"granted": xp_granted, "daily_used": int(_daily["xp"]["used"]), "daily_cap": int(_daily["xp"]["cap"])},
@@ -428,28 +430,30 @@ static func aid_guard(target_account_id: String) -> Dictionary:
 		"message": message,
 	})
 
-static func get_orders(week_no: int = 0) -> Dictionary:
+static func get_orders(week_start_at: int = 0) -> Dictionary:
 	_ensure_ready()
 	_ensure_daily_reset()
 	if not _in_tribe:
 		return _err(Stage2Codes.NOT_IN_TRIBE)
 	var now := _now_ms()
-	var current_week := _week_no(now)
-	var target_week := week_no if week_no > 0 else current_week
+	var current_week_start := _week_start_at_ms(now)
+	var target_week_start := week_start_at if week_start_at > 0 else current_week_start
 	var views: Array = []
-	# Mock 只保留当前周订单；查询历史周返回空数组（与「只保留最近 4 周、更早返回空数组」一致）
-	if target_week == current_week:
+	# v2：周次幂等与查询用 week_start_at；Mock 只保留当前周订单，历史周查询返回空数组
+	if target_week_start == current_week_start:
 		for order_any in _orders:
 			var order: Dictionary = order_any
 			views.append(_order_view(order))
 	return _ok({
-		"week_no": target_week,
+		"week_no": _week_no(now) if target_week_start == current_week_start else _week_no(target_week_start),
+		"week_start_at": target_week_start,
 		"refresh_weekday": 1,
 		"refresh_hour": 4,
 		"per_week": int(_benefits_for_level(int(_tribe.get("level", 1))).get("tribe_orders_per_week", 3)),
 		"min_contributors": TRIBE_ORDER_MIN_CONTRIBUTORS,
 		"max_contributors": TRIBE_ORDER_MAX_CONTRIBUTORS,
-		"min_share_per_member": TRIBE_ORDER_MIN_SHARE_PER_MEMBER,
+		"min_share_for_contributor": TRIBE_ORDER_MIN_SHARE_FOR_CONTRIBUTOR,
+		"max_share_per_member": TRIBE_ORDER_MAX_SHARE_PER_MEMBER,
 		"history_weeks": TRIBE_ORDER_HISTORY_WEEKS,
 		"slot_exempt": true,
 		"next_refresh_at": _next_monday_4am_ms(now),
@@ -471,8 +475,8 @@ static func deliver_order(order_id: String, items: Array) -> Dictionary:
 	if order.is_empty():
 		return _err(Stage2Codes.NOT_FOUND, "部落订单不存在")
 	var status := str(order.get("status", "open"))
-	if status != "open" and status != "pending_contributors":
-		return _err(Stage2Codes.STATE_NOT_ALLOWED, "部落订单已结束，不可交付")
+	if status != "open":
+		return _err(Stage2Codes.ORDER_STATE_LOCKED, "部落订单已结算或已作废，不可再交付")
 	if items.is_empty():
 		return _err(Stage2Codes.BAD_REQUEST, "交付物品不能为空")
 
@@ -518,8 +522,9 @@ static func deliver_order(order_id: String, items: Array) -> Dictionary:
 	if total_qty > remaining_total:
 		return _err(Stage2Codes.ORDER_DELIVERY_OVER_REMAINING, "", {"remaining": remaining_total})
 
-	# 定稿：单次交付下限 = min(ceil(20% × 总需求), 当前剩余需求)
-	var share_threshold := int(ceil(float(required_total) * TRIBE_ORDER_MIN_SHARE_PER_MEMBER))
+	# v2：单次交付下限 = min(ceil(20% × 总需求), 当前剩余需求)；单成员累计上限 = floor(60% × 总需求)
+	var share_threshold := int(ceil(float(required_total) * TRIBE_ORDER_MIN_SHARE_FOR_CONTRIBUTOR))
+	var max_member_qty := int(floor(float(required_total) * TRIBE_ORDER_MAX_SHARE_PER_MEMBER))
 	var min_delivery := mini(share_threshold, remaining_total)
 	if total_qty < min_delivery:
 		return _err(Stage2Codes.ORDER_DELIVERY_BELOW_MIN, "", {"min_delivery": min_delivery})
@@ -532,7 +537,7 @@ static func deliver_order(order_id: String, items: Array) -> Dictionary:
 			var req_check: Dictionary = req_by_id[check_id]
 			return _err(Stage2Codes.ITEM_NOT_ENOUGH, "背包中 %s 不足" % str(req_check.get("name", check_id)))
 
-	# 贡献人数上限 5 人：新贡献者交付后若达到门槛且已有 5 人达标，则拒绝计入
+	# 个人累计交付上限 60%（2120）；贡献人数上限 5 人（2119）
 	var me_id := str(_player.get("id", ""))
 	var contributors: Array = order.get("contributors", [])
 	var me_delivered := 0
@@ -544,6 +549,11 @@ static func deliver_order(order_id: String, items: Array) -> Dictionary:
 			qualified_count += 1
 		if str(contributor.get("account_id", "")) == me_id:
 			me_delivered = delivered
+	if me_delivered + total_qty > max_member_qty:
+		return _err(Stage2Codes.ORDER_PERSONAL_CAP, "", {
+			"max_share_per_member": TRIBE_ORDER_MAX_SHARE_PER_MEMBER,
+			"max_qty": max_member_qty,
+		})
 	var me_qualified := share_threshold > 0 and me_delivered >= share_threshold
 	var would_qualify := share_threshold > 0 and me_delivered + total_qty >= share_threshold
 	if not me_qualified and would_qualify and qualified_count >= TRIBE_ORDER_MAX_CONTRIBUTORS:
@@ -598,8 +608,8 @@ static func deliver_order(order_id: String, items: Array) -> Dictionary:
 					_player["coins"] = int(_player.get("coins", 0)) + int(alloc.get("reward_coins", 0))
 			message = "部落订单已交满且贡献人数达标（%d 人），已结算并发放奖励" % qualified.size()
 		else:
-			order["status"] = "pending_contributors"
-			message = "进度已满，但计入贡献人数 %d/%d 未达门槛，订单挂起待补足贡献人（周结算仍不足将作废并原路退回）" % [qualified.size(), min_c]
+			# v2：60% 个人上限下「满额不足 3 人」数学上不可达；仅保留兜底分支
+			message = "进度已满，但计入贡献人数 %d/%d 未达门槛，暂不结算" % [qualified.size(), min_c]
 	else:
 		order["status"] = "open"
 		message = "已交付 %s（进度 %d/%d）" % ["、".join(parts), delivered_total, required_total]
@@ -860,19 +870,19 @@ static func _make_joined_members(leader_name: String, count: int, now: int) -> A
 static func _build_targets(now: int) -> Array:
 	var templates := [
 		[
-			{"plot_index": 4, "crop_id": "wheat", "crop_name": "小麦", "state": "ripe", "remain_seconds": 0, "yield_total": 20, "harvested_today": false, "watered_today": false},
-			{"plot_index": 5, "crop_id": "corn", "crop_name": "玉米", "state": "growing", "remain_seconds": 260, "yield_total": 16, "harvested_today": false, "watered_today": false},
+			{"plot_index": 4, "crop_id": "wheat", "crop_name": "小麦", "state": "ripe", "remain_seconds": 0, "reward_preview_qty": 2, "harvested_today": false, "watered_today": false},
+			{"plot_index": 5, "crop_id": "corn", "crop_name": "玉米", "state": "growing", "remain_seconds": 260, "reward_preview_qty": 1, "harvested_today": false, "watered_today": false},
 		],
 		[
-			{"plot_index": 1, "crop_id": "carrot", "crop_name": "胡萝卜", "state": "ripe", "remain_seconds": 0, "yield_total": 12, "harvested_today": false, "watered_today": false},
-			{"plot_index": 2, "crop_id": "pumpkin", "crop_name": "南瓜", "state": "growing", "remain_seconds": 520, "yield_total": 10, "harvested_today": false, "watered_today": true},
+			{"plot_index": 1, "crop_id": "carrot", "crop_name": "胡萝卜", "state": "ripe", "remain_seconds": 0, "reward_preview_qty": 1, "harvested_today": false, "watered_today": false},
+			{"plot_index": 2, "crop_id": "pumpkin", "crop_name": "南瓜", "state": "growing", "remain_seconds": 520, "reward_preview_qty": 1, "harvested_today": false, "watered_today": true},
 		],
 		[
-			{"plot_index": 7, "crop_id": "wheat", "crop_name": "小麦", "state": "ripe", "remain_seconds": 0, "yield_total": 18, "harvested_today": false, "watered_today": false},
-			{"plot_index": 8, "crop_id": "carrot", "crop_name": "胡萝卜", "state": "growing", "remain_seconds": 410, "yield_total": 14, "harvested_today": false, "watered_today": false},
+			{"plot_index": 7, "crop_id": "wheat", "crop_name": "小麦", "state": "ripe", "remain_seconds": 0, "reward_preview_qty": 1, "harvested_today": false, "watered_today": false},
+			{"plot_index": 8, "crop_id": "carrot", "crop_name": "胡萝卜", "state": "growing", "remain_seconds": 410, "reward_preview_qty": 1, "harvested_today": false, "watered_today": false},
 		],
 		[
-			{"plot_index": 10, "crop_id": "corn", "crop_name": "玉米", "state": "ripe", "remain_seconds": 0, "yield_total": 22, "harvested_today": false, "watered_today": false},
+			{"plot_index": 10, "crop_id": "corn", "crop_name": "玉米", "state": "ripe", "remain_seconds": 0, "reward_preview_qty": 2, "harvested_today": false, "watered_today": false},
 		],
 	]
 	var targets: Array = []
@@ -914,24 +924,29 @@ static func _make_default_orders(now: int) -> Array:
 		{"account_id": "acc_me", "name": "老白", "delivered_qty": 16},
 	]
 	var settled_preview := {"total_coins": 880, "total_xp": 132, "tp_on_settlement": TRIBE_ORDER_TP}
+	var week_start := _week_start_at_ms(now)
+	var week_no := _week_no(now)
 	return [
 		{
-			"id": "tord_%d_01" % _week_no(now),
-			"week_no": _week_no(now),
+			"id": "tord_%d_01" % week_no,
+			"week_no": week_no,
+			"week_start_at": week_start,
 			"status": "open",
 			"requirements": [{"item_id": "wheat", "name": "小麦", "qty": 120, "delivered": 70}],
 			"reward_preview": {"total_coins": 660, "total_xp": 110, "tp_on_settlement": TRIBE_ORDER_TP},
 			"min_contributors": TRIBE_ORDER_MIN_CONTRIBUTORS,
 			"contributors": [
 				{"account_id": "acc_ahe", "name": "阿禾", "delivered_qty": 40},
-				{"account_id": "acc_me", "name": "老白", "delivered_qty": 30},
+				{"account_id": "acc_xiaosui", "name": "小穗", "delivered_qty": 24},
+				{"account_id": "acc_me", "name": "老白", "delivered_qty": 6},
 			],
 			"settled_at": 0,
 			"allocations": [],
 		},
 		{
-			"id": "tord_%d_02" % _week_no(now),
-			"week_no": _week_no(now),
+			"id": "tord_%d_02" % week_no,
+			"week_no": week_no,
+			"week_start_at": week_start,
 			"status": "open",
 			"requirements": [{"item_id": "corn", "name": "玉米", "qty": 60, "delivered": 0}],
 			"reward_preview": {"total_coins": 440, "total_xp": 66, "tp_on_settlement": TRIBE_ORDER_TP},
@@ -941,8 +956,9 @@ static func _make_default_orders(now: int) -> Array:
 			"allocations": [],
 		},
 		{
-			"id": "tord_%d_03" % _week_no(now),
-			"week_no": _week_no(now),
+			"id": "tord_%d_03" % week_no,
+			"week_no": week_no,
+			"week_start_at": week_start,
 			"status": "settled",
 			"requirements": [{"item_id": "carrot", "name": "胡萝卜", "qty": 80, "delivered": 80}],
 			"reward_preview": settled_preview.duplicate(true),
@@ -955,6 +971,7 @@ static func _make_default_orders(now: int) -> Array:
 
 static func _make_fresh_orders(now: int) -> Array:
 	var week := _week_no(now)
+	var week_start := _week_start_at_ms(now)
 	var recipes := [
 		{"id": "tord_%d_01" % week, "item_id": "wheat", "name": "小麦", "qty": 120, "coins": 660, "xp": 110},
 		{"id": "tord_%d_02" % week, "item_id": "corn", "name": "玉米", "qty": 60, "coins": 440, "xp": 66},
@@ -966,6 +983,7 @@ static func _make_fresh_orders(now: int) -> Array:
 		out.append({
 			"id": str(recipe.get("id", "")),
 			"week_no": week,
+			"week_start_at": week_start,
 			"status": "open",
 			"requirements": [{
 				"item_id": str(recipe.get("item_id", "")),
@@ -1082,7 +1100,7 @@ static func _aid_view(target: Dictionary, now: int) -> Dictionary:
 	guard["active"] = guard_active
 	guard["remaining_seconds"] = maxi(0, int(ceil((int(guard.get("expires_at", 0)) - now) / 1000.0))) if guard_active else 0
 	guard["duration_seconds"] = GUARD_DURATION_SECONDS
-	guard["stolen_loss_reduction"] = 0.50
+	guard["steal_block_chance"] = 0.50
 	view["guard"] = guard
 	for plot_any in view.get("plots", []):
 		var plot: Dictionary = plot_any
@@ -1103,6 +1121,7 @@ static func _order_view(order: Dictionary) -> Dictionary:
 		required_total += qty
 		delivered_total += delivered
 		req["remaining"] = maxi(0, qty - delivered)
+	var remaining_total := maxi(0, required_total - delivered_total)
 	var percent := 0
 	if required_total > 0:
 		percent = clampi(int(round(100.0 * float(delivered_total) / float(required_total))), 0, 100)
@@ -1112,7 +1131,8 @@ static func _order_view(order: Dictionary) -> Dictionary:
 		"percent": percent,
 		"complete": delivered_total >= required_total,
 	}
-	var share_threshold := int(ceil(float(required_total) * TRIBE_ORDER_MIN_SHARE_PER_MEMBER))
+	var share_threshold := int(ceil(float(required_total) * TRIBE_ORDER_MIN_SHARE_FOR_CONTRIBUTOR))
+	var max_member_qty := int(floor(float(required_total) * TRIBE_ORDER_MAX_SHARE_PER_MEMBER))
 	var contributors: Array = view.get("contributors", [])
 	var contrib_sum := 0
 	for contributor_any in contributors:
@@ -1130,8 +1150,10 @@ static func _order_view(order: Dictionary) -> Dictionary:
 	view["contributors"] = contributors
 	view["contributor_count"] = qualified_count
 	view["max_contributors"] = TRIBE_ORDER_MAX_CONTRIBUTORS
-	view["min_share_per_member"] = TRIBE_ORDER_MIN_SHARE_PER_MEMBER
+	view["min_share_for_contributor"] = TRIBE_ORDER_MIN_SHARE_FOR_CONTRIBUTOR
+	view["max_share_per_member"] = TRIBE_ORDER_MAX_SHARE_PER_MEMBER
 	view["share_threshold_qty"] = share_threshold
+	view["max_member_qty"] = max_member_qty
 	var min_c := int(view.get("min_contributors", TRIBE_ORDER_MIN_CONTRIBUTORS))
 	var status := str(view.get("status", "open"))
 	var me_id := str(_player.get("id", ""))
@@ -1145,10 +1167,17 @@ static func _order_view(order: Dictionary) -> Dictionary:
 			me["share"] = float(contributor.get("ratio", 0.0))
 			break
 	view["me"] = me
-	# 定稿：挂起态仍可继续交付补足贡献人（can_deliver=true）；已结算/作废/过期不可交付
-	view["can_deliver"] = status == "open" or status == "pending_contributors"
+	# v2：can_deliver 只由个人上限、库存、剩余需求决定；已结算/作废/过期不可交付
+	var me_at_cap := int(me.get("delivered_qty", 0)) >= max_member_qty
+	var has_stock := false
+	for req_any in view.get("requirements", []):
+		var req_stock: Dictionary = req_any
+		if int(req_stock.get("remaining", 0)) > 0 and _inventory_qty(_my_inventory, str(req_stock.get("item_id", ""))) > 0:
+			has_stock = true
+			break
+	view["can_deliver"] = status == "open" and remaining_total > 0 and not me_at_cap and has_stock
 	var block_reason := ""
-	if status == "pending_contributors" or (status == "open" and delivered_total >= required_total and qualified_count < min_c):
+	if status == "open" and delivered_total >= required_total and qualified_count < min_c:
 		block_reason = "min_contributors"
 	view["settlement_block_reason"] = block_reason
 	return view
@@ -1398,6 +1427,10 @@ static func _week_no(ms: int) -> int:
 	elif iso_week > 53:
 		iso_week = 1
 	return iso_week
+
+static func _week_start_at_ms(ms: int) -> int:
+	# v2：week_start_at = 该周周一 04:00（UTC+8）的毫秒时间戳，作为周次幂等与查询键
+	return _next_monday_4am_ms(ms) - 7 * 86400 * 1000
 
 static func _next_monday_4am_ms(now: int) -> int:
 	# 以 UTC+8 计算下一个周一 04:00

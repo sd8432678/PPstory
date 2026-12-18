@@ -69,9 +69,9 @@ func aid_guard(target_account_id: String) -> Dictionary:
 
 # ---------------------------------------------------------------- 部落订单
 
-func fetch_orders(week_no: int = 0) -> Dictionary:
+func fetch_orders(week_start_at: int = 0) -> Dictionary:
 	await _delay()
-	return Stage2Mock.get_orders(week_no)
+	return Stage2Mock.get_orders(week_start_at)
 
 ## 定稿交付体：items 为 [{"item_id": "wheat", "qty": 24}] 批量请求，原子校验
 func deliver_order(order_id: String, items: Array) -> Dictionary:

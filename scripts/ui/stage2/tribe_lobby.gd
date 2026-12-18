@@ -169,7 +169,7 @@ func _render_unjoined(data: Dictionary) -> void:
 		&"RowNote", 14, Stage2Ui.DARK
 	))
 	intro_box.add_child(Stage2Ui.wrapped_label(
-		"创建部落：Lv.%d 解锁 · 花费 %s 金币 · 名称 2-8 字、标签恰 4 位中文/英文字母/数字（全局唯一）\n加入部落：Lv.%d 解锁 · 免费 · 每部落最多 10 人；成员满 3 人互助才激活" % [
+		"创建部落：Lv.%d 解锁 · 花费 %s 金币 · 名称 2-8 字且全局唯一、标签恰 4 位中文/英文字母/数字（标签不要求唯一）\n加入部落：Lv.%d 解锁 · 免费 · 每部落最多 10 人；成员满 3 人互助才激活" % [
 			int(eligibility.get("create_min_level", 5)),
 			Protocol.group_digits(int(eligibility.get("create_cost_coins", 3000))),
 			int(eligibility.get("join_min_level", 3)),

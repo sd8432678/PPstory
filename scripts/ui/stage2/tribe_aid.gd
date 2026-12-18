@@ -84,7 +84,7 @@ func refresh() -> void:
 			var target: Dictionary = target_any
 			_content.add_child(_make_target_card(target, daily, active))
 	_update_countdowns()
-	_set_status("Mock 数据 · 帮收 10% 产量归帮助者、主人不减产；帮浇缩短 10% 剩余时间；守夜 2 小时被偷量减半", false)
+	_set_status("Mock 数据 · 帮收按服务端下发的可得数量结算、主人不减产；帮浇缩短 10% 剩余时间；守夜 2 小时内每次被偷 50% 概率拦截", false)
 
 func _render_badges(daily: Dictionary) -> void:
 	var harvest: Dictionary = daily.get("harvest", {})
@@ -166,9 +166,13 @@ func _make_target_card(target: Dictionary, daily: Dictionary, active: bool) -> P
 				text += "（今日已帮收）"
 			row.add_child(Stage2Ui.label(text, &"", 14, Stage2Ui.DARK))
 			row.add_child(Stage2Ui.spacer())
-			var h_btn := Stage2Ui.button("帮收（10%）", Vector2(120, 32))
+			var preview_qty := int(plot.get("reward_preview_qty", 0))
+			var h_btn := Stage2Ui.button("帮收（可得 ×%d）" % preview_qty, Vector2(132, 32))
 			if harvested:
 				h_btn.text = "今日已帮收"
+				h_btn.disabled = true
+			elif preview_qty <= 0:
+				h_btn.text = "产量过低"
 				h_btn.disabled = true
 			elif harvest_limit <= 0 or harvest_used >= harvest_limit:
 				h_btn.text = "今日帮收已用完"

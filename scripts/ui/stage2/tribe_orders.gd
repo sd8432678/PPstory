@@ -34,7 +34,8 @@ func refresh() -> void:
 	var orders: Array = data.get("orders", [])
 	var min_contributors := int(data.get("min_contributors", 3))
 	var max_contributors := int(data.get("max_contributors", 5))
-	var min_share := float(data.get("min_share_per_member", 0.2))
+	var min_share := float(data.get("min_share_for_contributor", 0.2))
+	var max_share := float(data.get("max_share_per_member", 0.6))
 
 	var header := Stage2Ui.card()
 	var header_box := Stage2Ui.vbox(6)
@@ -47,11 +48,12 @@ func refresh() -> void:
 	header_box.add_child(head_row)
 	var next_refresh := maxi(int(data.get("next_refresh_at", 0)) - Stage2.now_ms(), 0)
 	header_box.add_child(Stage2Ui.wrapped_label(
-		"下次刷新：%s · 结算需至少 %d 人计入贡献（最多 %d 人；每人累计交付 ≥ %d%% 总需求才计入，非分配比例）· 单次交付 ≥ min(%d%% 总需求, 剩余需求) 向上取整 · 奖励按达标成员累计交付占比分配，未达门槛者不参与。" % [
+		"下次刷新：%s · 结算需至少 %d 人计入贡献（最多 %d 人；每人累计交付 ≥ %d%% 总需求才计入，非分配比例；个人累计交付上限 %d%% 总需求）· 单次交付 ≥ min(%d%% 总需求, 剩余需求) 向上取整 · 奖励按达标成员累计交付占比分配，未达门槛者不参与。" % [
 			Stage2.format_remaining_ms(next_refresh),
 			min_contributors,
 			max_contributors,
 			int(round(min_share * 100.0)),
+			int(round(max_share * 100.0)),
 			int(round(min_share * 100.0)),
 		],
 		&"RowNote", 12, Stage2Ui.MUTED
@@ -66,7 +68,7 @@ func refresh() -> void:
 	for order_any in orders:
 		var order: Dictionary = order_any
 		_body.add_child(_make_order_card(order, min_contributors))
-	_set_status("Mock 数据 · 单次按达标下限试算交付；3 人计入且需求交满后由服务端结算，满额不足 3 人挂起、周结算仍不足则作废并原路退回", false)
+	_set_status("Mock 数据 · 单次按达标下限试算交付；3 人计入且需求交满后由服务端结算；个人累计超 60% 返回 2120；成员退出/被踢导致周结算不足 3 人时作废并原路退回", false)
 
 func _make_order_card(order: Dictionary, min_contributors: int) -> PanelContainer:
 	var card := Stage2Ui.card()
@@ -88,8 +90,6 @@ func _make_order_card(order: Dictionary, min_contributors: int) -> PanelContaine
 	match status:
 		"settled":
 			head.add_child(Stage2Ui.badge("已结算", Stage2Ui.GREEN, Stage2Ui.CREAM))
-		"pending_contributors":
-			head.add_child(Stage2Ui.badge("待补足贡献人", Stage2Ui.BRASS, Stage2Ui.DARK))
 		"voided":
 			head.add_child(Stage2Ui.badge("已作废 · 已退回", Stage2Ui.RED, Stage2Ui.CREAM))
 		"expired":
@@ -107,19 +107,18 @@ func _make_order_card(order: Dictionary, min_contributors: int) -> PanelContaine
 	box.add_child(progress_row)
 
 	var max_contributors := int(order.get("max_contributors", 5))
-	var share_pct := int(round(float(order.get("min_share_per_member", 0.2)) * 100.0))
+	var share_pct := int(round(float(order.get("min_share_for_contributor", 0.2)) * 100.0))
+	var cap_pct := int(round(float(order.get("max_share_per_member", 0.6)) * 100.0))
 	var threshold_qty := int(order.get("share_threshold_qty", 0))
-	var threshold_text := "计入贡献人数 %d / %d（最多 %d 人，每人累计 ≥ %d 件）" % [
-		contributor_count, min_contributors, max_contributors, threshold_qty,
+	var max_member_qty := int(order.get("max_member_qty", 0))
+	var threshold_text := "计入贡献人数 %d / %d（最多 %d 人，每人累计 ≥ %d 件；个人累计上限 %d 件 / %d%%）" % [
+		contributor_count, min_contributors, max_contributors, threshold_qty, max_member_qty, cap_pct,
 	]
 	if status == "settled":
 		threshold_text += " · 已满足门槛并完成结算"
 		box.add_child(Stage2Ui.label(threshold_text, &"RowNote", 13, Stage2Ui.GREEN))
-	elif status == "pending_contributors":
-		threshold_text += " · 已交满但人数不足，挂起待补足"
-		box.add_child(Stage2Ui.label(threshold_text, &"RowNote", 13, Stage2Ui.RED))
 	elif status == "voided":
-		threshold_text += " · 周结算人数不足，已作废并原路退回"
+		threshold_text += " · 成员退出导致周结算不足 %d 人，已作废并原路退回" % min_contributors
 		box.add_child(Stage2Ui.label(threshold_text, &"RowNote", 13, Stage2Ui.RED))
 	elif contributor_count >= min_contributors:
 		threshold_text += " · 已达门槛，需求交满后结算"
@@ -129,7 +128,7 @@ func _make_order_card(order: Dictionary, min_contributors: int) -> PanelContaine
 		box.add_child(Stage2Ui.label(threshold_text, &"RowNote", 13, Stage2Ui.RED))
 	if str(order.get("settlement_block_reason", "")) == "min_contributors":
 		box.add_child(Stage2Ui.wrapped_label(
-			"需求已交满，但计入贡献人数不足 %d 人，奖励暂不发放（挂起待补足；周结算仍不足将作废并原路退回已交付物品）。" % min_contributors,
+			"计入贡献人数不足 %d 人，奖励暂不发放；成员退出/被踢导致周结算仍不足时订单将作废并原路退回已交付物品。" % min_contributors,
 			&"RowNote", 12, Stage2Ui.RED
 		))
 
@@ -164,7 +163,7 @@ func _make_order_card(order: Dictionary, min_contributors: int) -> PanelContaine
 			&"", 14, Stage2Ui.DARK
 		))
 		req_row.add_child(Stage2Ui.spacer())
-		if (status == "open" or status == "pending_contributors") and bool(order.get("can_deliver", false)) and remaining > 0 and not bool(progress.get("complete", false)):
+		if status == "open" and bool(order.get("can_deliver", false)) and remaining > 0 and not bool(progress.get("complete", false)):
 			# 定稿：单次交付量需达到 min(20% 总需求, 剩余需求)；Mock 订单为单物品需求，直接按达标下限交付
 			var qty := mini(remaining, maxi(min_delivery, 1))
 			var deliver_btn := Stage2Ui.button("交付 %s ×%d" % [str(req.get("name", "")), qty], Vector2(128, 32))
