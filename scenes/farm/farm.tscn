@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/farm/farm_scene.gd" id="1_scene"]
 [ext_resource type="PackedScene" path="res://scenes/farm/farm_grid.tscn" id="2_grid"]
@@ -10,6 +10,7 @@
 [ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_guide.png" id="8_guide"]
 [ext_resource type="Theme" path="res://ui/theme/panel_skin.tres" id="9_panel_skin"]
 [ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_modal.png" id="10_modal"]
+[ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_close@2x.png" id="11_close"]
 
 [sub_resource type="StyleBoxTexture" id="SB_bar"]
 texture = ExtResource("7_bar")
@@ -297,12 +298,6 @@ custom_minimum_size = Vector2(88, 60)
 layout_mode = 2
 text = "换一批"
 
-[node name="CancelNeighborBtn" type="Button" parent="HUD/Root/NeighborPanel/Margin/VBox/Buttons"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(88, 60)
-layout_mode = 2
-text = "关闭"
-
 [node name="UnlockPanel" type="PanelContainer" parent="HUD/Root"]
 unique_name_in_owner = true
 visible = false
@@ -362,11 +357,27 @@ custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
 text = "确认购买"
 
-[node name="UnlockCancelBtn" type="Button" parent="HUD/Root/UnlockPanel/Margin/VBox/Buttons"]
+[node name="NeighborCloseBtn" type="Button" parent="HUD/Root/NeighborPanel"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 60)
-layout_mode = 2
-text = "取消"
+layout_mode = 1
+offset_left = 504.0
+offset_top = 24.0
+offset_right = 576.0
+offset_bottom = 96.0
+flat = true
+icon = ExtResource("11_close")
+expand_icon = true
+
+[node name="UnlockCloseBtn" type="Button" parent="HUD/Root/UnlockPanel"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 464.0
+offset_top = 24.0
+offset_right = 536.0
+offset_bottom = 96.0
+flat = true
+icon = ExtResource("11_close")
+expand_icon = true
 
 [node name="StatusBar" type="PanelContainer" parent="HUD/Root"]
 layout_mode = 1

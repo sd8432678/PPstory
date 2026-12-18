@@ -28,7 +28,18 @@
     104,
     104
    ],
-   "use": "弹窗/背包/商店的外层底；内容区从 (104,104) 起"
+   "use": "弹窗/背包/商店的外层底；内容区从 (104,104) 起",
+   "retina": "ui/skin/ui_modal@2x.png",
+   "retina_size": [
+    1400,
+    1092
+   ],
+   "slice@2x": [
+    208,
+    208,
+    208,
+    208
+   ]
   },
   {
    "file": "ui/skin/ui_order.png",
@@ -54,7 +65,12 @@
      44
     ]
    },
-   "slots_note": "坐标为图内像素，已按客户端实测校正（2026-12-17）"
+   "slots_note": "坐标为图内像素，已按客户端实测校正（2026-12-17）",
+   "retina": "ui/skin/ui_order@2x.png",
+   "retina_size": [
+    960,
+    952
+   ]
   },
   {
    "file": "ui/skin/ui_shop.png",
@@ -79,7 +95,12 @@
      128
     ]
    },
-   "slots_note": "坐标为图内像素，已按客户端实测校正（2026-12-17）"
+   "slots_note": "坐标为图内像素，已按客户端实测校正（2026-12-17）",
+   "retina": "ui/skin/ui_shop@2x.png",
+   "retina_size": [
+    1240,
+    886
+   ]
   },
   {
    "file": "ui/skin/ui_inv.png",
@@ -106,7 +127,12 @@
      76
     ]
    },
-   "slots_note": "坐标为图内像素，已按客户端实测校正（2026-12-17）"
+   "slots_note": "坐标为图内像素，已按客户端实测校正（2026-12-17）",
+   "retina": "ui/skin/ui_inv@2x.png",
+   "retina_size": [
+    1320,
+    860
+   ]
   },
   {
    "file": "ui/skin/ui_guide.png",
@@ -115,7 +141,12 @@
     400,
     356
    ],
-   "use": "新手引导卡；顶部红绸带为固定装饰，正文区从 (28,44) 起"
+   "use": "新手引导卡；顶部红绸带为固定装饰，正文区从 (28,44) 起",
+   "retina": "ui/skin/ui_guide@2x.png",
+   "retina_size": [
+    800,
+    712
+   ]
   },
   {
    "file": "ui/skin/ui_bar.png",
@@ -130,7 +161,18 @@
     40,
     0
    ],
-   "use": "顶栏资源条；左侧圆槽放 96px 徽章，右侧奶油轨道放数字；只横向拉伸"
+   "use": "顶栏资源条；左侧圆槽放 96px 徽章，右侧奶油轨道放数字；只横向拉伸",
+   "retina": "ui/skin/ui_bar@2x.png",
+   "retina_size": [
+    680,
+    144
+   ],
+   "slice@2x": [
+    192,
+    0,
+    80,
+    0
+   ]
   },
   {
    "file": "ui/skin/ui_button.png",
@@ -145,7 +187,18 @@
     40,
     30
    ],
-   "state": "normal"
+   "state": "normal",
+   "retina": "ui/skin/ui_button@2x.png",
+   "retina_size": [
+    480,
+    164
+   ],
+   "slice@2x": [
+    80,
+    60,
+    80,
+    60
+   ]
   },
   {
    "file": "ui/skin/ui_button_hover.png",
@@ -160,7 +213,18 @@
     40,
     30
    ],
-   "state": "hover"
+   "state": "hover",
+   "retina": "ui/skin/ui_button_hover@2x.png",
+   "retina_size": [
+    480,
+    164
+   ],
+   "slice@2x": [
+    80,
+    60,
+    80,
+    60
+   ]
   },
   {
    "file": "ui/skin/ui_button_pressed.png",
@@ -175,16 +239,29 @@
     40,
     30
    ],
-   "state": "pressed"
+   "state": "pressed",
+   "retina": "ui/skin/ui_button_pressed@2x.png",
+   "retina_size": [
+    480,
+    164
+   ],
+   "slice@2x": [
+    80,
+    60,
+    80,
+    60
+   ]
   },
   {
    "file": "buildings/building_barn_01.png",
    "type": "sprite",
    "size": [
     420,
-    378
+    379
    ],
-   "use": "农舍/谷仓，静态装饰；锚点取底边中点，建议占地 3x2 格，落格后微调 y"
+   "night": "buildings/building_barn_01_night.png",
+   "use": "谷仓 Lv1 基础谷仓；底边中点锚点，建议占地 3×2 格",
+   "night_note": "夜间态为昼间底图做明度映射(×0.52+0.20L)+冷色偏移(蓝 +0.055)，非重绘"
   },
   {
    "file": "ui/skin/ui_inv_base.png",
@@ -199,7 +276,12 @@
     589,
     460
    ],
-   "use": "可变格数背包底板（无槽位）；格子在 content_rect 内按 pitch 排，列距 119、行距 109，左侧起排 x=69+41、上侧起排 y=68+38"
+   "use": "可变格数背包底板（无槽位）；格子在 content_rect 内按 pitch 排，列距 119、行距 109，左侧起排 x=69+41、上侧起排 y=68+38",
+   "retina": "ui/skin/ui_inv_base@2x.png",
+   "retina_size": [
+    1320,
+    1050
+   ]
   },
   {
    "file": "ui/skin/ui_inv_slot.png",
@@ -218,11 +300,167 @@
     119,
     109
    ],
-   "use": "单个槽位；九宫格拉伸到任意格尺寸（最小 56x48），配合 ui_inv_base 叠层使用，格数由代码决定"
+   "use": "单个槽位；九宫格拉伸到任意格尺寸（最小 56x48），配合 ui_inv_base 叠层使用，格数由代码决定",
+   "retina": "ui/skin/ui_inv_slot@2x.png",
+   "retina_size": [
+    202,
+    188
+   ],
+   "slice@2x": [
+    56,
+    48,
+    56,
+    48
+   ]
+  },
+  {
+   "file": "ui/skin/ui_close.png",
+   "type": "fixed",
+   "size": [
+    72,
+    72
+   ],
+   "retina": "ui/skin/ui_close@2x.png",
+   "retina_size": [
+    144,
+    144
+   ],
+   "use": "关闭按钮，圆形，居中锚点；置于弹窗右上角内缩 24px"
+  },
+  {
+   "file": "ui/skin/ui_tab.png",
+   "type": "nine_slice",
+   "size": [
+    220,
+    96
+   ],
+   "slice": [
+    60,
+    30,
+    60,
+    20
+   ],
+   "retina": "ui/skin/ui_tab@2x.png",
+   "retina_size": [
+    440,
+    192
+   ],
+   "state": "selected",
+   "use": "页签选中态；只横向拉伸"
+  },
+  {
+   "file": "ui/skin/ui_tab_off.png",
+   "type": "nine_slice",
+   "size": [
+    220,
+    96
+   ],
+   "slice": [
+    60,
+    30,
+    60,
+    20
+   ],
+   "retina": "ui/skin/ui_tab_off@2x.png",
+   "retina_size": [
+    440,
+    192
+   ],
+   "state": "unselected",
+   "use": "页签未选中；由 ui_tab 压暗(0.80/0.78/0.76)+对比降 12% 派生，非独立绘制"
+  },
+  {
+   "file": "ui/skin/ui_checkbox_off.png",
+   "type": "fixed",
+   "size": [
+    44,
+    44
+   ],
+   "retina": "ui/skin/ui_checkbox_off@2x.png",
+   "retina_size": [
+    88,
+    88
+   ],
+   "use": "勾选框-未勾"
+  },
+  {
+   "file": "ui/skin/ui_checkbox_on.png",
+   "type": "fixed",
+   "size": [
+    44,
+    44
+   ],
+   "retina": "ui/skin/ui_checkbox_on@2x.png",
+   "retina_size": [
+    88,
+    88
+   ],
+   "use": "勾选框-已勾"
+  },
+  {
+   "file": "ui/skin/ui_slider_track.png",
+   "type": "nine_slice",
+   "size": [
+    300,
+    48
+   ],
+   "slice": [
+    34,
+    0,
+    34,
+    0
+   ],
+   "retina": "ui/skin/ui_slider_track@2x.png",
+   "retina_size": [
+    600,
+    96
+   ],
+   "use": "滑条轨道；只横向拉伸"
+  },
+  {
+   "file": "ui/skin/ui_slider_knob.png",
+   "type": "fixed",
+   "size": [
+    44,
+    44
+   ],
+   "retina": "ui/skin/ui_slider_knob@2x.png",
+   "retina_size": [
+    88,
+    88
+   ],
+   "use": "滑钮；圆心对准轨道底线，纵向居中"
+  },
+  {
+   "file": "buildings/building_barn_02.png",
+   "type": "sprite",
+   "size": [
+    420,
+    316
+   ],
+   "night": "buildings/building_barn_02_night.png",
+   "use": "谷仓 Lv2 侧棚+柴堆+干草；底边中点锚点，建议占地 3×2 格",
+   "night_note": "夜间态为昼间底图做明度映射(×0.52+0.20L)+冷色偏移(蓝 +0.055)，非重绘"
+  },
+  {
+   "file": "buildings/building_barn_03.png",
+   "type": "sprite",
+   "size": [
+    420,
+    387
+   ],
+   "night": "buildings/building_barn_03_night.png",
+   "use": "谷仓 Lv3 石基+筒仓+双阁楼窗+门灯；底边中点锚点，建议占地 3×2 格",
+   "night_note": "夜间态为昼间底图做明度映射(×0.52+0.20L)+冷色偏移(蓝 +0.055)，非重绘"
   }
  ],
  "inventory_layers": {
   "fixed": "ui/skin/ui_inv.png（12 格烘死在底图上，直接整张用）",
   "flexible": "ui/skin/ui_inv_base.png + ui/skin/ui_inv_slot.png（底与格分层，格数可变）"
+ },
+ "retina_rule": "@2x 与 1x 同目录同名加 @2x 后缀，尺寸严格 2 倍，九宫格边距同步 ×2；Godot 导入 Scale=0.5",
+ "stage1_scope": {
+  "characters": "excluded",
+  "note": "阶段1 无角色；4 张 char_farmer_*.png 不入阶段1包，打包需排除；行走动画与多角色移到阶段3兵种"
  }
 }
