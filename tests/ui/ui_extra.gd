@@ -145,7 +145,7 @@ func _run() -> void:
 		# 短 TTL 实例的服务端预警窗口 = TTL/2 = 60s：>60s 不应标红，≤60s 应标红
 		_check("预警未早于服务端窗口（>60s 不标红）", not ("即将过期" in cd_first), cd_first)
 		orders_panel.visible = false
-		await create_timer(35.0).timeout
+		await create_timer(50.0).timeout
 		farm.get_node("%OrdersBtn").pressed.emit()
 		await create_timer(1.2).timeout
 		var cd_late := _find_countdown(order_list)

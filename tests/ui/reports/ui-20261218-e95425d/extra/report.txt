@@ -1,0 +1,24 @@
+PPstory 补充 UI 回归 · Godot 4.5.1-stable (official)
+服务端：http://127.0.0.1:19082
+PASS  登录页加载  · ServerEdit=http://127.0.0.1:19082
+SHOT  x01_login.png（OK）
+PASS  游客登录进入农场
+PASS  农场/新手数据到位
+SHOT  x02_farm.png（OK）
+PASS  24 格  · plots=24
+PASS  解锁地块数符合等级  · Lv1 unlocked=6 locked=18（期望 6）
+PASS  顶栏玩家/金币/地块  · 五态 · Lv.1 | 金币 200 · 地块 6/24
+PASS  经验条文案  · Lv.1 · 60/200（还差 140）
+PASS  新手链卡  · 新手引导 0/7 / 当前：收获 3 次小麦
+PASS  下一目标  · 下一目标：收获 3 次小麦（0/3，还差 3）· 奖励 +40 经验 +20 金币
+PASS  解锁弹窗内容  · 地块 #7 · 需要等级 Lv.3 · 花费 300 金币 | 当前 Lv.1 · 金币 200（等级不足，金币不足）
+PASS  等级/金币不足时确认按钮禁用  · disabled=true
+SHOT  x03_unlock.png（OK）
+PASS  解锁弹窗关闭按钮
+PASS  订单分组  · 可交 0 · 筹备 3 · 已过期 0 · 已交付 0
+PASS  订单列表非空  · rows=4
+PASS  订单剩余时间倒计时  · 奖励 96 金币 · 剩 1 分 40 秒
+PASS  倒计时刷新  · 奖励 96 金币 · 剩 1 分 40 秒 → 奖励 96 金币 · 剩 1 分 38 秒
+PASS  预警未早于服务端窗口（>60s 不标红）  · 奖励 96 金币 · 剩 1 分 40 秒
+PASS  服务端 expiring_soon 生效（≤60s 标红）  · 奖励 96 金币 · 剩 46 秒（即将过期）
+SHOT  x04_orders.png（OK）
