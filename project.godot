@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 
 Net="*res://scripts/net/api_client.gd"
 Ws="*res://scripts/net/ws_client.gd"
+Stage2="*res://scripts/stage2/stage2_service.gd"
 
 [display]
 

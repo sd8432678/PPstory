@@ -1,0 +1,96 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/stage2/tribe_panel.gd" id="1_script"]
+[ext_resource type="Theme" path="res://ui/theme/panel_skin.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_modal.png" id="3_modal"]
+
+[sub_resource type="StyleBoxTexture" id="SB_modal_wide"]
+texture = ExtResource("3_modal")
+texture_margin_left = 104.0
+texture_margin_top = 104.0
+texture_margin_right = 104.0
+texture_margin_bottom = 104.0
+content_margin_left = 76.0
+content_margin_top = 76.0
+content_margin_right = 76.0
+content_margin_bottom = 76.0
+
+[node name="TribePanel" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.45)
+
+[node name="Panel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -570.0
+offset_top = -320.0
+offset_right = 570.0
+offset_bottom = 320.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("SB_modal_wide")
+
+[node name="Content" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Panel/Content"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Panel/Content/Header"]
+layout_mode = 2
+theme_type_variation = &"PanelTitle"
+text = "部落"
+
+[node name="Subtitle" type="Label" parent="Panel/Content/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"RowNote"
+theme_override_font_sizes/font_size = 13
+text = "Mock 数据"
+text_overrun_behavior = 3
+
+[node name="Spacer" type="Control" parent="Panel/Content/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CloseBtn" type="Button" parent="Panel/Content/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 40)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"BtnSm"
+text = "关闭"
+
+[node name="Tabs" type="HBoxContainer" parent="Panel/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Pages" type="MarginContainer" parent="Panel/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
