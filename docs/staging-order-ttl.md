@@ -90,3 +90,22 @@ curl -s $BASE/api/v1/inventory -H "Authorization: Bearer $TOKEN"
 - 想把 staging 恢复成“刚部署”的状态（清空测试数据）：从生产备份导入 `ppstory_staging` 后重跑 `0011_neighbors_order_slots.sql`、`0012_npc_farms.sql`；
 - 不需要短 TTL 时：`systemctl stop ppstory-server-staging` 即可，生产 8080/8081 不受影响；
 - staging 配置备份在 `/etc/ppstory/config-staging.json.0.4.8.bak`，二进制回滚用 `/opt/ppstory/bin/ppstory-server-0.4.8` 或 `ppstory-server-0.4.7`。
+
+## 6. 邻居 20 条滚屏测试数据（e2e_scroll_*）
+
+线上真实账号都在 48h 新手保护期，`/players` 只有 3 个 NPC，滚不到 20 条。用 [backfill-neighbor-test-accounts.sh](../deploy/scripts/backfill-neighbor-test-accounts.sh) 在服务器上造一批测试邻居：
+
+```bash
+# 服务器上以 root 执行：建号（已存在则跳过）+ 把 created_at 回填到 3 天前
+/root/ppstory-deploy/scripts/backfill-neighbor-test-accounts.sh
+# 核对：18 个测试账号、3 个 NPC、创建时间都是 3 天前
+/root/ppstory-deploy/scripts/backfill-neighbor-test-accounts.sh --verify
+# 测完清理（只删 e2e_scroll_* 与其偷菜流水）
+/root/ppstory-deploy/scripts/backfill-neighbor-test-accounts.sh --clean
+```
+
+- 交测账号：`device_id = e2e_scroll_01`，昵称 `测试邻居01`（游客登录即可，无密码）；
+- 回填后该账号自己登录看到：17 个真实候选（其余 e2e_scroll）+ 3 个 NPC = **20 条**，可以滚到底并点击进入农场；
+- 其余 17 个账号同样回填，等级 1~12、首块地成熟小麦（产量 5~90），用于让价值/等级差/活跃度分数有区分度；
+- 全部 `tribe_id = NULL`、近 1 小时登录、无被偷记录，满足硬过滤；
+- **只动 `device_id LIKE 'e2e_scroll_%'` 的测试账号**，不碰 NPC（`is_npc=1`）和其他账号。

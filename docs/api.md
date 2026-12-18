@@ -39,6 +39,7 @@
 - 写接口建议带 `Idempotency-Key: <客户端生成的唯一串>`：
   - 作用域：账号 + 路径 + key；有效期 10 分钟；
   - 重放时返回首次结果并带响应头 `Idempotent-Replayed: true`；
+  - **同一 key 只生效一次，且不校验请求体**：同一个 key 换了 body 不会重新执行，也不会返回 2014/冲突码，而是原样重放首次的 HTTP 状态与响应体（带 `Idempotent-Replayed: true`）。所以每笔新业务必须生成新 key，key 只用于同一请求的重试；
   - 5xx 不缓存，允许用同一个 key 重试；
   - 幂等结果与处理锁存放在 Redis，多实例共享；Redis 不可用时写接口会直接报错（失败关闭），不会降级为无幂等。
 - 偷菜默认冷却 5 秒（`/catalog` 的 `rules.steal_cooldown_seconds`），冷却内返回 `1007`；只有偷菜成功才进入冷却，失败不消耗。

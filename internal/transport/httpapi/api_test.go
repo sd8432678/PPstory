@@ -248,6 +248,21 @@ func TestHTTPFlowAndIdempotency(t *testing.T) {
 		t.Fatalf("重复请求导致种子被多扣: %d", qtyOf(farm.Inventory, "wheat_seed"))
 	}
 
+	// 同一 key 换 body：服务端按首次请求执行一次并原样重放，不返回 2014，也不会执行第二个 body。
+	status3, env3 := doRequest(t, http.MethodPost, base+"/api/v1/farm/plots/1/plant", token, "plant-key-mixed", map[string]string{"crop_id": "wheat"})
+	status4, env4 := doRequest(t, http.MethodPost, base+"/api/v1/farm/plots/1/plant", token, "plant-key-mixed", map[string]string{"crop_id": "carrot"})
+	if status3 != http.StatusOK || env3.Code != 0 || status4 != http.StatusOK || env4.Code != 0 {
+		t.Fatalf("同 key 不同 body 应重放首次成功结果: %d/%d code=%d/%d", status3, status4, env3.Code, env4.Code)
+	}
+	if !bytes.Equal(env3.Data, env4.Data) {
+		t.Fatal("同 key 不同 body 应返回首次结果，不应重新执行")
+	}
+	_, farmEnv = doRequest(t, http.MethodGet, base+"/api/v1/farm", token, "", nil)
+	farm = decodeData[service.FarmView](t, farmEnv)
+	if farm.Plots[1].CropID != "wheat" {
+		t.Fatalf("第二个 body 不应生效，plot1 应仍是首次的 wheat，实际 %s", farm.Plots[1].CropID)
+	}
+
 	// 冷却后再收获；同一 key 重放不重复发奖。
 	time.Sleep(1100 * time.Millisecond)
 	status, env = doRequest(t, http.MethodPost, base+"/api/v1/farm/plots/0/harvest", token, "harvest-key-1", nil)
