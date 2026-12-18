@@ -49,12 +49,12 @@
 | --- | --- | --- | --- | --- |
 | C-1 | **P1（功能性，待需求确认）** | 客户端只能种小麦：播种按钮文案固定“播种（小麦）”，`DEFAULT_CROP_ID := "wheat"` 硬编码，无作物选择入口；背包里有胡萝卜种子也种不下去 → 阶段 1“6 种作物”在客户端只覆盖 1 种 | 1) 登录任意账号 → 2) 打开背包确认有胡萝卜种子（本轮 ×10）→ 3) 选一块空地，操作栏只有“播种（小麦）”，无种子/作物选择 | `extra/x02_farm.png`（提示文案）、`extra/x06_inventory_selected.png`（胡萝卜种子 ×10）；代码 `scripts/farm/farm_scene.gd:6`、`:474` |
 | C-2 | P2 | 每次进入农场刷引擎报错：`Index (int)p_direction = 3 is out of bounds`，来源 `scenes/farm/farm.tscn:225` 的 `grow_horizontal = 3`（合法值仅 0/1/2） | 启动客户端进入农场，看 stdout | `smoke/run.log` 第 21–24 行 |
-| C-3 | P2 | 邻居推荐列表末行被底部「换一批」按钮遮挡、文字截断，无法看到/点到最后一位邻居 | 登录 → 邻居 → 观察列表底部 | `extra/x08_neighbors.png` |
-| C-4 | P3（体验建议） | 订单行不展示剩余有效期；服务端 24h TTL 有 `expires_at`，玩家无法预知即将过期 | 登录 → 订单 → 观察每行只有需求/奖励 | `extra/x04_orders.png`；`scripts/ui/orders_panel.gd` 无 `expires_at` 引用 |
+| C-3 | P2 | 邻居推荐列表末行被底部「换一批」按钮遮挡、文字截断，无法看到/点到最后一位邻居 | 登录 → 邻居 → 观察列表底部 | `extra/x08_neighbors.png`。**c6f4f0b 已把列表改入 `ScrollContainer`（代码已核对），待服务端恢复后复测截图** |
+| C-4 | P3（体验建议） | 订单行不展示剩余有效期；服务端 24h TTL 有 `expires_at`，玩家无法预知即将过期 | 登录 → 订单 → 观察每行只有需求/奖励 | `extra/x04_orders.png`；`scripts/ui/orders_panel.gd` 无 `expires_at` 引用。**c6f4f0b 已加倒计时/3 小时预警/已过期分组（代码已核对），待服务端恢复后复测** |
 
-数值口径待确认（非缺陷）：
+数值口径（2026-12-18 策划已确认）：
 
-- 小麦生长时间实测 `ripe_at - planted_at = 120000ms`（120s），与 `docs/test-cases.md` NUM-02 记录的“小麦 60s”不一致；需策划确认是否已调整，并按 120s 更新用例。
+- 小麦生长时间实测 `ripe_at - planted_at = 120000ms`（120s）为**准确值**，旧文档 60s 作废；6 种作物生长时间已补全到 `docs/test-cases.md`：小麦 120 / 胡萝卜 900 / 土豆 3600 / 玉米 14400 / 番茄 28800 / 南瓜 57600 秒（仅小麦经服务端实测，其余为策划定稿，待账号升级后逐项复核）。
 
 ## 4. 长周期 D1–D3
 

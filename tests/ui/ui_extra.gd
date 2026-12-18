@@ -118,15 +118,23 @@ func _run() -> void:
 	await create_timer(0.2).timeout
 	_check("解锁弹窗关闭按钮", not unlock_panel.visible)
 
-	# 5) 订单三分组
+	# 5) 订单分组与 TTL 倒计时
 	farm.get_node("%OrdersBtn").pressed.emit()
 	var orders_panel: Control = farm.get_node("%OrdersPanel")
 	var order_status: Label = orders_panel.get_node("%OrderStatus")
 	var order_list: Control = orders_panel.get_node("%OrderList")
 	await _wait_until(func() -> bool: return order_list.get_child_count() > 0)
-	_check("订单三分组", ("可交" in order_status.text) and ("筹备" in order_status.text) and ("结束" in order_status.text),
-		order_status.text)
+	var group_ok := ("可交" in order_status.text) and ("筹备" in order_status.text) \
+		and (("结束" in order_status.text) or ("已交付" in order_status.text))
+	_check("订单分组", group_ok, order_status.text)
 	_check("订单列表非空", order_list.get_child_count() > 0, "rows=%d" % order_list.get_child_count())
+	await create_timer(1.2).timeout
+	var cd_first := _find_countdown(order_list)
+	await create_timer(2.5).timeout
+	var cd_second := _find_countdown(order_list)
+	_check("订单剩余时间倒计时", cd_first != "", cd_first)
+	_check("倒计时逐秒刷新", cd_first != "" and cd_second != "" and cd_first != cd_second,
+		"%s → %s" % [cd_first, cd_second])
 	await _shot("x04_orders.png")
 	orders_panel.visible = false
 
@@ -206,13 +214,26 @@ func _run() -> void:
 			await _shot("x07_inventory_sold.png")
 		inv_panel.visible = false
 
-	# 7) 邻居弹窗
+	# 7) 邻居弹窗（列表可滚动、不与底部按钮重叠）
 	farm.get_node("%NeighborBtn").pressed.emit()
 	var nb_panel: Control = farm.get_node("%NeighborPanel")
 	var nb_list: Control = nb_panel.get_node("%NeighborList")
 	var nb_ok := await _wait_until(func() -> bool: return nb_list.get_child_count() > 0)
 	_check("邻居推荐列表", nb_ok, "rows=%d | %s" % [nb_list.get_child_count(), nb_panel.get_node("%NeighborStatus").text])
+	var scroll: ScrollContainer = nb_panel.get_node("Margin/VBox/Scroll")
+	var buttons_row: Control = nb_panel.get_node("Margin/VBox/Buttons")
+	var scroll_rect := scroll.get_global_rect()
+	var btn_rect := buttons_row.get_global_rect()
+	var overlap := scroll_rect.intersects(btn_rect)
+	var scrollable := scroll.get_v_scroll_bar().max_value > scroll_rect.size.y
+	_check("邻居列表不被按钮遮挡", not overlap,
+		"scroll=%s buttons=%s overlap=%s" % [str(scroll_rect), str(btn_rect), overlap])
+	_check("邻居列表可滚动", scrollable,
+		"content=%.0f view=%.0f" % [scroll.get_v_scroll_bar().max_value, scroll_rect.size.y])
 	await _shot("x08_neighbors.png")
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	await create_timer(0.3).timeout
+	await _shot("x08b_neighbors_bottom.png")
 	farm.get_node("%NeighborCloseBtn").pressed.emit()
 	await create_timer(0.2).timeout
 	_check("邻居弹窗关闭", not nb_panel.visible)
@@ -242,6 +263,18 @@ func _run() -> void:
 
 	_report()
 	quit(0 if _fail == 0 else 1)
+
+func _find_countdown(list: Control) -> String:
+	var stack: Array = [list]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is Label:
+			var text := str(node.text)
+			if "剩 " in text or "已过期" in text:
+				return text
+		for child in node.get_children():
+			stack.append(child)
+	return ""
 
 func _qty_of(data: Dictionary, item_id: String) -> int:
 	var items: Array = Protocol.inventory(data)
