@@ -1,0 +1,80 @@
+{
+  "ripe": [
+    0,
+    1,
+    2
+  ],
+  "attempts": 8,
+  "blocked": 3,
+  "success": 5,
+  "codes": [
+    [
+      "probe",
+      0,
+      0,
+      false
+    ],
+    [
+      "probe",
+      1,
+      0,
+      false
+    ],
+    [
+      "probe",
+      2,
+      0,
+      false
+    ],
+    [
+      "06",
+      0,
+      0,
+      false
+    ],
+    [
+      "06",
+      1,
+      0,
+      true
+    ],
+    [
+      "06",
+      1,
+      0,
+      true
+    ],
+    [
+      "06",
+      1,
+      0,
+      true
+    ],
+    [
+      "06",
+      1,
+      0,
+      false
+    ]
+  ],
+  "blocked_payload_keys": [
+    "blocked",
+    "inventory",
+    "loot",
+    "player"
+  ],
+  "records": [
+    2,
+    7
+  ],
+  "yield_drop": 5,
+  "wheat": [
+    1,
+    6
+  ],
+  "guard": {
+    "active": true,
+    "remaining": 6671
+  },
+  "pass": true
+}
