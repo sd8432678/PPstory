@@ -527,8 +527,14 @@ def s2_impact(seeds=9):
         c = _top_crop(lvl)
         harvest = lv["harvestAidPerDay"] * S2["aid"]["harvest"]["helperRewardRate"] * c.price * c.yield_
         water = lv["waterAidPerDay"] * S2["aid"]["water"]["timeReductionRate"] * (inc / max(plots, 1))
-        o_val = _st.mean(x[3] for x in rows[d])
-        orders = 0.0 if d < 4 else week / 7 * S2["tribeOrders"]["rewardMultiplierVsPersonal"] * o_val / members
+        req = S2["tribeOrders"]["requirement"]
+        pool = sorted([x for x in CROPS if x.lv <= lvl], key=lambda x: -x.price)[:3]
+        vals = []
+        for x in pool:
+            q = round(req["targetValueCoins"] / x.price / req["quantityRoundTo"]) * req["quantityRoundTo"]
+            q = max(req["quantityClamp"][0], min(req["quantityClamp"][1], q))
+            vals.append(q * x.price * S2["tribeOrders"]["rewardRateVsPrice"])
+        orders = 0.0 if d < 4 else week / 7 * _st.mean(vals) / members
         total = harvest + water + orders
         print(f"{d:>3}{lvl:>4}{plots:>5}{inc:>9,.0f}{harvest:>7,.0f}{water:>7,.0f}{orders:>9,.0f}{total:>8,.0f}{total/inc:>7.1%}")
     print(f"（帮收按当日最高解锁作物的单块封盘价值 × 10% × 次数；帮浇按次数 × 10% × 单地块日均收入；"
