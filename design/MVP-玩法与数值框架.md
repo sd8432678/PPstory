@@ -773,6 +773,9 @@ daily:    { player_id, day, steals_used, stolen_count }       // 攻方/守方�
 
 ## 11. 阶段 3 兵种系统规格（v0.3）
 
+> 布阵盘面、自动战斗回放、战报表现、防守方预设与默认守军的完整方案见
+> [`docs/阶段3-掠夺战表现方案.md`](../docs/阶段3-掠夺战表现方案.md)，对应配置 `stage3_config.json` 0.2.0 的 `formation` / `battle` / `defaultGarrison` 三段（在 0.1.1 上纯新增，未改动兵种与掠夺数值）。
+
 > 全部数值在 `config/stage3_config.json`，用 `python3 sim/balance_sim.py --stage3` 复算。阶段 1 的配置与曲线不受本节影响。
 
 ### 11.1 解锁条件与时代推进

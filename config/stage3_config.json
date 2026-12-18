@@ -1,5 +1,5 @@
 {
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "阶段 3（掠夺 · 种兵）数值配置。与 mvp_config.json 同构、字段命名一致；阶段 1 不读取本文件。",
   "timeUnit": "second",
   "currencyUnit": "coin",
@@ -277,5 +277,68 @@
     "tradable": false,
     "harvestAction": "conscript",
     "note": "成熟后采集产出的是兵员本身（1 个单位），不是资源；直接进兵营库存，不进普通背包、不能出售或交易"
+  },
+  "formation": {
+    "rows": 3,
+    "cols": 3,
+    "slots": 9,
+    "stackPerSlot": 5,
+    "maxDeployTroops": 45,
+    "rowSemantics": [
+      "front",
+      "mid",
+      "back"
+    ],
+    "positionMultiplier": {
+      "melee": [
+        1.1,
+        1.0,
+        0.9
+      ],
+      "ranged": [
+        0.9,
+        1.1,
+        1.0
+      ],
+      "siege": [
+        0.85,
+        0.95,
+        1.1
+      ]
+    },
+    "casualtyShareByRow": [
+      0.6,
+      0.25,
+      0.15
+    ],
+    "note": "格子只决定站位系数与战损分摊，不改变 counters 矩阵；部署上限 45 = 9 格 × 5 堆叠，与兵营容量 20×地块数 相互独立"
+  },
+  "battle": {
+    "mode": "server_resolved_replay",
+    "rounds": 3,
+    "roundShare": [
+      0.3,
+      0.5,
+      0.2
+    ],
+    "replaySecondsPerRound": 1.6,
+    "skippable": true,
+    "randomness": "none",
+    "note": "三轮是单次 R 结算的展示拆分，不是三次独立模拟；结果必须与 raid.tiers 的分档完全一致"
+  },
+  "defaultGarrison": {
+    "enabled": true,
+    "troopId": "militia",
+    "countFormula": "clamp(2 + floor((level - 12) / 2), 2, 8)",
+    "countClamp": [
+      2,
+      8
+    ],
+    "capPerBarracksPlot": 2,
+    "row": "front",
+    "consumesBarracksCapacity": false,
+    "takesCasualties": false,
+    "canRaid": false,
+    "note": "仅在防守方未设置预设或预设全空时启用；临时民兵不占容量、不产生战损、不返还，不能出征"
   }
 }
