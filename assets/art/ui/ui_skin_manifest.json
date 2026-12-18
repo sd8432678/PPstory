@@ -673,7 +673,180 @@
      ],
      "cells": "g1 | g2 | g3 | g4 | 兵营兵员（从左到右，等距）"
     }
-   ]
+   ],
+   "troop_icons": {
+    "dir": "troops/",
+    "naming": "trooper_<id>.png",
+    "size": [
+     256,
+     256
+    ],
+    "retina_size": [
+     512,
+     512
+    ],
+    "anchor": "居中，底边留 8px；木盘底对齐同基线",
+    "power_slot": {
+     "x": 152,
+     "y": 204,
+     "w": 96,
+     "h": 44,
+     "retina": {
+      "x": 304,
+      "y": 408,
+      "w": 192,
+      "h": 88
+     }
+    },
+    "power_slot_style": {
+     "plate": "#463420 圆角 8 + 1px #B08A46 金边",
+     "text": "24px bold #FFF6E0 + 2px #3E3020"
+    },
+    "show": [
+     "power"
+    ],
+    "hide": [
+     "trainSeconds"
+    ],
+    "note": "trainSeconds 仅属于地里生长阶段；图标不含文字，数字由引擎绘制",
+    "items": [
+     {
+      "id": "militia",
+      "name": "民兵",
+      "power": 20,
+      "file": "troops/trooper_militia.png",
+      "size": [
+       256,
+       256
+      ],
+      "retina": "troops/trooper_militia@2x.png",
+      "retina_size": [
+       512,
+       512
+      ]
+     },
+     {
+      "id": "slinger",
+      "name": "投石手",
+      "power": 26,
+      "file": "troops/trooper_slinger.png",
+      "size": [
+       256,
+       256
+      ],
+      "retina": "troops/trooper_slinger@2x.png",
+      "retina_size": [
+       512,
+       512
+      ]
+     },
+     {
+      "id": "ram",
+      "name": "冲车",
+      "power": 30,
+      "file": "troops/trooper_ram.png",
+      "size": [
+       256,
+       256
+      ],
+      "retina": "troops/trooper_ram@2x.png",
+      "retina_size": [
+       512,
+       512
+      ]
+     },
+     {
+      "id": "spearman",
+      "name": "矛兵",
+      "power": 75,
+      "file": "troops/trooper_spearman.png",
+      "size": [
+       256,
+       256
+      ],
+      "retina": "troops/trooper_spearman@2x.png",
+      "retina_size": [
+       512,
+       512
+      ]
+     },
+     {
+      "id": "archer",
+      "name": "弓手",
+      "power": 90,
+      "file": "troops/trooper_archer.png",
+      "size": [
+       256,
+       256
+      ],
+      "retina": "troops/trooper_archer@2x.png",
+      "retina_size": [
+       512,
+       512
+      ]
+     },
+     {
+      "id": "battering",
+      "name": "攻城槌",
+      "power": 110,
+      "file": "troops/trooper_battering.png",
+      "size": [
+       256,
+       256
+      ],
+      "retina": "troops/trooper_battering@2x.png",
+      "retina_size": [
+       512,
+       512
+      ]
+     },
+     {
+      "id": "heavy",
+      "name": "重装步兵",
+      "power": 260,
+      "file": "troops/trooper_heavy.png",
+      "size": [
+       256,
+       256
+      ],
+      "retina": "troops/trooper_heavy@2x.png",
+      "retina_size": [
+       512,
+       512
+      ]
+     },
+     {
+      "id": "crossbow",
+      "name": "弩手",
+      "power": 300,
+      "file": "troops/trooper_crossbow.png",
+      "size": [
+       256,
+       256
+      ],
+      "retina": "troops/trooper_crossbow@2x.png",
+      "retina_size": [
+       512,
+       512
+      ]
+     },
+     {
+      "id": "catapult",
+      "name": "投石车",
+      "power": 380,
+      "file": "troops/trooper_catapult.png",
+      "size": [
+       256,
+       256
+      ],
+      "retina": "troops/trooper_catapult@2x.png",
+      "retina_size": [
+       512,
+       512
+      ]
+     }
+    ]
+   }
   }
  }
 }
