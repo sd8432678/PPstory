@@ -35,6 +35,8 @@ type Stage2 struct {
 // Theft 偷菜兜底配置：低 DAU 时用 NPC 农场保证玩家一进游戏就有可偷对象。
 // NPC 是配置驱动的真实账号（真实地块、真实结算），只是不进新手保护、周期恢复作物。
 type Theft struct {
+	// DailyAttempts 攻方每日偷菜次数上限，按 04:00 游戏日重置。
+	DailyAttempts int `json:"dailyAttempts"`
 	// NPCRespawnSeconds 作物恢复周期，到期把配置里的地块重置为成熟满产。
 	NPCRespawnSeconds int       `json:"npcRespawnSeconds"`
 	NPCFarms          []NPCFarm `json:"npcFarms"`
@@ -305,6 +307,9 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Game.StealCooldownSeconds <= 0 {
 		c.Game.StealCooldownSeconds = 5
+	}
+	if c.Theft.DailyAttempts <= 0 {
+		c.Theft.DailyAttempts = 10
 	}
 	if c.Orders.SlotCount <= 0 {
 		c.Orders.SlotCount = 3

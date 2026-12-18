@@ -139,12 +139,14 @@ func run(configPath string, logger *slog.Logger) error {
 		StarterXP:        cfg.Game.Tutorial.StarterXP,
 	}, orderSvc, sessions, time.Duration(cfg.Game.SessionTTLHours)*time.Hour)
 	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
-		StealCooldown: time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,
-		StealPerVisit: cfg.Game.StealPerVisit,
-		Levels:        cfg.Game.Levels,
-		PlotUnlocks:   cfg.Game.PlotUnlocks,
-		QuestSteps:    cfg.Game.Tutorial.Steps,
-		Neighbors:     neighborOptions(cfg.Social.Neighbors, refreshLoc),
+		StealCooldown:  time.Duration(cfg.Game.StealCooldownSeconds) * time.Second,
+		StealPerVisit:  cfg.Game.StealPerVisit,
+		DailyAttempts:  cfg.Theft.DailyAttempts,
+		DailyResetHour: cfg.Social.Neighbors.ResetHour,
+		Levels:         cfg.Game.Levels,
+		PlotUnlocks:    cfg.Game.PlotUnlocks,
+		QuestSteps:     cfg.Game.Tutorial.Steps,
+		Neighbors:      neighborOptions(cfg.Social.Neighbors, refreshLoc),
 	}, cooldown)
 	farmSvc.SetNeighborCache(kv)
 

@@ -21,10 +21,13 @@ import (
 type FarmOptions struct {
 	StealCooldown time.Duration
 	StealPerVisit int
-	Levels        []domain.LevelDef
-	PlotUnlocks   []domain.PlotUnlockDef
-	QuestSteps    []domain.QuestStepDef
-	Neighbors     NeighborOptions
+	// DailyAttempts 攻方每日偷菜上限；DailyResetHour 为游戏日重置点（默认 04:00）。
+	DailyAttempts  int
+	DailyResetHour int
+	Levels         []domain.LevelDef
+	PlotUnlocks    []domain.PlotUnlockDef
+	QuestSteps     []domain.QuestStepDef
+	Neighbors      NeighborOptions
 }
 
 // FarmService 农场核心逻辑：种植、收获、拜访、偷菜。
@@ -50,6 +53,12 @@ type FarmService struct {
 func NewFarmService(st store.Store, catalog *game.Catalog, bus *events.Bus, opts FarmOptions, cooldown cache.CooldownStore) *FarmService {
 	if opts.StealPerVisit <= 0 {
 		opts.StealPerVisit = 1
+	}
+	if opts.DailyAttempts <= 0 {
+		opts.DailyAttempts = 10
+	}
+	if opts.DailyResetHour <= 0 {
+		opts.DailyResetHour = 4
 	}
 	opts.Neighbors = opts.Neighbors.withDefaults()
 	return &FarmService{
@@ -85,13 +94,19 @@ func (s *FarmService) Snapshot(ctx context.Context, accountID string) (*FarmView
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
-	nowMs := s.now().UnixMilli()
+	now := s.now()
+	nowMs := now.UnixMilli()
 	view := s.buildFarm(acct, nowMs)
 	guard, err := s.guardView(ctx, accountID, nowMs)
 	if err != nil {
 		return nil, err
 	}
 	view.Guard = guard
+	attempts, err := s.loadStealAttempts(ctx, accountID, now)
+	if err != nil {
+		return nil, err
+	}
+	view.StealAttempts = attempts
 	return view, nil
 }
 
@@ -338,7 +353,8 @@ func (s *FarmService) Visit(ctx context.Context, viewerID, targetID string) (*Vi
 	for _, r := range records {
 		stolen[r.CycleKey] = struct{}{}
 	}
-	nowMs := s.now().UnixMilli()
+	now := s.now()
+	nowMs := now.UnixMilli()
 	view := &VisitView{
 		Player:     toPlayerView(target),
 		Plots:      make([]VisitPlotView, 0, len(target.Plots)),
@@ -371,10 +387,43 @@ func (s *FarmService) Visit(ctx context.Context, viewerID, targetID string) (*Vi
 		return nil, err
 	}
 	view.Guard = guard
+	attempts, err := s.loadStealAttempts(ctx, viewerID, now)
+	if err != nil {
+		return nil, err
+	}
+	view.StealAttempts = attempts
 	return view, nil
 }
 
-// guardView 读取并格式化目标当前守夜 buff；无阶段 2 配置、无记录或已过期时返回 nil。
+// dailyResetStart 返回最近一个 04:00 游戏日起点。
+func (s *FarmService) dailyResetStart(now time.Time) time.Time {
+	return stage2DayStart(now, s.opts.Neighbors.Location, s.opts.DailyResetHour)
+}
+
+// stealAttemptsView 构造当日偷菜次数视图。
+func (s *FarmService) stealAttemptsView(used int, now time.Time) *StealAttemptsView {
+	limit := s.opts.DailyAttempts
+	if limit <= 0 {
+		limit = 10
+	}
+	remaining := limit - used
+	if remaining < 0 {
+		remaining = 0
+	}
+	return &StealAttemptsView{
+		Used: used, Limit: limit, Remaining: remaining,
+		ResetsAt: s.dailyResetStart(now).AddDate(0, 0, 1).UnixMilli(),
+	}
+}
+
+// loadStealAttempts 读取账号当日已用次数并转换为视图。
+func (s *FarmService) loadStealAttempts(ctx context.Context, accountID string, now time.Time) (*StealAttemptsView, error) {
+	used, err := s.store.GetStealAttempts(ctx, accountID, s.dailyResetStart(now).UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	return s.stealAttemptsView(used, now), nil
+}
 func (s *FarmService) guardView(ctx context.Context, targetID string, nowMs int64) (*TribeGuardView, error) {
 	if s.stage2 == nil {
 		return nil, nil
@@ -404,6 +453,11 @@ func (s *FarmService) guardView(ctx context.Context, targetID string, nowMs int6
 
 // Steal 偷菜：客户端只上报目标地块，数量与归属全部由服务端裁决。
 // 同一个 (thief, 地块, 茬) 只能成功一次，数据库唯一索引兜底。
+var (
+	// errStealDailyExhausted 攻方当日偷菜次数已用完（由事务内计数返回）。
+	errStealDailyExhausted = errors.New("service: 今日偷菜次数已用完")
+)
+
 func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotIndex int) (*ActionResult, error) {
 	if thiefID == victimID {
 		return nil, Forbidden("不能偷自己的菜")
@@ -427,6 +481,7 @@ func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotI
 	var thiefFarm FarmView
 	var victimPlots []OwnerPlotView
 	var blocked bool
+	var attemptsRemaining int
 	// 守夜 buff 只影响概率判定，先读出当前生效状态；无守夜时保持阶段 1 完全一致。
 	var guard *domain.TribeGuard
 	if s.stage2 != nil {
@@ -489,6 +544,15 @@ func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotI
 		if exists {
 			return Conflict("这块地你已经偷过了")
 		}
+		// 每日次数：所有通过合法性校验的偷窃都计数，被守夜拦截也消耗。
+		rem, ok, err := tx.ConsumeStealAttempt(ctx, thiefID, s.dailyResetStart(now).UnixMilli(), s.opts.DailyAttempts, nowMs)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errStealDailyExhausted
+		}
+		attemptsRemaining = rem
 		// 守夜：对每次有效偷窃独立判定，50% 拦截。拦截时本次不结算，
 		// 不写防守方流水、不占防守方冷却，但攻击方本次偷窃次数已消耗（保持冷却占用）。
 		if guard != nil && guard.ExpiresAt > nowMs {
@@ -536,14 +600,21 @@ func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotI
 	if err != nil {
 		// 偷菜失败（空地、未成熟、已偷过等）退还冷却，不白锁玩家。
 		s.releaseStealSlot(ctx, thiefID)
+		if errors.Is(err, errStealDailyExhausted) {
+			e := RateLimited("今日偷菜次数已用完（每日 %d 次），明天再来", s.opts.DailyAttempts)
+			e.Data = s.stealAttemptsView(s.opts.DailyAttempts, now)
+			return nil, e
+		}
 		return nil, err
 	}
+	attempts := s.stealAttemptsView(s.opts.DailyAttempts-attemptsRemaining, now)
 	if blocked {
 		// 被守夜拦截是成功响应：code=0、blocked=true、loot=null；冷却保留表示攻击方次数已消耗。
 		return &ActionResult{
-			Player:    thiefFarm.Player,
-			Inventory: thiefFarm.Inventory,
-			Blocked:   true,
+			Player:        thiefFarm.Player,
+			Inventory:     thiefFarm.Inventory,
+			Blocked:       true,
+			StealAttempts: attempts,
 		}, nil
 	}
 	recView := toStealRecordView(record, s.catalog)
@@ -551,11 +622,12 @@ func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotI
 	s.bus.Publish(victimID, EventFarmUpdated, FarmUpdatedData{Reason: "steal", Plots: victimPlots})
 	s.bus.Publish(victimID, EventStealReceived, StealReceivedData{Record: recView, Plots: victimPlots})
 	return &ActionResult{
-		Player:    thiefFarm.Player,
-		Inventory: thiefFarm.Inventory,
-		Gained:    gained,
-		Loot:      gained,
-		Steal:     &recView,
+		Player:        thiefFarm.Player,
+		Inventory:     thiefFarm.Inventory,
+		Gained:        gained,
+		Loot:          gained,
+		Steal:         &recView,
+		StealAttempts: attempts,
 	}, nil
 }
 

@@ -163,6 +163,7 @@
     }
   },
   "theft": {
+    "dailyAttempts": 10,
     "npcRespawnSeconds": 1800,
     "npcFarms": [
       {

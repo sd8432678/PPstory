@@ -389,6 +389,9 @@ func TestStealSameTribeAndGuardBlock(t *testing.T) {
 	if !res.Blocked || res.Loot != nil || res.Steal != nil {
 		t.Fatalf("拦截响应应 blocked=true、loot=null、无流水，实际 %+v", res)
 	}
+	if res.StealAttempts == nil || res.StealAttempts.Used != 1 || res.StealAttempts.Remaining != 9 {
+		t.Fatalf("拦截应消耗一次每日偷菜次数，实际 %+v", res.StealAttempts)
+	}
 	after, _ := env.store.GetAccount(ctx, victim.ID)
 	if after.Plots[0].StolenQty != 0 {
 		t.Fatalf("拦截不应写防守方被偷数量，实际 %d", after.Plots[0].StolenQty)

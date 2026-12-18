@@ -55,6 +55,8 @@ type Tx interface {
 	CountStealsByVictim(ctx context.Context, victimID string, sinceMs int64) (int, error)
 	// GrantTribeDailyLoginTP 按游戏日幂等给部落加“成员每日首登”TP，返回本次是否实际发放。
 	GrantTribeDailyLoginTP(ctx context.Context, tribeID int64, accountID string, dayStartAt, tp, nowMs int64) (bool, error)
+	// ConsumeStealAttempt 按游戏日扣减攻方偷菜次数，返回扣减后剩余次数；次数不足时 ok=false。
+	ConsumeStealAttempt(ctx context.Context, accountID string, dayStartAt int64, limit int, nowMs int64) (remaining int, ok bool, err error)
 }
 
 // Store 账号聚合与偷菜流水的持久化接口。
@@ -69,6 +71,8 @@ type Store interface {
 	Update(ctx context.Context, fn func(tx Tx) error) error
 	ListStealsByVictim(ctx context.Context, victimID string, limit int) ([]domain.StealRecord, error)
 	ListStealsByThief(ctx context.Context, thiefID string, limit int) ([]domain.StealRecord, error)
+	// GetStealAttempts 返回攻方某游戏日已用偷菜次数；无记录返回 0。
+	GetStealAttempts(ctx context.Context, accountID string, dayStartAt int64) (int, error)
 	Close() error
 }
 
