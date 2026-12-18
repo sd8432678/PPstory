@@ -72,10 +72,12 @@ type TribeOrder struct {
 }
 
 // TribeDelivery 成员对某张订单的累计交付。
+// Items 记录按物品的累计交付量，退款时逐项原路退回；DeliveredQty 是总量，用于份额与结算。
 type TribeDelivery struct {
 	OrderID      string
 	AccountID    string
 	DeliveredQty int64
+	Items        map[string]int64
 	UpdatedAt    int64
 }
 
@@ -131,11 +133,11 @@ type TribeWarehouseResult struct {
 
 // TribeDeliverRequest 部落订单交付请求（服务层解析后传入仓储）。
 type TribeDeliverRequest struct {
-	OrderID      string
-	AccountID    string
-	Items        []ItemQty
-	MinShare     float64
-	MaxShare     float64
-	MinContrib   int
-	TPPerOrder   int64
+	OrderID    string
+	AccountID  string
+	Items      []ItemQty
+	MinShare   float64
+	MaxShare   float64
+	MinContrib int
+	TPPerOrder int64
 }

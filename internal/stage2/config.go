@@ -10,7 +10,7 @@ import (
 )
 
 // SupportedVersion 阶段 2 服务端 A 批对齐的配置版本。
-const SupportedVersion = "0.2.0"
+const SupportedVersion = "0.2.1"
 
 // Config 阶段 2 配置（仅加载 A 批实际使用的字段，未知字段直接报错）。
 type Config struct {
@@ -133,20 +133,72 @@ type Aid struct {
 
 // TribeOrders 部落周订单规则。
 type TribeOrders struct {
-	RefreshWeekday             int     `json:"refreshWeekday"`
-	RefreshHour                int     `json:"refreshHour"`
-	PerWeek                    int     `json:"perWeek"`
-	MinContributors            int     `json:"minContributors"`
-	RewardMultiplierVsPersonal float64 `json:"rewardMultiplierVsPersonal"`
-	XPMultiplierVsPersonal     float64 `json:"xpMultiplierVsPersonal"`
-	ContributionPoints         int64   `json:"contributionPoints"`
-	SlotExempt                 bool    `json:"slotExempt"`
-	MinShareForContributor     float64 `json:"minShareForContributor"`
-	MaxSharePerMember          float64 `json:"maxSharePerMember"`
-	WeekKey                    string  `json:"weekKey"`
-	DistributeBy               string  `json:"distributeBy"`
-	ShareRule                  string  `json:"shareRule"`
-	Note                       string  `json:"note"`
+	RefreshWeekday         int              `json:"refreshWeekday"`
+	RefreshHour            int              `json:"refreshHour"`
+	PerWeek                int              `json:"perWeek"`
+	MinContributors        int              `json:"minContributors"`
+	ContributionPoints     int64            `json:"contributionPoints"`
+	SlotExempt             bool             `json:"slotExempt"`
+	MinShareForContributor float64          `json:"minShareForContributor"`
+	MaxSharePerMember      float64          `json:"maxSharePerMember"`
+	WeekKey                string           `json:"weekKey"`
+	DistributeBy           string           `json:"distributeBy"`
+	ShareRule              string           `json:"shareRule"`
+	Note                   string           `json:"note"`
+	RewardRateVsPrice      float64          `json:"rewardRateVsPrice"`
+	XPRateVsBase           float64          `json:"xpRateVsBase"`
+	Requirement            OrderRequirement `json:"requirement"`
+}
+
+// OrderRequirement 0.2.1 定稿的订单需求生成规则。
+type OrderRequirement struct {
+	Mode               string   `json:"mode"`
+	HashInput          []string `json:"hashInput"`
+	CropPool           string   `json:"cropPool"`
+	TargetValueCoins   int64    `json:"targetValueCoins"`
+	QuantityRoundTo    int64    `json:"quantityRoundTo"`
+	QuantityClamp      []int64  `json:"quantityClamp"`
+	QuantityFormula    string   `json:"quantityFormula"`
+	RewardFormula      string   `json:"rewardFormula"`
+	XPFormula          string   `json:"xpFormula"`
+	SingleItemPerOrder bool     `json:"singleItemPerOrder"`
+	RefundRule         string   `json:"refundRule"`
+	Note               string   `json:"note"`
+}
+
+// validate 校验 0.2.1 订单需求生成规则。
+func (r OrderRequirement) validate() error {
+	if r.Mode != "deterministic_hash" {
+		return fmt.Errorf("stage2.tribeOrders.requirement.mode 目前仅支持 deterministic_hash，实际 %q", r.Mode)
+	}
+	want := []string{"tribe_id", "week_start_at", "slot"}
+	if len(r.HashInput) != len(want) {
+		return fmt.Errorf("stage2.tribeOrders.requirement.hashInput 必须是 %v", want)
+	}
+	for i := range want {
+		if r.HashInput[i] != want[i] {
+			return fmt.Errorf("stage2.tribeOrders.requirement.hashInput 必须是 %v，实际 %v", want, r.HashInput)
+		}
+	}
+	if r.CropPool != "top3_by_price_among_unlocked" {
+		return fmt.Errorf("stage2.tribeOrders.requirement.cropPool 目前仅支持 top3_by_price_among_unlocked，实际 %q", r.CropPool)
+	}
+	if r.TargetValueCoins <= 0 {
+		return fmt.Errorf("stage2.tribeOrders.requirement.targetValueCoins 必须大于 0")
+	}
+	if r.QuantityRoundTo <= 0 {
+		return fmt.Errorf("stage2.tribeOrders.requirement.quantityRoundTo 必须大于 0")
+	}
+	if len(r.QuantityClamp) != 2 || r.QuantityClamp[0] <= 0 || r.QuantityClamp[0] > r.QuantityClamp[1] {
+		return fmt.Errorf("stage2.tribeOrders.requirement.quantityClamp 必须是 [min,max] 且 min>0、min<=max")
+	}
+	if !r.SingleItemPerOrder {
+		return fmt.Errorf("stage2.tribeOrders.requirement.singleItemPerOrder 必须为 true")
+	}
+	if r.RefundRule != "refund_each_item_in_items_array" {
+		return fmt.Errorf("stage2.tribeOrders.requirement.refundRule 目前仅支持 refund_each_item_in_items_array，实际 %q", r.RefundRule)
+	}
+	return nil
 }
 
 // Warehouse 部落仓库规则。
@@ -240,11 +292,14 @@ func (c *Config) Validate() error {
 	if c.TribeOrders.MaxSharePerMember > 1 {
 		return fmt.Errorf("stage2.tribeOrders.maxSharePerMember 不能大于 1")
 	}
-	if c.TribeOrders.RewardMultiplierVsPersonal <= 0 || c.TribeOrders.XPMultiplierVsPersonal <= 0 {
-		return fmt.Errorf("stage2.tribeOrders 奖励倍率必须大于 0")
+	if c.TribeOrders.RewardRateVsPrice <= 0 || c.TribeOrders.XPRateVsBase <= 0 {
+		return fmt.Errorf("stage2.tribeOrders.rewardRateVsPrice/xpRateVsBase 必须大于 0")
 	}
 	if c.TribeOrders.WeekKey != "week_start_at" {
 		return fmt.Errorf("stage2.tribeOrders.weekKey 目前仅支持 week_start_at，实际 %q", c.TribeOrders.WeekKey)
+	}
+	if err := c.TribeOrders.Requirement.validate(); err != nil {
+		return err
 	}
 	if c.Warehouse.UnlockTribeLevel <= 0 {
 		return fmt.Errorf("stage2.warehouse.unlockTribeLevel 必须大于 0")

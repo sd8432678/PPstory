@@ -767,19 +767,92 @@ func hashPick(seed string, mod int) int {
 	return int(h.Sum32() % uint32(mod))
 }
 
-// buildOrders 生成某周的订单（确定性，便于按周幂等）。
-func (s *TribeService) buildOrders(t *domain.Tribe, weekStart time.Time, perWeek int) []domain.TribeOrder {
+// tribeOrderCropPoolSize 与 0.2.1 配置 requirement.cropPool=top3_by_price_among_unlocked 对应。
+const tribeOrderCropPoolSize = 3
+
+// tribeOrderUnlockLevel 返回部落订单的作物解锁基准等级。
+// 部落订单由全体成员共享，取当前成员的最低等级，保证每个人都能种出被要求的作物。
+func (s *TribeService) tribeOrderUnlockLevel(ctx context.Context, tribeID int64) int {
+	members, err := s.store.ListTribeMembers(ctx, tribeID)
+	if err != nil {
+		return 1
+	}
+	minLevel := 0
+	for _, m := range members {
+		acct, err := s.store.GetAccount(ctx, m.AccountID)
+		if err != nil {
+			continue
+		}
+		if minLevel == 0 || acct.Level < minLevel {
+			minLevel = acct.Level
+		}
+	}
+	if minLevel <= 0 {
+		minLevel = 1
+	}
+	return minLevel
+}
+
+// tribeOrderCropPool 返回当前已解锁作物按售价降序的前 3 种（同价按 ID 升序）。
+func (s *TribeService) tribeOrderCropPool(ctx context.Context, tribeID int64) []domain.CropDef {
+	level := s.tribeOrderUnlockLevel(ctx, tribeID)
 	crops := s.catalog.Crops()
-	if len(crops) == 0 {
+	pool := make([]domain.CropDef, 0, len(crops))
+	for _, c := range crops {
+		if c.UnlockLevel <= level {
+			pool = append(pool, c)
+		}
+	}
+	if len(pool) == 0 {
+		return nil
+	}
+	sort.SliceStable(pool, func(i, j int) bool {
+		if pool[i].SellPrice != pool[j].SellPrice {
+			return pool[i].SellPrice > pool[j].SellPrice
+		}
+		return pool[i].ID < pool[j].ID
+	})
+	if len(pool) > tribeOrderCropPoolSize {
+		pool = pool[:tribeOrderCropPoolSize]
+	}
+	return pool
+}
+
+// tribeOrderQty 按 0.2.1 公式算需求量：clamp(round_to_N(targetValueCoins / sellPrice), min, max)。
+func (s *TribeService) tribeOrderQty(sellPrice int64) int {
+	r := s.cfg.TribeOrders.Requirement
+	if sellPrice <= 0 || r.QuantityRoundTo <= 0 || len(r.QuantityClamp) != 2 {
+		return 0
+	}
+	step := float64(r.QuantityRoundTo)
+	qty := int64(math.Round(float64(r.TargetValueCoins)/float64(sellPrice)/step) * step)
+	if qty < r.QuantityClamp[0] {
+		qty = r.QuantityClamp[0]
+	}
+	if qty > r.QuantityClamp[1] {
+		qty = r.QuantityClamp[1]
+	}
+	return int(qty)
+}
+
+// buildOrders 生成某周的订单（确定性，便于按周幂等）。
+// 作物：hash(tribe_id, week_start_at, slot) 从按售价前 3 的已解锁作物中选 1；
+// 数量与奖励按 0.2.1 公式封盘，一单一种作物。
+func (s *TribeService) buildOrders(ctx context.Context, t *domain.Tribe, weekStart time.Time, perWeek int) []domain.TribeOrder {
+	pool := s.tribeOrderCropPool(ctx, t.ID)
+	if len(pool) == 0 {
 		return nil
 	}
 	out := make([]domain.TribeOrder, 0, perWeek)
 	nowMs := s.nowMs()
 	for slot := 0; slot < perWeek; slot++ {
-		seed := fmt.Sprintf("%d|%d|%d", t.ID, weekStart.Unix(), slot)
-		crop := crops[hashPick(seed, len(crops))]
-		qty := 40 + hashPick(seed+"q", 3)*20
-		draft, err := s.catalog.BuildOrder(crop.ID, qty, s.cfg.TribeOrders.RewardMultiplierVsPersonal, s.cfg.TribeOrders.XPMultiplierVsPersonal)
+		seed := fmt.Sprintf("%d|%d|%d", t.ID, weekStart.UnixMilli(), slot)
+		crop := pool[hashPick(seed, len(pool))]
+		qty := s.tribeOrderQty(crop.SellPrice)
+		if qty <= 0 {
+			continue
+		}
+		draft, err := s.catalog.BuildOrder(crop.ID, qty, s.cfg.TribeOrders.RewardRateVsPrice, s.cfg.TribeOrders.XPRateVsBase)
 		if err != nil {
 			continue
 		}
@@ -806,7 +879,7 @@ func (s *TribeService) Orders(ctx context.Context, accountID string) (*TribeOrde
 	now := s.now()
 	weekStart := s.WeekStart(now)
 	lv := s.level(t.Level)
-	orders := s.buildOrders(t, weekStart, lv.TribeOrdersPerWeek)
+	orders := s.buildOrders(ctx, t, weekStart, lv.TribeOrdersPerWeek)
 	if err := s.store.EnsureTribeOrders(ctx, orders); err != nil {
 		return nil, mapStoreErr(err)
 	}

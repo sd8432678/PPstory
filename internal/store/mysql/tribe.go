@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 
 	"github.com/ppstory/server/internal/domain"
@@ -22,6 +23,21 @@ func parseReq(raw []byte) []domain.TribeOrderRequirement {
 	var items []domain.TribeOrderRequirement
 	_ = json.Unmarshal(raw, &items)
 	return items
+}
+
+// parseItemQty 解析按物品累计的交付量；空值/旧数据返回空 map。
+func parseItemQty(raw []byte) map[string]int64 {
+	out := map[string]int64{}
+	if len(raw) == 0 {
+		return out
+	}
+	_ = json.Unmarshal(raw, &out)
+	return out
+}
+
+func jsonItemQty(items map[string]int64) []byte {
+	raw, _ := json.Marshal(items)
+	return raw
 }
 
 func (s *Store) CreateTribe(ctx context.Context, t *domain.Tribe, leaderName string, costCoins int64, nowMs int64) error {
@@ -526,10 +542,15 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 		}
 	}
 	var before int64
+	var rawBeforeItems []byte
 	if err := tx.QueryRowContext(ctx,
-		`SELECT delivered_qty FROM tribe_order_delivery WHERE order_id = ? AND account_id = ? FOR UPDATE`,
-		req.OrderID, req.AccountID).Scan(&before); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		`SELECT delivered_qty, items FROM tribe_order_delivery WHERE order_id = ? AND account_id = ? FOR UPDATE`,
+		req.OrderID, req.AccountID).Scan(&before, &rawBeforeItems); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, fmt.Errorf("mysql: 读取交付累计失败: %w", err)
+	}
+	deliveredItems := parseItemQty(rawBeforeItems)
+	for _, it := range req.Items {
+		deliveredItems[it.ItemID] += it.Qty
 	}
 	after := before + add
 	if float64(after) > req.MaxShare*float64(total)+1e-9 {
@@ -580,9 +601,9 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 		}
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO tribe_order_delivery (order_id, account_id, delivered_qty, updated_at) VALUES (?, ?, ?, 0)
-		 ON DUPLICATE KEY UPDATE delivered_qty = VALUES(delivered_qty)`,
-		req.OrderID, req.AccountID, after); err != nil {
+		`INSERT INTO tribe_order_delivery (order_id, account_id, delivered_qty, items, updated_at) VALUES (?, ?, ?, ?, 0)
+		 ON DUPLICATE KEY UPDATE delivered_qty = VALUES(delivered_qty), items = VALUES(items)`,
+		req.OrderID, req.AccountID, after, jsonItemQty(deliveredItems)); err != nil {
 		return nil, nil, fmt.Errorf("mysql: 写入交付累计失败: %w", err)
 	}
 	for i := range o.Requirements {
@@ -643,7 +664,7 @@ func (s *Store) RefundTribeDeliveries(ctx context.Context, tribeID int64, accoun
 	}
 	defer func() { _ = tx.Rollback() }()
 	rows, err := tx.QueryContext(ctx,
-		`SELECT d.order_id, d.delivered_qty, o.requirements
+		`SELECT d.order_id, d.delivered_qty, d.items, o.requirements
 		 FROM tribe_order_delivery d JOIN tribe_order o ON o.id = d.order_id
 		 WHERE o.tribe_id = ? AND o.status = 'open' AND d.account_id = ? FOR UPDATE`, tribeID, accountID)
 	if err != nil {
@@ -651,36 +672,63 @@ func (s *Store) RefundTribeDeliveries(ctx context.Context, tribeID int64, accoun
 	}
 	type refund struct {
 		orderID string
-		itemID  string
+		items   map[string]int64
+		legacy  []domain.TribeOrderRequirement
 		qty     int64
 	}
 	refunds := []refund{}
 	for rows.Next() {
 		var orderID string
 		var qty int64
-		var raw []byte
-		if err := rows.Scan(&orderID, &qty, &raw); err != nil {
+		var rawItems, rawReq []byte
+		if err := rows.Scan(&orderID, &qty, &rawItems, &rawReq); err != nil {
 			rows.Close()
 			return err
 		}
-		items := parseReq(raw)
-		if len(items) > 0 {
-			refunds = append(refunds, refund{orderID: orderID, itemID: items[0].ItemID, qty: qty})
+		r := refund{orderID: orderID, items: parseItemQty(rawItems), qty: qty}
+		if len(r.items) == 0 {
+			// 0.2.1 之前的历史交付没有分项数据，只可能是单物品订单。
+			r.legacy = parseReq(rawReq)
 		}
+		refunds = append(refunds, r)
 	}
 	rows.Close()
 	for _, r := range refunds {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO inventory_items (account_id, item_id, qty, updated_at) VALUES (?, ?, ?, ?)
-			 ON DUPLICATE KEY UPDATE qty = qty + VALUES(qty), updated_at = VALUES(updated_at)`,
-			accountID, r.itemID, r.qty, nowMs); err != nil {
-			return fmt.Errorf("mysql: 退回收物失败: %w", err)
+		// 逐项原路退回，不依赖需求数组的顺序。
+		itemIDs := make([]string, 0, len(r.items))
+		for itemID := range r.items {
+			itemIDs = append(itemIDs, itemID)
+		}
+		sort.Strings(itemIDs)
+		for _, itemID := range itemIDs {
+			if qty := r.items[itemID]; qty > 0 {
+				if err := addInventory(ctx, tx, accountID, itemID, qty, nowMs); err != nil {
+					return err
+				}
+			}
+		}
+		if len(r.legacy) == 1 {
+			for _, req := range r.legacy {
+				if err := addInventory(ctx, tx, accountID, req.ItemID, r.qty, nowMs); err != nil {
+					return err
+				}
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM tribe_order_delivery WHERE order_id = ? AND account_id = ?`, r.orderID, accountID); err != nil {
 			return fmt.Errorf("mysql: 清理交付记录失败: %w", err)
 		}
 	}
 	return tx.Commit()
+}
+
+func addInventory(ctx context.Context, tx *sql.Tx, accountID, itemID string, qty, nowMs int64) error {
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO inventory_items (account_id, item_id, qty, updated_at) VALUES (?, ?, ?, ?)
+		 ON DUPLICATE KEY UPDATE qty = qty + VALUES(qty), updated_at = VALUES(updated_at)`,
+		accountID, itemID, qty, nowMs); err != nil {
+		return fmt.Errorf("mysql: 退回收物失败: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) TribeWarehouse(ctx context.Context, tribeID int64) ([]domain.TribeWarehouseItem, int64, error) {

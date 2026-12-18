@@ -451,6 +451,12 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 		cur = &domain.TribeDelivery{OrderID: req.OrderID, AccountID: req.AccountID}
 		s.deliveries[req.OrderID][req.AccountID] = cur
 	}
+	if cur.Items == nil {
+		cur.Items = make(map[string]int64, len(need))
+	}
+	for itemID, qty := range need {
+		cur.Items[itemID] += qty
+	}
 	cur.DeliveredQty = after
 	cur.UpdatedAt = 0
 	for i := range o.Requirements {
@@ -501,8 +507,24 @@ func (s *Store) RefundTribeDeliveries(ctx context.Context, tribeID int64, accoun
 			continue
 		}
 		acct := s.accounts[accountID]
-		if acct != nil && len(o.Requirements) > 0 {
-			acct.Inventory[o.Requirements[0].ItemID] += d.DeliveredQty
+		if acct != nil {
+			// 逐项原路退回；旧数据没有 Items 时按单物品订单回退。
+			if len(d.Items) > 0 {
+				itemIDs := make([]string, 0, len(d.Items))
+				for itemID := range d.Items {
+					itemIDs = append(itemIDs, itemID)
+				}
+				sort.Strings(itemIDs)
+				for _, itemID := range itemIDs {
+					if qty := d.Items[itemID]; qty > 0 {
+						acct.Inventory[itemID] += qty
+					}
+				}
+			} else {
+				for _, r := range o.Requirements {
+					acct.Inventory[r.ItemID] += d.DeliveredQty
+				}
+			}
 		}
 		delete(s.deliveries[id], accountID)
 	}

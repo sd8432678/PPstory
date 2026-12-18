@@ -354,6 +354,142 @@ func TestTribeWarehouseLockedAtLevel1(t *testing.T) {
 	}
 }
 
+func TestTribeOrderGenerationRules(t *testing.T) {
+	svc, st, catalog, accts := setupTribe(t, 3)
+	ctx := context.Background()
+	tribeID := mustTribeID(t, st, accts[0].ID)
+
+	// 成员最低等级 6：已解锁小麦(3)、胡萝卜(12)、土豆(32)、玉米(110)，
+	// 按售价取前 3 => 玉米、土豆、胡萝卜。
+	pool := svc.tribeOrderCropPool(ctx, tribeID)
+	got := make([]string, 0, len(pool))
+	for _, c := range pool {
+		got = append(got, c.ID)
+	}
+	if strings.Join(got, ",") != "corn,potato,carrot" {
+		t.Fatalf("作物池应为 corn,potato,carrot，实际 %v", got)
+	}
+
+	// 数量公式：clamp(round_to_5(3000 / 售价), 15, 80)。
+	qtyCases := map[int64]int{3: 80, 12: 80, 32: 80, 110: 25, 170: 20, 350: 15}
+	for price, want := range qtyCases {
+		if q := svc.tribeOrderQty(price); q != want {
+			t.Fatalf("售价 %d 的需求量应为 %d，实际 %d", price, want, q)
+		}
+	}
+
+	orders, err := svc.Orders(ctx, accts[0].ID)
+	if err != nil {
+		t.Fatalf("读取本周订单失败: %v", err)
+	}
+	if len(orders.Orders) != 3 {
+		t.Fatalf("Lv1 每周应 3 单，实际 %d", len(orders.Orders))
+	}
+	poolSet := map[string]bool{"corn": true, "potato": true, "carrot": true}
+	for _, o := range orders.Orders {
+		if len(o.Requirements) != 1 {
+			t.Fatalf("一单只允许一种作物，实际 %d 项", len(o.Requirements))
+		}
+		req := o.Requirements[0]
+		if !poolSet[req.ItemID] {
+			t.Fatalf("订单作物 %s 不在前 3 高价池内", req.ItemID)
+		}
+		def, ok := catalog.CropByProduct(req.ItemID)
+		if !ok {
+			t.Fatalf("未知作物产物 %s", req.ItemID)
+		}
+		if want := svc.tribeOrderQty(def.SellPrice); req.Qty != int64(want) {
+			t.Fatalf("作物 %s 数量应为 %d，实际 %d", def.ID, want, req.Qty)
+		}
+		wantCoins, wantXP := game.OrderReward(def, int(req.Qty), 2.2, 1.32)
+		if o.RewardPreview.TotalCoins != wantCoins || o.RewardPreview.TotalXP != wantXP {
+			t.Fatalf("作物 %s 奖励应为 %d/%d，实际 %d/%d", def.ID, wantCoins, wantXP,
+				o.RewardPreview.TotalCoins, o.RewardPreview.TotalXP)
+		}
+	}
+
+	// 同一 (tribe_id, week_start_at, slot) 重放生成结果完全一致。
+	tribe, _ := st.GetTribe(ctx, tribeID)
+	weekStart := svc.WeekStart(svc.now())
+	first := svc.buildOrders(ctx, tribe, weekStart, 3)
+	second := svc.buildOrders(ctx, tribe, weekStart, 3)
+	if len(first) != len(second) {
+		t.Fatalf("重放订单数量不一致: %d != %d", len(first), len(second))
+	}
+	for i := range first {
+		if first[i].ID != second[i].ID || len(first[i].Requirements) != len(second[i].Requirements) {
+			t.Fatalf("重放第 %d 单不一致", i)
+		}
+		for j := range first[i].Requirements {
+			if first[i].Requirements[j] != second[i].Requirements[j] {
+				t.Fatalf("重放第 %d 单需求不一致: %+v != %+v", i, first[i].Requirements[j], second[i].Requirements[j])
+			}
+		}
+		if first[i].RewardCoins != second[i].RewardCoins || first[i].RewardXP != second[i].RewardXP {
+			t.Fatalf("重放第 %d 单奖励不一致", i)
+		}
+	}
+}
+
+func TestTribeRefundMultiItem(t *testing.T) {
+	svc, st, catalog, accts := setupTribe(t, 3)
+	ctx := context.Background()
+	tribeID := mustTribeID(t, st, accts[0].ID)
+	crops := catalog.Crops()
+	itemA, itemB := crops[0].YieldItemID, crops[1].YieldItemID
+	weekStart := svc.WeekStart(svc.now())
+
+	// 临时把订单需求改成两项，验证退款遍历 items[] 逐项退回。
+	order := domain.TribeOrder{
+		ID: "tord_multi_" + t.Name(), TribeID: tribeID, WeekStartAt: weekStart.UnixMilli(), SlotIndex: 99,
+		Status: "open",
+		Requirements: []domain.TribeOrderRequirement{
+			{ItemID: itemA, Qty: 30}, {ItemID: itemB, Qty: 20},
+		},
+		RewardCoins: 1000, RewardXP: 100, CreatedAt: svc.nowMs(),
+	}
+	if err := st.EnsureTribeOrders(ctx, []domain.TribeOrder{order}); err != nil {
+		t.Fatalf("写入双物品订单失败: %v", err)
+	}
+
+	member := accts[1]
+	if err := st.Update(ctx, func(tx store.Tx) error {
+		cur, err := tx.Account(ctx, member.ID)
+		if err != nil {
+			return err
+		}
+		cur.Inventory[itemA] = 10
+		cur.Inventory[itemB] = 10
+		return nil
+	}); err != nil {
+		t.Fatalf("预置双物品库存失败: %v", err)
+	}
+	if _, err := svc.Deliver(ctx, member.ID, order.ID, []domain.ItemQty{
+		{ItemID: itemA, Qty: 10}, {ItemID: itemB, Qty: 10},
+	}); err != nil {
+		t.Fatalf("双物品交付失败: %v", err)
+	}
+	if err := svc.Leave(ctx, member.ID); err != nil {
+		t.Fatalf("成员退出失败: %v", err)
+	}
+
+	acct, err := st.GetAccount(ctx, member.ID)
+	if err != nil {
+		t.Fatalf("读取退款后账号失败: %v", err)
+	}
+	if acct.Inventory[itemA] != 10 || acct.Inventory[itemB] != 10 {
+		t.Fatalf("两项都应原路退回 10，实际 %s=%d %s=%d",
+			itemA, acct.Inventory[itemA], itemB, acct.Inventory[itemB])
+	}
+	got, err := st.GetTribeOrder(ctx, order.ID)
+	if err != nil {
+		t.Fatalf("读取退款后订单失败: %v", err)
+	}
+	if len(got.Deliveries) != 0 {
+		t.Fatalf("退款后交付记录应清空，实际 %d 条", len(got.Deliveries))
+	}
+}
+
 func TestStage2ConfigValidation(t *testing.T) {
 	dir := t.TempDir()
 	badVersion := filepath.Join(dir, "bad.json")
@@ -364,7 +500,7 @@ func TestStage2ConfigValidation(t *testing.T) {
 		t.Fatalf("版本不匹配应报 stage2.version，实际 %v", err)
 	}
 	unknown := filepath.Join(dir, "unknown.json")
-	_ = os.WriteFile(unknown, []byte(`{"version":"0.2.0","newField":1}`), 0o644)
+	_ = os.WriteFile(unknown, []byte(`{"version":"0.2.1","newField":1}`), 0o644)
 	if _, err := stage2.Load(unknown); err == nil {
 		t.Fatal("未知字段应导致加载失败")
 	}

@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "阶段 2（部落互助）数值配置。与 stage3_config.json 同构；阶段 1 不读取本文件，本文件不覆盖 mvp_config.json 0.5.2 的任何字段。0.2.0 按服务端评审改了守夜语义与订单份额命名。",
   "timeUnit": "second",
   "currencyUnit": "coin",
@@ -117,8 +117,6 @@
     "refreshHour": 4,
     "perWeek": 3,
     "minContributors": 3,
-    "rewardMultiplierVsPersonal": 2.2,
-    "xpMultiplierVsPersonal": 2.2,
     "contributionPoints": 100,
     "distributeBy": "delivered_ratio",
     "slotExempt": true,
@@ -126,7 +124,30 @@
     "minShareForContributor": 0.2,
     "maxSharePerMember": 0.6,
     "shareRule": "minShareForContributor 是计入贡献人数的累计门槛（20%），maxSharePerMember = 1-(minContributors-1)×minShareForContributor = 60%，保证交满 100% 至少需要 3 人",
-    "weekKey": "week_start_at"
+    "weekKey": "week_start_at",
+    "rewardRateVsPrice": 2.2,
+    "xpRateVsBase": 1.32,
+    "requirement": {
+      "mode": "deterministic_hash",
+      "hashInput": [
+        "tribe_id",
+        "week_start_at",
+        "slot"
+      ],
+      "cropPool": "top3_by_price_among_unlocked",
+      "targetValueCoins": 3000,
+      "quantityRoundTo": 5,
+      "quantityClamp": [
+        15,
+        80
+      ],
+      "quantityFormula": "clamp(round_to_5(targetValueCoins / sellPrice), 15, 80)",
+      "rewardFormula": "qty * sellPrice * rewardRateVsPrice",
+      "xpFormula": "qty * cropXp * xpRateVsBase",
+      "singleItemPerOrder": true,
+      "refundRule": "refund_each_item_in_items_array",
+      "note": "一单只要求一种作物（与个人订单一致）；items[] 是接口形状，退款必须按项循环，单物品只是当前需求下的必然结果"
+    }
   },
   "warehouse": {
     "unlockTribeLevel": 2,
