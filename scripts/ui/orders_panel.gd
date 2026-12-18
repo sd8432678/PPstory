@@ -109,8 +109,10 @@ func refresh() -> void:
 
 	var summary := "可交 %d · 筹备 %d" % [deliver.size(), pending.size()]
 	if soon > 0:
-		summary += " · 3 小时内过期 %d" % soon
-	summary += " · 已过期 %d · 已交付 %d" % [expired.size(), done.size()]
+		# 底部状态区可用宽度约 236px：带预警计数时拆两行，避免「已过期 / 已交付」被省略号截断
+		summary += " · 3 小时内过期 %d\n已过期 %d · 已交付 %d" % [soon, expired.size(), done.size()]
+	else:
+		summary += " · 已过期 %d · 已交付 %d" % [expired.size(), done.size()]
 	_status.text = summary
 
 	_add_group("可交付", deliver, GROUP_DELIVER)
