@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "阶段 3（掠夺 · 种兵）数值配置。与 mvp_config.json 同构、字段命名一致；阶段 1 不读取本文件。",
   "timeUnit": "second",
   "currencyUnit": "coin",
@@ -340,5 +340,75 @@
     "takesCasualties": false,
     "canRaid": false,
     "note": "仅在防守方未设置预设或预设全空时启用；临时民兵不占容量、不产生战损、不返还，不能出征"
+  },
+  "colonization": {
+    "enabled": true,
+    "unlock": {
+      "era": 3,
+      "playerLevel": 12,
+      "tribeRequired": true,
+      "note": "铁器时代开放：殖民是持续统治，比一次性掠夺更重，压在后段避免与掠夺同期抢定位"
+    },
+    "establish": {
+      "requiredTier": "major",
+      "targetMustBeFree": true,
+      "targetProtectionBlocks": true,
+      "maxColoniesPerPlayer": 2,
+      "maxColoniesPerTribe": 6,
+      "durationSeconds": 604800,
+      "renewable": false,
+      "extraCivilizationPoints": 0,
+      "note": "同一次大胜既结算掠夺也建立殖民，不额外给文明点，避免一次战斗拿两份收益"
+    },
+    "tribute": {
+      "rate": 0.2,
+      "base": "daily_harvest_crop_value",
+      "settlementMode": "daily_batch",
+      "settlementHour": 4,
+      "currencyIfOverflow": "coins_at_50_percent_sell_price",
+      "countsTowardCivilizationPoints": false,
+      "note": "按殖民地当日入库作物价值抽 20%，每日 04:00 批量结算；不按次收获实时扣，避免收获热路径跨账号转账"
+    },
+    "break": {
+      "expire": true,
+      "ransomDays": 3,
+      "ransomFormula": "ransomDays * tribute.rate * (最近3日日均收获作物价值)",
+      "colonizerInactivePauseSeconds": 259200,
+      "colonizerInactiveBreakSeconds": 604800,
+      "colonizerColonizedBreaks": true,
+      "uprisingAllowed": true,
+      "uprisingWinRatio": 1.0,
+      "uprisingFailExtendSeconds": 259200,
+      "note": "五条解除路径：到期、赎金、宗主被殖民、宗主连续 7 天未登录、被殖民方独立战争打穿宗主"
+    },
+    "chain": {
+      "mutualForbidden": true,
+      "maxDepth": 1,
+      "tributeExcludedFromUplineBase": true,
+      "note": "禁止互为宗主；链深只允许 1 层，C 上缴给 B 的部分不计入 B 对 A 的抽成基数"
+    },
+    "interaction": {
+      "thirdPartyMustBeatColonizer": true,
+      "colonyRaidUsesColonizerDefense": true,
+      "colonyLootFromColonyStorage": true,
+      "colonizerCanRaidOwnColony": false,
+      "colonyCanRaid": true,
+      "colonyCanBeRaidedAfterColonizerDefeated": true,
+      "note": "第三方攻击殖民地时先打宗主驻军与城墙，胜利后战利品仍从殖民地库存取；宗主不能重复掠夺自己的殖民地"
+    },
+    "pending": [
+      {
+        "key": "tribute.settlementMode",
+        "current": "daily_batch",
+        "alternative": "realtime_per_harvest",
+        "note": "实时扣体验更直接但会造成收获热路径跨账号事务；默认批量，待确认"
+      },
+      {
+        "key": "break.uprisingAllowed",
+        "current": true,
+        "alternative": false,
+        "note": "允许被殖民方打穿宗主脱身；关闭则只能等赎金或到期，流失风险高；默认开启，待确认"
+      }
+    ]
   }
 }
