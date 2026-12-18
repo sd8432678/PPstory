@@ -1,8 +1,8 @@
 {
   "base": "http://127.0.0.1:19080",
-  "device_id": "e2e_npc_1218085201",
-  "account_id": "acc_edfecde2b28e180c2beb",
-  "finished_at": "2026-12-18T08:52:13.815658",
+  "device_id": "e2e_npc_1218090055",
+  "account_id": "acc_e3057b9552180427a84e",
+  "finished_at": "2026-12-18T09:01:32.356627",
   "npc_players": [
     {
       "id": "acc_9e95ec1c6a412cc89d55",
@@ -33,9 +33,9 @@
       "nickname": "老张的农场",
       "level": 3,
       "plot_count": 2,
-      "stealable_value_coins": 312,
+      "stealable_value_coins": 309,
       "level_gap": 2,
-      "score": 0.5712,
+      "score": 0.5709,
       "tier": 4,
       "last_login_at": 1797554750,
       "npc": true
@@ -81,9 +81,9 @@
             "nickname": "老张的农场",
             "level": 3,
             "plot_count": 2,
-            "stealable_value_coins": 312,
+            "stealable_value_coins": 309,
             "level_gap": 2,
-            "score": 0.5712,
+            "score": 0.5709,
             "tier": 4,
             "last_login_at": 1797554750,
             "npc": true
@@ -101,12 +101,18 @@
     {
       "check": "NPC-03 NPC 农场可偷且成功一次",
       "expected": "code=0，背包获得作物",
-      "actual": "[{\"npc\": \"老张的农场\", \"plot\": 0, \"code\": 0, \"msg\": \"\"}]",
+      "actual": "[{\"npc\": \"老张的农场\", \"plot\": 0, \"code\": 1005, \"msg\": \"这个农场今天已经被偷满了，明天再来\"}, {\"npc\": \"阿福的菜地\", \"plot\": 0, \"code\": 0, \"msg\": \"\"}]",
       "pass": true,
       "detail": {
         "attempts": [
           {
             "npc": "老张的农场",
+            "plot": 0,
+            "code": 1005,
+            "msg": "这个农场今天已经被偷满了，明天再来"
+          },
+          {
+            "npc": "阿福的菜地",
             "plot": 0,
             "code": 0,
             "msg": ""
@@ -124,7 +130,7 @@
           "code": 0,
           "data": {
             "player": {
-              "id": "acc_edfecde2b28e180c2beb",
+              "id": "acc_e3057b9552180427a84e",
               "nickname": "NPC验收",
               "level": 1,
               "coins": 200,
@@ -156,19 +162,19 @@
               }
             ],
             "steal": {
-              "id": "stl_02c88f5d5e62a61ca4cb",
-              "thief_id": "acc_edfecde2b28e180c2beb",
+              "id": "stl_c940dc742834a4f02b11",
+              "thief_id": "acc_e3057b9552180427a84e",
               "thief_nickname": "NPC验收",
-              "victim_id": "acc_e8805553119c43919d33",
-              "victim_nickname": "老张的农场",
+              "victim_id": "acc_9e95ec1c6a412cc89d55",
+              "victim_nickname": "阿福的菜地",
               "plot_index": 0,
               "crop_id": "wheat",
               "crop_name": "小麦",
               "qty": 1,
-              "created_at": 1797555121487
+              "created_at": 1797555661826
             }
           },
-          "server_time": 1797555121534
+          "server_time": 1797555661851
         }
       }
     },
@@ -181,40 +187,36 @@
         "result": {
           "code": 1007,
           "msg": "偷菜太频繁，请 5 秒后再试",
-          "server_time": 1797555121602
+          "server_time": 1797555661911
         }
       }
     },
     {
       "check": "NPC-06 同块重复偷 1005",
       "expected": "code=1005「这块地你已经偷过了」",
-      "actual": "code=1005 msg=这个农场今天已经被偷满了，明天再来",
+      "actual": "无可用地块",
       "pass": false,
       "detail": {
-        "result": {
-          "code": 1005,
-          "msg": "这个农场今天已经被偷满了，明天再来",
-          "server_time": 1797555127673
-        }
+        "dup": null
       }
     },
     {
       "check": "NPC-07 偷满后返回 1005",
       "expected": "出现 1005「这个农场今天已经被偷满了」",
-      "actual": "[{\"npc\": \"老张的农场\", \"plot\": 1, \"code\": 1005, \"msg\": \"这个农场今天已经被偷满了，明天再来\"}]",
+      "actual": "[{\"npc\": \"老张的农场\", \"plot\": 0, \"code\": 1005, \"msg\": \"这个农场今天已经被偷满了，明天再来\"}]",
       "pass": true,
       "detail": {
         "sequence": [
           {
             "npc": "老张的农场",
-            "plot": 1,
+            "plot": 0,
             "code": 1005,
             "msg": "这个农场今天已经被偷满了，明天再来"
           }
         ],
         "cap_hit": {
           "npc": "老张的农场",
-          "plot": 1,
+          "plot": 0,
           "msg": "这个农场今天已经被偷满了，明天再来"
         },
         "note": "若未出现，说明该 NPC 当天额度已被前序用例消耗或未达上限"
