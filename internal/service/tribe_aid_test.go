@@ -104,10 +104,11 @@ func TestHarvestAidRewardZeroAndDailyOnce(t *testing.T) {
 	ctx := context.Background()
 	helper, target, other := accts[0], accts[1], accts[2]
 	nowMs := svc.nowMs()
-	// 成熟地块：剩余产量 23，10% 向下取整 = 2。
+	// 成熟地块：剩余产量 23，10% 向下取整 = 2；产量 9 时向下取整为 0，按最低 1 个发放。
 	setTargetPlots(t, st, target.ID, []domain.Plot{
 		{Index: 0, Unlocked: true, State: domain.PlotStateGrowing, CropID: "wheat", RipeAt: nowMs - 1000, YieldTotal: 23},
 		{Index: 1, Unlocked: true, State: domain.PlotStateGrowing, CropID: "wheat", RipeAt: nowMs - 1000, YieldTotal: 9},
+		{Index: 2, Unlocked: true, State: domain.PlotStateGrowing, CropID: "wheat", RipeAt: nowMs + 60_000, YieldTotal: 20},
 	})
 
 	res, err := svc.HarvestAid(ctx, helper.ID, target.ID, 0)
@@ -117,7 +118,7 @@ func TestHarvestAidRewardZeroAndDailyOnce(t *testing.T) {
 	if res.Reward == nil || res.Reward.Qty != 2 || res.Reward.ItemID != "wheat" {
 		t.Fatalf("帮收红利应为 2 个小麦，实际 %+v", res.Reward)
 	}
-	if res.XP.Granted != 4 || res.Contribution.TPAdded != 10 || res.Daily.Used != 1 {
+	if res.XP.Granted != 4 || res.Contribution.TPAdded != 15 || res.Daily.Used != 1 {
 		t.Fatalf("帮收结算不符合预期: %+v", res)
 	}
 	h, _ := st.GetAccount(ctx, helper.ID)
@@ -135,13 +136,21 @@ func TestHarvestAidRewardZeroAndDailyOnce(t *testing.T) {
 	if _, err := svc.HarvestAid(ctx, other.ID, target.ID, 0); codeOf(err) != 2114 {
 		t.Fatalf("他人重复帮收同一地块应返回 2114，实际 %v", err)
 	}
-	// 产量过低（9 × 10% = 0）：返回 2114 且不扣次数。
-	if _, err := svc.HarvestAid(ctx, other.ID, target.ID, 1); codeOf(err) != 2114 {
-		t.Fatalf("产量过低应返回 2114，实际 %v", err)
+	// 产量 9：floor(0.9)=0，按 helperRewardMinQty=1 发放，不再返回 2114。
+	low, err := svc.HarvestAid(ctx, other.ID, target.ID, 1)
+	if err != nil {
+		t.Fatalf("低产量帮收应成功并保底 1 个: %v", err)
+	}
+	if low.Reward == nil || low.Reward.Qty != 1 || low.Daily.Used != 1 {
+		t.Fatalf("低产量帮收应保底 1 个，实际 %+v", low)
+	}
+	// 未成熟地块：2114 且不扣次数。
+	if _, err := svc.HarvestAid(ctx, other.ID, target.ID, 2); codeOf(err) != 2114 {
+		t.Fatalf("未成熟地块应返回 2114，实际 %v", err)
 	}
 	daily, _ := st.GetTribeDaily(ctx, mustTribeID(t, st, helper.ID), other.ID, svc.GameDayStart(svc.now()).UnixMilli())
-	if daily.HarvestUsed != 0 {
-		t.Fatalf("产量过低不应扣次数，实际 used=%d", daily.HarvestUsed)
+	if daily.HarvestUsed != 1 {
+		t.Fatalf("未成熟地块不应扣次数，实际 used=%d", daily.HarvestUsed)
 	}
 }
 

@@ -85,8 +85,9 @@ type TribeAidSettleRequest struct {
 	XPCap int
 	// TP 为本次互助给部落的贡献点。
 	TP int64
-	// RewardRate 帮收红利比例（floor(剩余产量 × rate)）。
-	RewardRate float64
+	// RewardRate 帮收红利比例（floor(剩余产量 × rate)，最低 RewardMinQty）。
+	RewardRate   float64
+	RewardMinQty int64
 	// WaterRate 帮浇缩短剩余时间的比例。
 	WaterRate float64
 	// GuardDurationSeconds 守夜时长（秒）。

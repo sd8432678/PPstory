@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// SupportedVersion 阶段 2 服务端 A 批对齐的配置版本。
-const SupportedVersion = "0.2.1"
+// SupportedVersion 阶段 2 服务端对齐的配置版本。
+const SupportedVersion = "0.2.2"
 
 // Config 阶段 2 配置（仅加载 A 批实际使用的字段，未知字段直接报错）。
 type Config struct {
@@ -105,6 +105,7 @@ type Aid struct {
 		TargetState           string  `json:"targetState"`
 		PlotsPerAction        int     `json:"plotsPerAction"`
 		HelperRewardRate      float64 `json:"helperRewardRate"`
+		HelperRewardMinQty    int64   `json:"helperRewardMinQty"`
 		OwnerLossRate         float64 `json:"ownerLossRate"`
 		XP                    int     `json:"xp"`
 		SingleCooldownSeconds int64   `json:"singleCooldownSeconds"`
@@ -279,6 +280,12 @@ func (c *Config) Validate() error {
 	}
 	if c.Aid.DailyXPCap < 0 {
 		return fmt.Errorf("stage2.aid.dailyXpCap 不能为负")
+	}
+	if c.Aid.Harvest.HelperRewardRate < 0 {
+		return fmt.Errorf("stage2.aid.harvest.helperRewardRate 不能为负")
+	}
+	if c.Aid.Harvest.HelperRewardMinQty < 1 {
+		return fmt.Errorf("stage2.aid.harvest.helperRewardMinQty 必须大于等于 1")
 	}
 	if c.TribeOrders.PerWeek <= 0 {
 		return fmt.Errorf("stage2.tribeOrders.perWeek 必须大于 0")

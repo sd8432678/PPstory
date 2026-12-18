@@ -92,11 +92,11 @@ func (s *Store) SettleTribeAid(ctx context.Context, req domain.TribeAidSettleReq
 		}
 		remaining := p.YieldTotal - p.StolenQty
 		if remaining <= 0 {
-			return nil, store.ErrTribeAidLowYield
+			return nil, store.ErrTribeAidPlotState
 		}
 		qty = int64(math.Floor(float64(remaining) * req.RewardRate))
-		if qty <= 0 {
-			return nil, store.ErrTribeAidLowYield
+		if qty < req.RewardMinQty {
+			qty = req.RewardMinQty
 		}
 		if s.aidLogExists(req.TargetID, "harvest", req.PlotIndex, req.DayStartAt) {
 			return nil, store.ErrTribeAidDone

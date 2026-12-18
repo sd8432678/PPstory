@@ -350,12 +350,7 @@ func (s *TribeService) nowMs() int64 { return s.now().UnixMilli() }
 
 // GameDayStart 返回最近一个 04:00 游戏日起点（毫秒）。
 func (s *TribeService) GameDayStart(now time.Time) time.Time {
-	t := now.In(s.loc)
-	day := time.Date(t.Year(), t.Month(), t.Day(), s.cfg.TribeOrders.RefreshHour, 0, 0, 0, s.loc)
-	if day.After(t) {
-		day = day.AddDate(0, 0, -1)
-	}
-	return day
+	return stage2DayStart(now, s.loc, s.cfg.TribeOrders.RefreshHour)
 }
 
 // WeekStart 返回最近一个周一 04:00（毫秒基准）。
@@ -854,6 +849,9 @@ func (s *TribeService) Aid(ctx context.Context, accountID string) (*TribeAidView
 					left = 0
 				}
 				pv.RewardPreviewQty = int64(math.Floor(float64(left) * s.cfg.Aid.Harvest.HelperRewardRate))
+				if left > 0 && pv.RewardPreviewQty < s.cfg.Aid.Harvest.HelperRewardMinQty {
+					pv.RewardPreviewQty = s.cfg.Aid.Harvest.HelperRewardMinQty
+				}
 			}
 			tv.Plots = append(tv.Plots, pv)
 		}
@@ -981,6 +979,7 @@ func (s *TribeService) settleAid(ctx context.Context, accountID, targetID, actio
 		limit, tp = harvestLimit, s.cfg.Contribution.Sources.HarvestAid
 		req.XP = s.cfg.Aid.Harvest.XP
 		req.RewardRate = s.cfg.Aid.Harvest.HelperRewardRate
+		req.RewardMinQty = s.cfg.Aid.Harvest.HelperRewardMinQty
 	case "water":
 		limit, tp = waterLimit, s.cfg.Contribution.Sources.WaterAid
 		req.XP = s.cfg.Aid.Water.XP
@@ -1053,13 +1052,11 @@ func (s *TribeService) yieldItemIDs() map[string]string {
 // mapAidErr 把仓储结算错误映射为契约 v2 的互助错误码。
 func (s *TribeService) mapAidErr(action string, err error) error {
 	switch {
-	case errors.Is(err, store.ErrTribeAidLowYield):
-		return TribeError(protocol.CodeTribeAidPlotInvalid, "该地块产量过低，无法帮收")
 	case errors.Is(err, store.ErrTribeAidPlotState):
 		if action == "water" {
 			return TribeError(protocol.CodeTribeAidPlotInvalid, "该地块不是生长中状态，无法帮浇")
 		}
-		return TribeError(protocol.CodeTribeAidPlotInvalid, "地块状态不支持或今日已帮收")
+		return TribeError(protocol.CodeTribeAidPlotInvalid, "目标地块当前不可帮收（未成熟/已收获/今日已被帮收）")
 	case errors.Is(err, store.ErrTribeAidDone):
 		if action == "water" {
 			return TribeError(protocol.CodeTribeAidPlotWatered, "该地块今日已浇水")

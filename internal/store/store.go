@@ -22,8 +22,7 @@ var (
 	// 交付参数非法（数量 <= 0、物品不在需求内）。
 	ErrTribeDeliverInvalid = errors.New("store: 交付参数非法")
 	// B 批互助结算错误。
-	ErrTribeAidPlotState = errors.New("store: 互助目标地块状态不支持")
-	ErrTribeAidLowYield  = errors.New("store: 帮收红利为 0")
+	ErrTribeAidPlotState = errors.New("store: 互助目标地块当前不可帮收/帮浇")
 	ErrTribeAidDone      = errors.New("store: 该地块今日已互助")
 )
 
@@ -54,6 +53,8 @@ type Tx interface {
 	TouchNeighborPair(ctx context.Context, playerID, targetID string, at int64) error
 	// CountStealsByVictim 统计某目标从 sinceMs 起被偷成功次数，用于 NPC 农场的每日上限。
 	CountStealsByVictim(ctx context.Context, victimID string, sinceMs int64) (int, error)
+	// GrantTribeDailyLoginTP 按游戏日幂等给部落加“成员每日首登”TP，返回本次是否实际发放。
+	GrantTribeDailyLoginTP(ctx context.Context, tribeID int64, accountID string, dayStartAt, tp, nowMs int64) (bool, error)
 }
 
 // Store 账号聚合与偷菜流水的持久化接口。
@@ -97,7 +98,7 @@ type TribeStore interface {
 	// action 取 harvest / water / guard；limit 为配置上限，xp/xpCap 用于互助 XP。
 	ConsumeTribeAid(ctx context.Context, tribeID int64, accountID string, dayStartAt int64, action string, limit, xp, xpCap int, nowMs int64) (*domain.TribeAidDaily, error)
 	// SettleTribeAid 在单事务内完成“地块/守夜状态校验→每日一次判定→次数与 XP 扣减→
-	// 奖励/浇水/守夜写入→部落 TP 累加”。帮收红利为 0 时返回 ErrTribeAidLowYield，且不扣次数。
+	// 奖励/浇水/守夜写入→部落 TP 累加”。目标地块当前不可帮收时返回 ErrTribeAidPlotState。
 	SettleTribeAid(ctx context.Context, req domain.TribeAidSettleRequest) (*domain.TribeAidSettleResult, error)
 	// GetTribeGuard 读取目标当前守夜 buff；不存在返回 ErrNotFound。
 	GetTribeGuard(ctx context.Context, targetID string) (*domain.TribeGuard, error)

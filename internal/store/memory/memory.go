@@ -22,17 +22,18 @@ type Store struct {
 	stealIndex  map[string]struct{} // thiefID + "|" + cycleKey
 	neighborRel map[string]int64    // thiefID + "|" + victimID → last_stolen_at
 
-	tribes     map[int64]*domain.Tribe
-	tribeSeq   int64
-	members    map[int64]map[string]*domain.TribeMember
-	aidDaily   map[string]*domain.TribeAidDaily
-	aidLogs    []domain.TribeAidLog
-	guards     map[string]*domain.TribeGuard
-	orders     map[string]*domain.TribeOrder
-	deliveries map[string]map[string]*domain.TribeDelivery
-	warehouse  map[int64]map[string]int64
-	whLogs     []domain.TribeWarehouseLog
-	cooldowns  map[string]domain.TribeCooldown
+	tribes      map[int64]*domain.Tribe
+	tribeSeq    int64
+	members     map[int64]map[string]*domain.TribeMember
+	aidDaily    map[string]*domain.TribeAidDaily
+	aidLogs     []domain.TribeAidLog
+	guards      map[string]*domain.TribeGuard
+	dailyLogins map[string]bool
+	orders      map[string]*domain.TribeOrder
+	deliveries  map[string]map[string]*domain.TribeDelivery
+	warehouse   map[int64]map[string]int64
+	whLogs      []domain.TribeWarehouseLog
+	cooldowns   map[string]domain.TribeCooldown
 }
 
 // New 创建内存仓储。
@@ -46,6 +47,7 @@ func New() *Store {
 		members:     make(map[int64]map[string]*domain.TribeMember),
 		aidDaily:    make(map[string]*domain.TribeAidDaily),
 		guards:      make(map[string]*domain.TribeGuard),
+		dailyLogins: make(map[string]bool),
 		orders:      make(map[string]*domain.TribeOrder),
 		deliveries:  make(map[string]map[string]*domain.TribeDelivery),
 		warehouse:   make(map[int64]map[string]int64),

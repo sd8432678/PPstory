@@ -9,6 +9,7 @@ import (
 	"github.com/ppstory/server/internal/cache"
 	"github.com/ppstory/server/internal/domain"
 	"github.com/ppstory/server/internal/platform/idgen"
+	"github.com/ppstory/server/internal/stage2"
 	"github.com/ppstory/server/internal/store"
 )
 
@@ -31,7 +32,10 @@ type AuthService struct {
 	orders     *OrderService
 	sessions   cache.SessionStore
 	sessionTTL time.Duration
-	now        func() time.Time
+	// stage2/loc 用于登录成功后的部落每日首登 TP。
+	stage2 *stage2.Config
+	loc    *time.Location
+	now    func() time.Time
 }
 
 // NewAuthService 创建认证服务。
@@ -48,7 +52,16 @@ func NewAuthService(st store.Store, defaults AccountDefaults, orders *OrderServi
 		orders:     orders,
 		sessions:   sessions,
 		sessionTTL: sessionTTL,
+		loc:        time.FixedZone("CST", 8*3600),
 		now:        time.Now,
+	}
+}
+
+// SetStage2Config 注入阶段 2 配置，登录成功路径据此发放部落每日首登 TP。
+func (s *AuthService) SetStage2Config(cfg *stage2.Config, loc *time.Location) {
+	s.stage2 = cfg
+	if loc != nil {
+		s.loc = loc
 	}
 }
 
@@ -116,6 +129,14 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 		}
 		a.LastLoginAt = now.Unix()
 		syncLevel(s.defaults.Levels, a)
+		// 部落成员每日首登 TP：按游戏日幂等，放在登录成功的同一事务里。
+		if s.stage2 != nil && a.TribeID != 0 && s.stage2.Contribution.Sources.MemberDailyFirstLogin > 0 {
+			day := stage2DayStart(now, s.loc, s.stage2.TribeOrders.RefreshHour).UnixMilli()
+			if _, err := tx.GrantTribeDailyLoginTP(ctx, a.TribeID, a.ID, day,
+				s.stage2.Contribution.Sources.MemberDailyFirstLogin, now.UnixMilli()); err != nil {
+				return err
+			}
+		}
 		acct.Level = a.Level
 		acct.LastLoginAt = a.LastLoginAt
 		return nil

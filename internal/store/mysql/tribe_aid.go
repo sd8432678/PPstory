@@ -73,7 +73,7 @@ func consumeAidDailyTx(ctx context.Context, tx *sql.Tx, tribeID int64, accountID
 	return d, grant, nil
 }
 
-// SettleTribeAid 单事务完成互助结算。帮收红利为 0 时在扣次数前返回 ErrTribeAidLowYield。
+// SettleTribeAid 单事务完成互助结算。目标地块当前不可帮收时返回 ErrTribeAidPlotState。
 func (s *Store) SettleTribeAid(ctx context.Context, req domain.TribeAidSettleRequest) (*domain.TribeAidSettleResult, error) {
 	if req.PlotIndex < -1 || (req.Action != "guard" && req.PlotIndex < 0) {
 		return nil, store.ErrTribeAidPlotState
@@ -107,12 +107,11 @@ func (s *Store) SettleTribeAid(ctx context.Context, req domain.TribeAidSettleReq
 		}
 		remaining := plot.YieldTotal - plot.StolenQty
 		if remaining <= 0 {
-			return nil, store.ErrTribeAidLowYield
+			return nil, store.ErrTribeAidPlotState
 		}
 		qty := int64(math.Floor(float64(remaining) * req.RewardRate))
-		if qty <= 0 {
-			// 红利为 0：不写日志、不扣次数、不结算，直接返回专用错误。
-			return nil, store.ErrTribeAidLowYield
+		if qty < req.RewardMinQty {
+			qty = req.RewardMinQty
 		}
 		def, ok := req.YieldItemIDs[plot.CropID]
 		if !ok || def == "" {

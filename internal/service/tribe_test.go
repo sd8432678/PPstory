@@ -672,7 +672,7 @@ func TestStage2ConfigValidation(t *testing.T) {
 		t.Fatalf("版本不匹配应报 stage2.version，实际 %v", err)
 	}
 	unknown := filepath.Join(dir, "unknown.json")
-	_ = os.WriteFile(unknown, []byte(`{"version":"0.2.1","newField":1}`), 0o644)
+	_ = os.WriteFile(unknown, []byte(`{"version":"0.2.2","newField":1}`), 0o644)
 	if _, err := stage2.Load(unknown); err == nil {
 		t.Fatal("未知字段应导致加载失败")
 	}
