@@ -29,6 +29,7 @@ const PATH_NEWBIE := "/api/v1/newbie"
 const PATH_INVENTORY := "/api/v1/inventory"
 const PATH_SELL := "/api/v1/warehouse/sell"
 const PATH_PLAYERS := "/api/v1/players"
+const PATH_AID_RECORDS := "/api/v1/farms/me/aid-records"
 
 var base_url: String = DEFAULT_BASE_URL
 var request_timeout: float = 10.0
@@ -150,6 +151,14 @@ func sell_item(item_id: String, qty: int) -> Dictionary:
 func fetch_players() -> Dictionary:
 	return await _request(HTTPClient.METHOD_GET, PATH_PLAYERS)
 
+## 阶段 2 C6：我的农场被帮收/帮浇记录（服务端未上线时返回失败，调用方按空态处理）
+func fetch_aid_records(limit: int = 20) -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, "%s?limit=%d" % [PATH_AID_RECORDS, clampi(limit, 1, 100)])
+
+## 阶段 2 门面复用入口：与阶段 1 共用 base_url / token / 幂等键 / 重试 / 信封归一化
+func api_request(method: int, path: String, body: Variant = null) -> Dictionary:
+	return await _request(method, path, body)
+
 # ---------------------------------------------------------------- 内部实现
 
 ## 单次逻辑请求：网络失败/5xx 用同一幂等键重试，业务失败直接返回
@@ -207,6 +216,10 @@ func _attempt(method: int, path: String, body: Variant, idem_key: String) -> Dic
 		var network_failure := _error(0, "网络请求失败（%s）" % _result_string(result_code))
 		network_failure["retryable"] = true
 		return network_failure
+
+	if status == 404:
+		# 路径不存在（如服务端尚未开放阶段 2 接口）：不重试，给出明确提示
+		return _error(-1, "服务端接口暂不可用（HTTP 404）")
 
 	var envelope := Protocol.envelope(raw_body.get_string_from_utf8())
 	var code: int = envelope.get("code", -1)
