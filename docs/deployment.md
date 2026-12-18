@@ -476,3 +476,17 @@ GET /players（8080） -> total 3 / npc 3
 ```
 
 回滚（秒级）：`install -m 755 /opt/ppstory/bin/ppstory-server-0.5.2 /opt/ppstory/bin/ppstory-server && cp /etc/ppstory/config.json.0.5.2.bak /etc/ppstory/config.json && cp /etc/ppstory/config-b.json.0.5.2.bak /etc/ppstory/config-b.json && systemctl restart ppstory-server ppstory-server-b`，无需回退数据库。
+
+## 8. 0.6.0-stage2b（阶段 2）生产上线记录（2026-12-18 22:08 CST）
+
+- 版本：`0.6.0-stage2b` / revision `1fc0d55`，8080/8081 双实例
+- 备份：`/root/ppstory-deploy/backups/ppstory_before_stage2.20261218-220807.sql.gz`（gzip 校验通过）、
+  `ppstory-server.prev.20261218-220807`、`config.json.20261218-220807`、`config-b.json.20261218-220807`
+- 迁移：`0013_tribe` → `0017_steal_attempts_daily`，生产 `schema_migrations` 已补记；校验 11 张新表 + `tribe_order_delivery.items`
+- 发布顺序：迁移（旧实例在线）→ 配置 A/B（`stage2.config_path` + `theft.dailyAttempts=10`）→ 替换二进制 → 8081 重启 → 8080 重启
+- 中断：8081 约 233ms、8080 约 237ms（滚动，无全站中断）
+- 自检：`/healthz` 均为 `0.6.0-stage2b/1fc0d55`；启动日志 `阶段 2 配置已加载 version=0.2.2`；
+  登录/播种写入成功；`/farm` 含 `steal_attempts`；跨实例 token 可用；`1006` 物品不足错误码正确；
+  生产部落 创建→3 人加入→守夜→帮收 全部成功（TP 1230）
+- 自检数据已清理：`prod_smoke%` 账号 0、阶段 2 各表 0 行，`accounts` 恢复 96
+- 回滚点：上述备份目录（二进制 + A/B 配置 + 整库 dump）
