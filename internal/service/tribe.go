@@ -108,8 +108,10 @@ type TribeMemberView struct {
 	Name      string `json:"name"`
 	Level     int    `json:"level"`
 	Role      string `json:"role"`
-	JoinedAt  int64  `json:"joined_at"`
-	IsMe      bool   `json:"is_me"`
+	// Online 为近似在线口径：最近一次登录在 5 分钟内。登录动作才刷新 last_login_at。
+	Online   bool  `json:"online"`
+	JoinedAt int64 `json:"joined_at"`
+	IsMe     bool  `json:"is_me"`
 }
 
 // TribeMembersView 成员列表。
@@ -646,6 +648,10 @@ func (s *TribeService) Kick(ctx context.Context, accountID, targetID string) (in
 	return t.MemberCount - 1, nil
 }
 
+// membersOnlineWindowSeconds 成员“在线”近似窗口：最近登录在 5 分钟内。
+// last_login_at 只在登录时刷新，不能代表实时在线，客户端仅作展示。
+const membersOnlineWindowSeconds = 300
+
 // Members 成员列表。
 func (s *TribeService) Members(ctx context.Context, accountID string) (*TribeMembersView, error) {
 	_, t, m, err := s.requireMember(ctx, accountID)
@@ -656,11 +662,16 @@ func (s *TribeService) Members(ctx context.Context, accountID string) (*TribeMem
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
+	nowSec := s.now().Unix()
 	out := &TribeMembersView{Tribe: *s.tribeView(t, m.Role), Members: make([]TribeMemberView, 0, len(list))}
 	for _, x := range list {
+		online := false
+		if acct, err := s.store.GetAccount(ctx, x.AccountID); err == nil && acct.LastLoginAt > 0 {
+			online = nowSec-acct.LastLoginAt <= membersOnlineWindowSeconds
+		}
 		out.Members = append(out.Members, TribeMemberView{
 			AccountID: x.AccountID, Name: x.Name, Level: x.Level, Role: x.Role,
-			JoinedAt: x.JoinedAt, IsMe: x.AccountID == accountID,
+			Online: online, JoinedAt: x.JoinedAt, IsMe: x.AccountID == accountID,
 		})
 	}
 	return out, nil

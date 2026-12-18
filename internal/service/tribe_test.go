@@ -490,6 +490,42 @@ func TestTribeRefundMultiItem(t *testing.T) {
 	}
 }
 
+func TestTribeMembersOnlineApprox(t *testing.T) {
+	svc, st, _, accts := setupTribe(t, 3)
+	ctx := context.Background()
+	fixed := time.Unix(1797570000, 0)
+	svc.now = func() time.Time { return fixed }
+	if err := st.Update(ctx, func(tx store.Tx) error {
+		leader, err := tx.Account(ctx, accts[0].ID)
+		if err != nil {
+			return err
+		}
+		leader.LastLoginAt = fixed.Unix() - 600
+		member, err := tx.Account(ctx, accts[1].ID)
+		if err != nil {
+			return err
+		}
+		member.LastLoginAt = fixed.Unix() - 10
+		return nil
+	}); err != nil {
+		t.Fatalf("写入登录时间失败: %v", err)
+	}
+	view, err := svc.Members(ctx, accts[0].ID)
+	if err != nil {
+		t.Fatalf("读取成员列表失败: %v", err)
+	}
+	online := map[string]bool{}
+	for _, m := range view.Members {
+		online[m.AccountID] = m.Online
+	}
+	if online[accts[0].ID] {
+		t.Fatal("登录超过 5 分钟的成员应显示离线")
+	}
+	if !online[accts[1].ID] {
+		t.Fatal("5 分钟内登录的成员应显示在线")
+	}
+}
+
 func TestStage2ConfigValidation(t *testing.T) {
 	dir := t.TempDir()
 	badVersion := filepath.Join(dir, "bad.json")
