@@ -1,0 +1,20 @@
+﻿PPstory Windows 玩家包说明
+============================
+
+本目录包含两份 Windows x86_64 玩家包（Godot 4.5.1-stable 导出，均无需安装）：
+
+1. PPstory-Stage1-Online-0.5.3-Windows-x86_64.zip
+   - 默认连接线上 http://150.158.110.58:8080（线上服 0.6.0-stage2b，兼容阶段1）
+   - 解压后运行 PPstory-Stage1/PPstory.exe
+   - 体验阶段1：种植/收菜、订单、偷菜、邻居等
+
+2. PPstory-Stage2-Staging-8082-Windows-x86_64.zip
+   - 默认连接 staging http://150.158.110.58:8082（阶段2 测试服）
+   - 解压后运行 PPstory-Stage2-Staging/PPstory.exe
+   - 进入农场后点顶栏「部落」打开阶段2部落面板（5 个页签）
+
+共同启动步骤：
+- 解压整个 zip（PPstory.exe 与 PPstory.pck 必须同目录），双击 PPstory.exe；
+- 如遇 SmartScreen 提示，点「更多信息」→「仍要运行」；
+- 登录页服务器地址已预填，昵称可留空，点击「游客登录」即可进入农场；
+- 设备号即账号，同一台电脑再次游客登录会回到同一进度（无需注册）。
