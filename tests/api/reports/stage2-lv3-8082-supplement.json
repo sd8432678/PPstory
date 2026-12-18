@@ -1,0 +1,67 @@
+{
+  "finished_at": "2026-12-18T17:26:08.003975",
+  "passed": 5,
+  "total": 7,
+  "results": [
+    {
+      "check": "仓库满仓 2126",
+      "expected": "used=199 时存 2 → 2126",
+      "actual": "withdraw=0 used=200->199 背包wheat=42 deposit2=2126 部落仓库容量不足",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "容量边界可继续存 1",
+      "expected": "used 199→200",
+      "actual": "code=0 used=200",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "守夜 50% 拦截命中（probe 等 3 个攻击者）",
+      "expected": "blocked=true ≥1 次",
+      "actual": "ripe=[] attempts=0 blocked=0 success=0 codes=[]",
+      "pass": false,
+      "detail": {}
+    },
+    {
+      "check": "拦截响应结构",
+      "expected": "blocked=true，loot/gained 为空",
+      "actual": "keys=[]",
+      "pass": false,
+      "detail": {}
+    },
+    {
+      "check": "拦截不写防守方流水",
+      "expected": "流水只随成功增加",
+      "actual": "records 2->2 success=0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "拦截不扣产量",
+      "expected": "产量只随成功减少",
+      "actual": "产量合计减少 0，成功 0",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "拦截不增加攻击方收益",
+      "expected": "小麦只随成功增加",
+      "actual": "wheat 1->1 success=0",
+      "pass": true,
+      "detail": {}
+    }
+  ],
+  "leftover": {
+    "warehouse_used": 200,
+    "blocked": 0,
+    "success": 0,
+    "ripe_plots": [],
+    "attackers": {
+      "e2e_s2i_probe": "acc_52a0b30e8bd5a134b7e6",
+      "e2e_s2i_06": "acc_31b931f215c7b44304ca",
+      "e2e_s2i_07": "acc_8504a2736aa47ff86c6a"
+    }
+  }
+}

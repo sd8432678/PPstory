@@ -1,0 +1,17 @@
+{
+  "plant": 0,
+  "plot_state": "growing",
+  "water": {
+    "code": 2112,
+    "msg": "今日该类互助次数已用完"
+  },
+  "guard": {
+    "code": 2112,
+    "msg": "今日该类互助次数已用完"
+  },
+  "seed_deposit": {
+    "code": 2127,
+    "msg": "该物品不能存入部落仓库"
+  },
+  "pass": true
+}

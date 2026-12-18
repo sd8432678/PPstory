@@ -1,0 +1,105 @@
+{
+  "finished_at": "2026-12-18T17:51:34.024429",
+  "passed": 7,
+  "total": 7,
+  "results": [
+    {
+      "check": "攻击号初始次数",
+      "expected": "used=0 remaining=10",
+      "actual": "{'used': 0, 'limit': 10, 'remaining': 10, 'resets_at': 1797624000000}",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "同部落偷菜 2124",
+      "expected": "code=2124，M used=0 remaining=10",
+      "actual": "code=2124 msg=同部落成员之间不可偷菜 M={'used': 0, 'limit': 10, 'remaining': 10, 'resets_at': 1797624000000}",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "受害者守夜生效",
+      "expected": "active=true",
+      "actual": "{'active': True, 'expires_at': 1797594634830, 'remaining_seconds': 7152, 'duration_seconds': 7200, 'steal_block_chance': 0.5}",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "命中守夜拦截 blocked=true",
+      "expected": "至少 1 次 blocked",
+      "actual": "log=[(0, 0, False, 1, 9), (1, 0, False, 2, 8), (2, 0, True, 3, 7)] blocked={'plot': 2, 'used': 3, 'remaining': 7, 'loot': None, 'keys': ['blocked', 'inventory', 'loot', 'player', 'steal_attempts']}",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "拦截 loot=null",
+      "expected": "loot 字段为 null",
+      "actual": "loot=None",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "拦截消耗次数",
+      "expected": "used=尝试次数，remaining=10-used",
+      "actual": "used=3 remaining=7 尝试=3",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "check": "拦截后 /farm 次数一致",
+      "expected": "used/remaining 与响应一致",
+      "actual": "farm={'used': 3, 'limit': 10, 'remaining': 7, 'resets_at': 1797624000000}",
+      "pass": true,
+      "detail": {}
+    }
+  ],
+  "leftover": {
+    "blocked": {
+      "plot": 2,
+      "used": 3,
+      "remaining": 7,
+      "loot": null,
+      "keys": [
+        "blocked",
+        "inventory",
+        "loot",
+        "player",
+        "steal_attempts"
+      ]
+    },
+    "x_attempts": {
+      "used": 3,
+      "limit": 10,
+      "remaining": 7,
+      "resets_at": 1797624000000
+    },
+    "log": [
+      [
+        0,
+        0,
+        false,
+        1,
+        9
+      ],
+      [
+        1,
+        0,
+        false,
+        2,
+        8
+      ],
+      [
+        2,
+        0,
+        true,
+        3,
+        7
+      ]
+    ],
+    "fixtures": {
+      "x": "acc_bc5fbae6d64bf45c3f60",
+      "m": "acc_3014a1d1172277c79122",
+      "v": "acc_cc77414ca8023c1ca30e"
+    }
+  }
+}
