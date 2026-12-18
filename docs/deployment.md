@@ -363,3 +363,46 @@ DB: last_refill_at=2026-12-18 08:14:00.0000，两张旧单 status=expired
 7. 清理本轮 `e2e_mi_*` / `e2e_ops_ttl_*` / `e2e_stg_ttl_*` 账号。
 
 回滚：二进制 `backups/ppstory-server.prev_0.4.6_2026-12-18_0814`，配置 `backups/config.json.prev_2026-12-18_0814`；0010 只加列，旧二进制可忽略该列，回滚无需回退迁移。
+
+## 13. 0.4.8 部署记录（2026-12-18 08:31–08:35）
+
+策划 0.5.2 定稿：订单改为绝对刷新点，邻居推荐改四因子加权。
+
+改动：
+
+- 配置：顶层 `orders` 补齐 `slotCount/refreshMode/refreshAtHours/refreshTimezone/expiringWarningSeconds/baseQuantity/firstOrder/...`，新增 `social.neighbors`；`game.order_*`、`open_order_count` 与作物上的 `order_qty_min/max` 移除（迁到 `orders.baseQuantity`）。配置仍用 `DisallowUnknownFields`，配置与二进制必须成对切换；
+- 订单：`latest_refresh_point > last_refill_point` 才补满一次并前移（single_refill，不累加时间）；TTL 86400 与刷新独立；到期即移除槽位行，不立即补单；首单固定 0 槽、小麦 ×12 / 58 币 / 7 XP、不参与 TTL/刷新，新手链第 4 步后移除；`maxOrdersPerCrop=1`，订单量 `round(baseQty×(1+0.12×(Lv−1)))` 夹到区间；
+- 邻居：四因子 `0.40/0.30/0.20/0.10`，硬过滤新手保护 48h、7 天未登录、当日被偷满 3 次；可偷价值与偷菜结算同源；同分先等级差再 accountId；返回 20，不足按 4 级 fallback 放宽，仍不足返回实际数；手动刷新每日 1 次（Redis 共享，4:00 重置）；
+- 迁移 `0011_neighbors_order_slots.sql`：`accounts.last_login_at`（回填 created_at + 索引）、`accounts.tribe_id`（NULL）、`neighbor_pair`、`order_slot_state`（存量 55 个账号初始化为 2026-12-18 06:00 上海刷新点）。
+
+部署顺序与实际结果：
+
+1. 停三个服务（08:31:14）→ `backup.sh` 全库备份 `backups/ppstory_2026-12-18_083114.sql.gz`（17090 字节，带 `.counts`）；
+2. 迁移应用到 `ppstory` 与 `ppstory_staging`：
+
+```text
+SHOW COLUMNS accounts LIKE 'last_login_at'  -> bigint NO MUL 0
+SHOW COLUMNS accounts LIKE 'tribe_id'       -> bigint YES NULL
+idx_accounts_last_login                     -> BTREE(accounts.last_login_at)
+neighbor_pair / order_slot_state            -> 建表成功（PK 两列 / PK player_id）
+SELECT COUNT(*) slot_rows ...               -> 55, min=max=1797544800000 (2026-12-18 06:00 上海)
+```
+
+3. 配置替换（保留 `.0.4.7.bak`）；staging 首次重启用到旧 0.4.7 二进制，报 `unknown field "slotCount"`，把 staging unit 指向 `ppstory-server-0.4.8` 并 `chmod 755`（SFTP 上传默认 644，systemd 报 203/EXEC）后恢复；
+4. 启动顺序 staging(8082) → A(8080) → B(8081)，三个 `/healthz` 均为 `0.4.8`，journal 无 panic/断言失败；
+5. staging 过期用例（TTL=120s、刷新点每小时）：
+
+```text
+t0        total=3  first expires_at=0 / 2 张普通单 remain=119 soon=false
+t+65s     remain=54  soon=true                    ← 倒计时窗口（60s）
+t+130s    total=1（只剩首单），普通单直接消失      ← 到期移除、不立即补单
+回拨 last_refill_point 到 07:00 后：
+          total=3  remain=120；再查仍是 3          ← 刷新点只补一次
+          order_slot_state.last_refill_point=2026-12-18 08:00:00（上海）
+```
+
+6. 生产订单：新账号 `first 58 币/wheat×12` + 2 张 `wheat×20 / 96 币 / remain=86399 / soon=false`；`catalog.rules` 下发 `order_refresh_mode=absolute_hour`、`order_refresh_at_hours=[0,6,12,18]`、`neighbor_*` 参数；
+7. 邻居线上验证（e2e 账号，验证后已清理）：3 个候选按 `0.603/0.576/0.369` 排序，新手保护账号未出现，不足 20 返回实际 3 个（`tier=4`）；8081 偷菜成功后 `neighbor_pair` 写入、该目标新鲜度归零分数下降；8080 重复偷同一茬返回 `1005`；8080 手动刷新后 8081 再刷新返回 `1007`（配额跨实例共享）；
+8. 跨实例写路径：8081 播种 → 8080 读到 `growing`；8081 收获 → 8080 出售；8081 解锁第 7 块 → 8080 复查 `unlocked=true`；8081 交付首单 → 金币 +58 / 经验 +7，`orders` 保留 3 张 open。
+
+回滚：二进制 `backups/ppstory-server.prev_0.4.7_2026-12-18_0831`（即 `/opt/ppstory/bin/ppstory-server-0.4.7`），配置 `/etc/ppstory/config*.json.0.4.7.bak`。0011 全是加列/建表，旧二进制不读新列；`accounts.last_refill_at` 在 0.4.8 里仍同步写入，回滚后不会立刻补单。

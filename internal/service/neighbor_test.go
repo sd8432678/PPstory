@@ -47,7 +47,7 @@ func setupNeighbors(t *testing.T) (*testEnv, *domain.Account, map[string]string)
 		{device: "device-carol", level: 8, age: 72 * time.Hour, login: time.Hour},
 		{device: "device-dave", level: 1, age: time.Hour, login: time.Minute, ripeQty: 10}, // 新手保护
 		{device: "device-erin", level: 1, age: 72 * time.Hour, login: 8 * 24 * time.Hour},  // 7 天未登录
-		{device: "device-frank", level: 3, age: 72 * time.Hour, login: time.Hour},           // 当日被偷满
+		{device: "device-frank", level: 3, age: 72 * time.Hour, login: time.Hour},          // 当日被偷满
 	}
 	byDevice := make(map[string]string, len(list))
 	for _, c := range list {

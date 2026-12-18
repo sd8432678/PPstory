@@ -82,7 +82,8 @@
 | POST | `/api/v1/farm/plots/{index}/plant` | 是 | 支持 | 播种 `{crop_id}` |
 | POST | `/api/v1/farm/plots/{index}/harvest` | 是 | 支持 | 收获，无请求体 |
 | POST | `/api/v1/farm/plots/{index}/unlock` | 是 | 支持 | 解锁锁定地块，无请求体 |
-| GET | `/api/v1/players` | 是 | - | 邻居列表（临时实现） |
+| GET | `/api/v1/players` | 是 | - | 邻居推荐（四因子加权 + fallback） |
+| POST | `/api/v1/players/refresh` | 是 | 支持 | 手动刷新邻居（每日 1 次） |
 | GET | `/api/v1/farms/{account_id}` | 是 | - | 拜访他人农场 |
 | POST | `/api/v1/farms/{account_id}/steal` | 是 | 支持 | 偷菜 `{plot_index}` |
 | GET | `/api/v1/steals` | 是 | - | 偷菜流水 `role=victim|thief` |
@@ -331,6 +332,34 @@
 - 扣费 = `qty × 服务端种子价`，成功后加库存并推送 `account.updated`。
 - 失败：数量 ≤ 0 或作物不存在 `1001`、等级不足 `1003`、金币不足 `1008`，均不扣费不加库存。
 
+### 4.8.3 邻居推荐
+
+`GET /api/v1/players`（需要登录，无参数）
+
+```json
+{
+  "items": [
+    { "id": "acc_...", "nickname": "农夫ab12", "level": 2, "plot_count": 6,
+      "stealable_value_coins": 30, "level_gap": 1, "score": 0.576, "tier": 0,
+      "last_login_at": 1797560000 }
+  ],
+  "total": 20
+}
+```
+
+- 排序分 = `0.40×min(1,可偷价值/4000) + 0.30×(1−min(1,|等级差|/10)) + 0.20×活跃度 + 0.10×新鲜度`，全部按 `social.neighbors` 配置读；
+- 可偷价值与偷菜结算同源：只算田里**已成熟且未被偷满**的地块，`Σ(封盘产量−已被偷数量)×sell_price`；背包库存、未成熟/已收完的地块都不算；
+- 活跃度看服务端 `last_login_at`（24h/72h/7d 分段）；新鲜度看 `neighbor_pair`（我 7 天内偷过 → 0 分）；
+- 硬过滤：创建不足 48h（新手保护）、7 天未登录、当日被偷满 3 次；新手保护与休战账号在 fallback 任何一级都不放开；
+- 同分先比等级差（小者优先），再比账号 ID（升序）；候选不足 20 时按 fallbackTiers 逐级放宽（7d→30d 登录窗口、放开当日被偷满、取消“只有未成熟作物”的 0.5 折），仍不足返回实际数量，不填假数据；`tier=4` 表示已用尽 fallback；
+- 阶段 1 没有部落数据，`excludeSameTribe=false` 时完全不查 tribe，不因 `tribe_id` 为空做 join。
+
+`POST /api/v1/players/refresh`（建议带 `Idempotency-Key`，无请求体）
+
+- 消耗当日手动刷新配额（`social.neighbors.manualRefreshPerDay=1`），每日 4:00（`resetHour`）重置；
+- 配额用 Redis 共享，8080/8081 跨实例同一份；用尽返回 `1007`，`msg` 里带下次重置时间；
+- 返回结构与 `GET /api/v1/players` 相同，按当前田地状态重新计算。
+
 ### 4.9 订单列表
 
 `GET /api/v1/orders`
@@ -340,8 +369,8 @@
   "items": [
     {
       "id": "ord_ba2a...",
-      "requirements": [ { "item_id": "wheat", "name": "小麦", "qty": 4 } ],
-      "reward_coins": 19,
+      "requirements": [ { "item_id": "wheat", "name": "小麦", "qty": 20 } ],
+      "reward_coins": 96,
       "reward_items": [],
       "status": "open",
       "created_at": 1797486512312,
@@ -355,24 +384,25 @@
 }
 ```
 
-`status` 包含 `open` / `completed` / `expired`；`can_complete` 由服务端按当前仓库计算，客户端只用于置灰按钮，交付时仍会重新校验。
+`status` 包含 `open` / `completed`；过期订单在下次读取时直接从槽位移除，不再返回 `expired` 行。
 
-过期与刷新（策划 0.5.1 口径）：
+过期与刷新（策划 0.5.2 口径）：
 
-- 订单有效期 `rules.order_ttl_seconds`（线上 86400 秒）；到期后 `status=expired`，**槽位先移除、不立即补单**；
-- 补单只发生在刷新点：按 `rules.order_refill_interval_seconds`（线上 14400 秒）对齐到固定时刻，刷新点到达后统一补满到 `rules.open_order_count`；
+- 订单有效期 `rules.order_ttl_seconds`（线上 86400 秒）；到期即移除槽位，**不立即补单**；
+- 补单只发生在绝对刷新点：`rules.order_refresh_at_hours`（线上 `[0,6,12,18]`，时区 `rules.order_refresh_timezone=Asia/Shanghai`）。服务端只记 `last_refill_point`，`latest > last_refill_point` 时补满一次并前移，**不累加时间**，重复读取不会补第二次；
+- `rules.order_refill_interval_seconds`（21600 秒）只给客户端算倒计时，服务端不用它做刷新；
 - 到期前 `rules.order_expiring_soon_seconds`（线上 10800 秒 = 3 小时）内，`expiring_soon=true`，客户端用 `remaining_seconds` 显示倒计时；
 - 过期不扣金币/经验、不回收仓库，已交付部分不受处罚；
 - 交付订单会立即补本单槽位；因过期空出的槽位仍等刷新点，不在交付时顺手补上；
-- 新手首单 `expires_at = 0`、`remaining_seconds = 0`，永不刷新，不受上述 TTL 影响（待策划最终确认）。
+- 新手首单固定在 0 号槽位：小麦 ×12、固定 58 币 / 7 XP，`expires_at=0`、`remaining_seconds=0`，不受 TTL 与刷新替换；新手链第 4 步完成后移除。
 
 订单只在生成时计算一次，`requirements` / `reward_coins` / `reward_exp` 全部由服务端封盘：
 
-- 只会出现玩家当前等级已解锁的作物（`rules.order_pool_rules = unlocked_crops_only`）；
-- 第 1 槽固定为新手首单：小麦 ×12，`expires_at = 0` 表示永不刷新；
-- 下单量按等级现算，**不是随机区间**：`Q = round(qty_base × (1 + 0.12 × (Lv−1)))`，再夹到该作物的 `order_qty_min..order_qty_max`（下界是解锁等级时的量，上界是满级 16 的量）；
-- 金币奖励 = `round(Q × 作物售价 × 1.6)`，经验奖励 = `round(Q × 作物单次经验 × 0.6)`；
-- 参考值：土豆 Lv4 `Q=11` → 563 币 / 66 XP；南瓜 Lv12 `Q=9` → 5,040 币 / 302 XP。
+- 每张订单只有一种作物，只出当前等级已解锁的作物（`rules.order_pool_rules = unlocked_crops_only`）；
+- 同一作物同时最多 1 张（`rules.order_max_orders_per_crop`）；所有已解锁作物都占满时才允许重复；
+- 下单量按等级现算，**不是随机区间**：`Q = round(baseQty × (1 + 0.12 × (Lv−1)))`，再夹到 `baseQuantity.orderQtyMin..orderQtyMax`（基数与上下界在 `orders.baseQuantity` 配置）；
+- 金币奖励 = `round(Q × 作物售价 × rules.order_coin_multiplier)`，经验奖励 = `round(Q × 作物单次经验 × rules.order_xp_multiplier)`；
+- 参考值：小麦 Lv1 `Q=20` → 96 币；土豆 Lv4 `Q=11` → 563 币 / 66 XP；南瓜 Lv12 `Q=9` → 5,040 币 / 302 XP。
 
 ### 4.10 交付订单
 
@@ -397,16 +427,23 @@
 {
   "crops": [ { "id": "wheat", "name": "小麦", "seed_item_id": "wheat_seed", "yield_item_id": "wheat",
                "grow_seconds": 120, "yield_min": 3, "yield_max": 3,
-               "seed_price": 6, "sell_price": 3, "exp": 1, "unlock_level": 1,
-               "order_qty_min": 4, "order_qty_max": 11 } ],
+               "seed_price": 6, "sell_price": 3, "exp": 1, "unlock_level": 1 } ],
   "items": [ { "id": "wheat_seed", "name": "小麦种子", "type": "seed" } ],
   "rules": { "steal_cooldown_seconds": 5, "steal_per_visit": 1, "initial_plots": 6,
              "max_plots": 24, "order_ttl_seconds": 86400,
-             "order_refill_interval_seconds": 14400,
+             "order_refill_interval_seconds": 21600,
              "order_expiring_soon_seconds": 10800,
              "open_order_count": 3,
+             "order_refresh_mode": "absolute_hour",
+             "order_refresh_at_hours": [0, 6, 12, 18],
+             "order_refresh_timezone": "Asia/Shanghai",
+             "order_max_orders_per_crop": 1,
+             "order_coin_multiplier": 1.6,
+             "order_xp_multiplier": 0.6,
+             "neighbor_result_count": 20,
+             "neighbor_reset_hour": 4,
+             "neighbor_manual_refresh_per_day": 1,
              "max_level": 16,
-             "order_pool_rules": "unlocked_crops_only",
              "starter_xp": 60,
              "tutorial": [
                { "id": "q1_wheat3", "title": "收获 3 次小麦", "type": "harvest_count", "target": 3, "crop_id": "wheat", "coins": 20, "xp": 40 },

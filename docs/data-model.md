@@ -32,7 +32,9 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 | quest_counters | json | 新手链计数器（`harvest_count` 类步骤），键为步骤 ID |
 | inventory_items | 表 | 仓库物品与数量；种子通过 `POST /api/v1/shop/seeds/buy` 购买，价格取作物 `seed_price` |
 | flags | uint64 | 账号标记位；`bit0 = STARTER_XP_GRANTED`，用于启动经验 60 XP 的一次性发放 |
-| last_refill_at | int64 | 最近一次订单刷新点的毫秒时间戳；过期不立即补单，到达刷新点才统一补满 |
+| last_refill_at | int64 | 0.4.7 的订单刷新点；0.4.8 起只做回滚兼容写入，权威值在 `order_slot_state.last_refill_point` |
+| last_login_at | int64 | 最近登录时间（epoch 秒），服务端权威；邻居活跃度只看它，登录时刷新 |
+| tribe_id | int64/null | 部落 ID；阶段 1 恒 NULL，索引留到阶段 2 |
 | created_at / updated_at | int64 | Unix 毫秒 |
 
 ### Plot 地块
@@ -55,12 +57,12 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 | --- | --- |
 | id | `ord_` + 20 位 hex |
 | account_id | 所属玩家 |
-| status | `open` / `completed` / `expired`；过期状态由读取时落库，槽位等刷新点统一补满 |
-| reward_coins | 金币奖励（生成时封盘 = `round(Q × 售价 × 1.6)`） |
-| reward_exp | 经验奖励（生成时封盘 = `round(Q × 作物经验 × 0.6)`） |
+| status | `open` / `completed`；过期即从槽位移除（行也删除），等刷新点补新单 |
+| reward_coins | 金币奖励（生成时封盘 = `round(Q × 售价 × 1.6)`；新手首单固定 58） |
+| reward_exp | 经验奖励（生成时封盘 = `round(Q × 作物经验 × 0.6)`；新手首单固定 7） |
 | requirements | 需求物品列表（拆表） |
 | reward_items | 额外奖励物品（拆表，MVP 为空） |
-| created_at / expires_at / completed_at | 毫秒时间戳；`expires_at = 0` 表示永不刷新（新手首单小麦 ×12） |
+| created_at / expires_at / completed_at | 毫秒时间戳；`expires_at = 0` 表示不参与 TTL/刷新（新手首单小麦 ×12） |
 
 ### StealRecord 偷菜记录
 
@@ -82,9 +84,11 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 1. `0 ≤ stolen_qty ≤ yield_total`；`收获量 + 被偷量 = yield_total`（每茬闭合）。
 2. `yield_total` 只在播种时写入，收获/偷菜均不改动，避免“先偷后收”改变产量口径。
 3. 同一 `(thief_id, cycle_key)` 最多一条偷菜记录，是防重复结算的最终闸门。
-4. 订单状态机：`open → completed` 或 `open → expired`，不可逆向；交付时重新校验库存。
+4. 订单状态机：`open → completed`；`open` 到期直接移出槽位（等刷新点补新单），不可逆向；交付时重新校验库存。
 5. 金币/仓库只在事务内增减，校验与扣减必须在同一事务，禁止先查后扣。
 6. 地块 `ripe` 不是持久化状态，避免定时任务改状态导致漏结算；所有读写都按 `ripe_at` 现算。
+7. 订单刷新只比较“已处理的刷新点”和“当前最近刷新点”，同一刷新点最多补一次；客户端断开再久也只补一次（single_refill）。
+8. 邻居可偷价值必须与偷菜结算同源：只用 `yield_total − stolen_qty` 且已成熟的地块，不读背包、不读未成熟地块。
 
 ## 4. MySQL 表与索引
 
@@ -95,11 +99,13 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 ```sql
 PRIMARY KEY (id),
 UNIQUE KEY uk_accounts_device (device_id),
-KEY idx_accounts_created (created_at)
+KEY idx_accounts_created (created_at),
+KEY idx_accounts_last_login (last_login_at)
 ```
 
 - `uk_accounts_device`：游客登录幂等，天然防并发重复建号。
-- `idx_accounts_created`：邻居/玩家列表按注册时间倒序。
+- `idx_accounts_created`：注册时间排序（兼容旧查询）。
+- `idx_accounts_last_login`：邻居候选按最近登录过滤/排序（0011 迁移）。
 
 ### plots
 
@@ -134,7 +140,7 @@ CONSTRAINT fk_orders_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON
 ```
 
 - `(account_id, status, expires_at)` 覆盖“我的待接订单”“过期扫描”两类查询。
-- 订单行不删除，保留历史；客户端只展示 `open`。
+- 0.4.8 起过期订单与新手机制移除的首单会从表里删除（`DELETE ... id NOT IN 当前聚合`），只保留 `open` 与 `completed` 历史。
 
 ### order_items
 
@@ -158,6 +164,29 @@ KEY idx_steal_thief (thief_id, created_at)
 
 - `uk_steal_thief_cycle`：并发重复偷菜时，第二个事务提交会报 1062，服务端转成业务冲突，保证不会重复加物品。
 - 两个方向索引分别服务“谁偷了我”“我偷了谁”，按时间倒序分页。
+
+### neighbor_pair
+
+```sql
+PRIMARY KEY (player_id, target_id),
+CONSTRAINT fk_neighbor_pair_player FOREIGN KEY (player_id) REFERENCES accounts(id) ON DELETE CASCADE,
+CONSTRAINT fk_neighbor_pair_target FOREIGN KEY (target_id) REFERENCES accounts(id) ON DELETE CASCADE
+```
+
+- 只记“小偷→目标最近一次偷成功的时间”（毫秒），偷菜成功与 `steal_records` 在同一事务内 upsert。
+- 无记录视为“7 天内没偷过”，新鲜度因子得 1.0；有记录且 7 天内则 0 分。
+- 不参与偷菜去重（去重仍靠 `steal_records` 唯一键），只服务邻居推荐。
+
+### order_slot_state
+
+```sql
+PRIMARY KEY (player_id),
+CONSTRAINT fk_order_slot_state_player FOREIGN KEY (player_id) REFERENCES accounts(id) ON DELETE CASCADE
+```
+
+- `last_refill_point`（毫秒）是刷新幂等的唯一依据：`latest > last_refill_point` 才补满空槽并前移，**不累加时间**。
+- `slots` 是当前订单 ID 的 JSON 快照，仅用于排查“哪个槽位空着”，订单内容仍以 `orders` 为准。
+- 0011 迁移按 Asia/Shanghai 的 0/6/12/18 把存量账号初始化为当前最近刷新点，避免上线瞬间连补。
 
 ### schema_migrations
 
@@ -197,7 +226,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ppstory.* TO 'ppstory'@'%';
 | 议题 | 现状 | 建议 |
 | --- | --- | --- |
 | 会话存储 | 已迁移 Redis（`ppstory:session:*`） | 多实例共享，TTL 720h |
-| 好友/拜访关系 | 无，邻居列表临时返回其他玩家 | 新增 `friendships(account_id, friend_id, status, created_at)` |
+| 好友/拜访关系 | 邻居推荐已实现（四因子 + fallback + `neighbor_pair` 新鲜度）；尚无好友关系表 | 阶段 2 加 `friendships` 与 `tribe_id` 索引 |
 | 支付订单 | 未实现 | 独立 `pay_orders` 表，渠道单号唯一，回调幂等发货，不复用游戏订单 |
 | 道具/作物配置 | 配置文件 | 后续可入库并加版本，或接配置中心 |
 | 地块解锁 | 已实现：6 格初始 + 18 格等级/金币解锁，见 `levels` 表、`plot_unlocks` 配置与 0003/0005 迁移 | 价格与门槛均在服务端配置，客户端只读下发值 |

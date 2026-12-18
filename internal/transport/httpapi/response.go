@@ -27,14 +27,14 @@ type api struct {
 
 // gameRules catalog 接口下发的规则参数。
 type gameRules struct {
-	StealCooldownSeconds int   `json:"steal_cooldown_seconds"`
-	StealPerVisit        int   `json:"steal_per_visit"`
-	InitialPlots         int   `json:"initial_plots"`
-	MaxPlots             int   `json:"max_plots"`
-	OrderTTLSeconds      int   `json:"order_ttl_seconds"`
-	OrderRefillSeconds   int   `json:"order_refill_interval_seconds"`
-	OrderExpiringSoonSec int   `json:"order_expiring_soon_seconds"`
-	OpenOrderCount       int   `json:"open_order_count"`
+	StealCooldownSeconds int    `json:"steal_cooldown_seconds"`
+	StealPerVisit        int    `json:"steal_per_visit"`
+	InitialPlots         int    `json:"initial_plots"`
+	MaxPlots             int    `json:"max_plots"`
+	OrderTTLSeconds      int    `json:"order_ttl_seconds"`
+	OrderRefillSeconds   int    `json:"order_refill_interval_seconds"`
+	OrderExpiringSoonSec int    `json:"order_expiring_soon_seconds"`
+	OpenOrderCount       int    `json:"open_order_count"`
 	OrderRefreshMode     string `json:"order_refresh_mode"`
 	// OrderRefreshAtHours 刷新点（时区的整点），客户端据此算下一个刷新倒计时。
 	OrderRefreshAtHours  []int                  `json:"order_refresh_at_hours"`

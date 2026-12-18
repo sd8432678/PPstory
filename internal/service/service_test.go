@@ -76,7 +76,7 @@ func newTestEnvWithQuest(t *testing.T, steps []domain.QuestStepDef) *testEnv {
 			{CropID: "carrot", Qty: 3, OrderQtyMin: 3, OrderQtyMax: 8},
 		},
 		FirstOrder: OrderFirstOptions{Enabled: true, CropID: "wheat", Qty: 12, PersistentUntilStep: 4},
-		Levels: testLevels, QuestSteps: steps,
+		Levels:     testLevels, QuestSteps: steps,
 	})
 	if steps == nil {
 		env.orders.opts.FirstOrder.Enabled = false

@@ -109,8 +109,8 @@ type NeighborWeights struct {
 type NeighborActivity struct {
 	Within24h float64 `json:"within24h"`
 	Within72h float64 `json:"within72h"`
-	Within7d float64 `json:"within7d"`
-	Else     float64 `json:"else"`
+	Within7d  float64 `json:"within7d"`
+	Else      float64 `json:"else"`
 }
 
 // NeighborFresh 新鲜度分段（按我上次偷他的时间）。
@@ -121,10 +121,9 @@ type NeighborFresh struct {
 
 // NeighborFallback 候选不足时的逐级放宽。新手保护与休战账号任何一级都不放开。
 type NeighborFallback struct {
-	Tier   int    `json:"tier"`
-	Relax  string `json:"relax"`
+	Tier  int    `json:"tier"`
+	Relax string `json:"relax"`
 }
-
 
 // Redis 缓存配置。addr 为空时退回进程内缓存，仅限单实例开发。
 type Redis struct {

@@ -191,4 +191,3 @@ func (c *Catalog) BuildOrder(cropID string, qty int, coinRate, expRate float64) 
 		RewardExp:    exp,
 	}, nil
 }
-

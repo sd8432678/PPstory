@@ -229,7 +229,8 @@ func neighborOptions(n config.Neighbors, loc *time.Location) service.NeighborOpt
 	}
 }
 
-func openStore(ctx context.Context, cfg *config.Config) (store.Store, error) {	switch cfg.Storage.Driver {
+func openStore(ctx context.Context, cfg *config.Config) (store.Store, error) {
+	switch cfg.Storage.Driver {
 	case "mysql":
 		db, err := mysqlstore.Open(ctx, mysqlstore.Options{
 			DSN:             cfg.Storage.MySQLDSN,
