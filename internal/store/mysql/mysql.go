@@ -417,7 +417,7 @@ func (t *txn) CountStealsByVictim(ctx context.Context, victimID string, sinceMs 
 const accountColumns = `a.id, a.device_id, a.nickname, a.level, a.coins, a.exp, a.plot_count,
 	a.quest_step, a.quest_counters, a.flags, a.is_npc,
 	COALESCE(s.last_refill_point, a.last_refill_at) AS last_refill_point,
-	a.last_login_at, a.created_at, a.updated_at, a.tribe_id`
+	a.last_login_at, a.created_at, a.updated_at, COALESCE(a.tribe_id, 0)`
 
 func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*domain.Account, error) {
 	query := `SELECT ` + accountColumns + ` FROM accounts a
