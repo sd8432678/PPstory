@@ -40,22 +40,25 @@ var (
 
 func main() {
 	configPath := flag.String("config", defaultConfigPath(), "配置文件路径")
+	stage2Path := flag.String("stage2", "", "阶段 2 配置文件路径（覆盖 config.stage2.config_path 与 PPSTORY_STAGE2_CONFIG）")
 	flag.Parse()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
-	if err := run(*configPath, logger); err != nil {
+	if err := run(*configPath, *stage2Path, logger); err != nil {
 		logger.Error("服务启动失败", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(configPath string, logger *slog.Logger) error {
+func run(configPath, stage2Path string, logger *slog.Logger) error {
 	cfg, err := config.Load(configPath)
 	if err != nil {
 		return err
 	}
+	// 命令行优先级最高；环境变量已在 config.Load 内覆盖配置文件。
+	cfg.Stage2.ConfigPath = stage2PathWithFlag(cfg.Stage2.ConfigPath, stage2Path)
 	catalog, err := game.NewCatalog(cfg.Game.Crops, cfg.Game.Items)
 	if err != nil {
 		return err
@@ -304,4 +307,13 @@ func defaultConfigPath() string {
 		return path
 	}
 	return "config/config.json"
+}
+
+// stage2PathWithFlag 计算最终生效的阶段 2 配置路径：命令行显式传入优先，
+// 否则沿用配置文件（可能已被 PPSTORY_STAGE2_CONFIG 覆盖）的值；空串表示不启用阶段 2。
+func stage2PathWithFlag(cfgValue, flagValue string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	return cfgValue
 }

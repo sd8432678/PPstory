@@ -656,6 +656,6 @@
     ]
   },
   "stage2": {
-    "config_path": "/etc/ppstory/stage2_config.json"
+    "config_path": "config/stage2_config.json"
   }
 }
