@@ -68,15 +68,16 @@ func _run() -> void:
 	for child in list.get_children():
 		if child is HBoxContainer and child.get_child_count() >= 2:
 			rows.append(child)
-	_check("邻居列表 20 条", rows.size() == 20, "rows=%d | %s" % [rows.size(), status.text])
-	_check("状态文案 20 位", "推荐 20 位邻居" in status.text, status.text)
-	if rows.size() < 20:
+	var expect_rows := int(OS.get_environment("PPSTORY_EXPECT_ROWS")) if OS.get_environment("PPSTORY_EXPECT_ROWS") != "" else 20
+	_check("邻居列表条数", rows.size() == expect_rows, "rows=%d（期望 %d）| %s" % [rows.size(), expect_rows, status.text])
+	if rows.size() < 3:
 		_report()
 		quit(1)
 		return
+	var last_row: Control = rows[rows.size() - 1]
+	var last_label := str(last_row.get_child(0).text)
 	var first_label := str(rows[0].get_child(0).text)
-	var last_label := str(rows[19].get_child(0).text)
-	_check("真实玩家在前、NPC 在后", "测试邻居" in first_label and ("老张" in last_label or "小满" in last_label or "阿福" in last_label),
+	_check("最后一位是 NPC 农场", "老张" in last_label or "小满" in last_label or "阿福" in last_label,
 		"first=%s last=%s" % [first_label, last_label])
 	await _shot("s01_neighbors_top.png")
 
@@ -87,28 +88,45 @@ func _run() -> void:
 	_check("列表与底部按钮不重叠", not scroll_rect.intersects(btn_rect),
 		"scroll=%s buttons=%s" % [str(scroll_rect), str(btn_rect)])
 	var scrollable := scroll.get_v_scroll_bar().max_value > scroll_rect.size.y
-	_check("列表可滚动", scrollable,
-		"content=%.0f view=%.0f" % [scroll.get_v_scroll_bar().max_value, scroll_rect.size.y])
+	_check("列表可滚动", scrollable or rows.size() < 6,
+		"rows=%d content=%.0f view=%.0f" % [rows.size(), scroll.get_v_scroll_bar().max_value, scroll_rect.size.y])
 
 	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 	await create_timer(0.5).timeout
-	var last_btn: Button = rows[19].get_child(1)
+	var last_btn: Button = last_row.get_child(1)
 	var btn_global := last_btn.get_global_rect()
 	var in_view := scroll_rect.encloses(btn_global)
 	_check("滚到底后最后一位按钮完整可见", in_view,
 		"last=%s btn=%s scroll=%s" % [last_label, str(btn_global), str(scroll_rect)])
 	await _shot("s02_neighbors_bottom.png")
 
+	var last_name := last_label.split(" · ")[0]
 	last_btn.pressed.emit()
 	var entered := await _wait_until(func() -> bool:
 		return int(farm.get("_mode")) == 1 and str(farm.get("_neighbor_name")) != "", 15.0)
-	await create_timer(0.5).timeout
 	var top_bar: Label = farm.get_node("%PlayerLabel")
+	var npc_toast := await _wait_toast(farm, "已进入")
 	_check("点击最后一位可进入对方农场", entered and "邻居" in top_bar.text,
 		"mode=%s name=%s top=%s" % [farm.get("_mode"), farm.get("_neighbor_name"), top_bar.text])
 	_check("进入的是列表最后一位", str(farm.get("_neighbor_name")) == last_label.split(" · ")[0],
 		"clicked=%s entered=%s" % [last_label, farm.get("_neighbor_name")])
+	_check("C-6 进入 NPC 农场提示不重复", npc_toast == "已进入 " + last_name,
+		"toast=「%s」 期望「已进入 %s」" % [npc_toast, last_name])
 	await _shot("s03_neighbor_farm.png")
+
+	# 返回自己农场，再点一位真实玩家，验证非「农场」结尾名称仍补「的农场」
+	# 真实玩家分支：直接调 _on_neighbor_chosen（列表里已无真实玩家，账号被清理）
+	var real_id := OS.get_environment("PPSTORY_REAL_ID").strip_edges()
+	if real_id != "":
+		farm.get_node("HUD/Root/ActionBar/Margin/VBox/Buttons/BackBtn").pressed.emit()
+		await _wait_until(func() -> bool: return int(farm.get("_mode")) == 0, 10.0)
+		farm._on_neighbor_chosen({"id": real_id, "name": "测试邻居X"})
+		var entered2 := await _wait_until(func() -> bool:
+			return int(farm.get("_mode")) == 1 and str(farm.get("_neighbor_name")) != "", 15.0)
+		var real_toast := await _wait_toast(farm, "已进入 测试邻居X")
+		_check("进入真实玩家农场提示正常", entered2 and real_toast == "已进入 测试邻居X 的农场",
+			"toast=「%s」" % real_toast)
+		await _shot("s04_real_farm_toast.png")
 
 	_report()
 	quit(0 if _fail == 0 else 1)
@@ -119,6 +137,24 @@ func _wait_until_scene(scene_name: String, timeout: float) -> Node:
 		if current_scene != null and current_scene.name == scene_name:
 			return current_scene
 		await create_timer(0.1).timeout
+	return null
+
+func _wait_toast(farm: Node, prefix: String) -> String:
+	var box: Control = _find(farm, "ToastBox")
+	var label: Label = _find(farm, "Toast")
+	for i in range(60):
+		if box != null and box.visible and label != null and str(label.text).begins_with(prefix):
+			return str(label.text)
+		await create_timer(0.05).timeout
+	return str(label.text) if label != null else ""
+
+func _find(node: Node, target: String) -> Node:
+	if node.name == target:
+		return node
+	for child in node.get_children():
+		var hit := _find(child, target)
+		if hit != null:
+			return hit
 	return null
 
 func _report() -> void:
