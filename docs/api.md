@@ -154,6 +154,7 @@
       { "item_id": "wheat", "name": "小麦", "qty": 8 },
       { "item_id": "wheat_seed", "name": "小麦种子", "qty": 6 }
     ],
+    "steal_attempts": { "used": 3, "limit": 10, "remaining": 7, "resets_at": 1797624000000 },
     "server_time": 1797486552312
   }
 }
@@ -258,7 +259,8 @@
     "id": "stl_90be...", "thief_id": "acc_bob", "thief_nickname": "Bob",
     "victim_id": "acc_alice", "victim_nickname": "Alice",
     "plot_index": 0, "crop_id": "wheat", "crop_name": "小麦", "qty": 1, "created_at": 1797486552252
-  }
+  },
+  "steal_attempts": { "used": 3, "limit": 10, "remaining": 7, "resets_at": 1797624000000 }
 }
 ```
 
@@ -268,6 +270,8 @@
 - 同一小偷对同一地块同一茬只能成功一次，重复返回 `1005`；
 - 不能偷自己 `1003`；未成熟/已偷光 `1005`；冷却中 `1007`；
 - **冷却只在偷菜成功时生效**：偷空地、未成熟、重复偷等失败请求会立即退还冷却名额，不会白锁 5 秒；
+- 攻方每日最多 `theft.dailyAttempts` 次（默认 10），按游戏日 04:00（`social.neighbors.reset_hour`）重置；通过合法性校验的偷窃都计数（被守夜拦截也算），同部落 `2124`、地块非法不计数；
+- 次数用完返回 `1007`，`data.steal_attempts` 与成功响应同名字段一致；`used/limit/remaining/resets_at` 同时出现在 `/farm`、`/farms/{account_id}` 视图里，客户端据此展示剩余次数；
 - 受害者收获时拿剩余产量，被偷部分不可追回。
 
 ### 4.8 偷菜流水
