@@ -1,9 +1,9 @@
 # 阶段 2「部落互助」客户端 / 服务端接口契约（定稿）
 
-> 状态：**定稿 v2 + 0.2.1 补充**（已按 `trae/design-stage3` @ `945d16a` 的 `docs/阶段2-契约裁决.md` v3 补充与 `config/stage2_config.json` **0.2.1** 同步；客户端 B 批已切真实 HTTP 并接入 C1/C6）
-> 依据：`trae/design-stage3` 的 `config/stage2_config.json` **0.2.1**、`docs/阶段2-开发任务拆分.md`、`docs/阶段2-契约裁决.md`（`19b14bb` + `945d16a`）
+> 状态：**定稿 v2 + 0.2.2 补充**（已按 `trae/design-stage3` @ `4b1e660` 的 `docs/阶段2-契约裁决.md` v4 补充与 `config/stage2_config.json` **0.2.2** 同步；`release/stage2` 合并后的配置同为 0.2.2；客户端 B 批已切真实 HTTP 并接入 C1/C6）
+> 依据：`trae/design-stage3` @ `4b1e660` 的 `config/stage2_config.json` **0.2.2**、`docs/阶段2-开发任务拆分.md`、`docs/阶段2-契约裁决.md`（v2 @ `19b14bb` + v3 @ `945d16a` + v4 @ `4b1e660`）
 > 客户端分支：`trae/stage2-client`（A 批页面骨架 + Mock，B 批 C1/C6 + 真实 HTTP）
-> 数值与权益一律以 `stage2_config.json` 0.2.1 为准；客户端只展示服务端下发值，不在本地判定结算/发奖。
+> 数值与权益一律以 `stage2_config.json` 0.2.2 为准；客户端只展示服务端下发值，不在本地判定结算/发奖。
 
 ## 0. 范围与批次
 
@@ -15,7 +15,7 @@
 
 - 阶段 1（`mvp_config.json` 0.5.2）已有接口、字段与错误码保持不变；本阶段只做**加法**（新增 `/tribe/*`、`/tribes/*`、可选字段、21xx 错误码）。
 - 本文档中标注 **【B 批冻结】** 的接口约定请求/响应/错误码；客户端 B 批已按此对接，服务端未上线时页面按错误/缺省字段优雅降级。
-- 真实 HTTP 联调约定：`Stage2` 复用 `Net`（`Authorization: Bearer`、写接口自动 `Idempotency-Key`、失败重试同一幂等键、`server_time` 校时）；对服务端当前字段做兼容归一化（如 `player.nickname → name`、`daily.xp.limit → cap`、订单 `week_no` / `share_threshold_qty` / `max_member_qty` / `me.qualified` 缺省时由客户端按 0.2.1 口径补齐展示字段，最终结算仍以服务端返回为准）。
+- 真实 HTTP 联调约定：`Stage2` 复用 `Net`（`Authorization: Bearer`、写接口自动 `Idempotency-Key`、失败重试同一幂等键、`server_time` 校时）；对服务端当前字段做兼容归一化（如 `player.nickname → name`、`daily.xp.limit → cap`、订单 `week_no` / `share_threshold_qty` / `max_member_qty` / `me.qualified` 缺省时由客户端按 0.2.2 口径补齐展示字段，最终结算仍以服务端返回为准）。
 
 ## 1. 通用约定
 
@@ -44,14 +44,14 @@
 | `harvestAidPerDay / waterAidPerDay / guardAidPerDay` | `harvest_aid_per_day / water_aid_per_day / guard_aid_per_day` |
 | `warehouseSlots / tribeOrdersPerWeek` | `warehouse_slots / tribe_orders_per_week` |
 | `tribe.nameRule.minLength/maxLength/tagLength/unique/tagUnique` | `2 ≤ name 长度 ≤ 8`、名称全局唯一；`tag` 恰 4 个字符（仅中文/英文字母/数字 + 敏感词过滤，**tagUnique=false 不要求唯一**，见 §6.1） |
-| `contribution.sources.*` | 接口 `contribution.tp_added`（帮收 10 / 帮浇 10 / 守夜 15 / 部落订单 100 / 成员每日首登 5） |
-| `aid.harvest.helperRewardRate` | `0.10`（服务端先算好 `reward_preview_qty = floor(yield × 0.10)` 下发，接口**不暴露 `yield_total`**；为 0 时按钮置灰提示「产量过低」，服务端不消耗次数、不结算，返回 `2114`；主人 `ownerLossRate=0` 不减产） |
+| `contribution.sources.*` | 接口 `contribution.tp_added`（0.2.2：帮收 15 / 帮浇 10 / 守夜 15 / 部落订单 100 / 成员每日首登 10） |
+| `aid.harvest.helperRewardRate / helperRewardMinQty` | `0.10 / 1`（0.2.2：服务端先算好 `reward_preview_qty = max(1, floor(yield × 0.10))` 下发，接口**不暴露 `yield_total`**；作物产量 3–8 时至少给 1，不再出现 0 收益；`2114` 仅表示目标地块当前不可帮收（未成熟/已被收获/今日已被帮收），不消耗次数、不结算；主人 `ownerLossRate=0` 不减产） |
 | `aid.water.timeReductionRate` | `0.10`（缩短 `max(1, floor(remain_seconds × 0.10))` 秒且至少保留 1 秒；每地块每日 1 次、不叠加） |
 | `aid.guard.durationSeconds / stealBlockChance` | `7200` 秒 / `steal_block_chance=0.50`（替代原 `stolenLossReduction`，语义改为**每次偷窃独立 50% 概率拦截**）；同目标不叠加，只刷新到期时间 |
 | `aid.dailyXpCap` | `xp_daily_cap = 30`；超上限仍给 TP，XP 为 0，不报错 |
 | `tribeOrders.perWeek/minContributors/minShareForContributor/maxSharePerMember/weekKey` | `per_week / min_contributors=3 / min_share_for_contributor=0.20`（**计入贡献人数的累计门槛，不是奖励分配比例**）/ `max_share_per_member=0.60`（个人累计交付上限）/ `week_start_at`（周次幂等与查询键；`week_no` 仅展示），规则见 §6.2；`minSharePerMember` 自 0.2.0 起废弃 |
-| `tribeOrders.rewardRateVsPrice / xpRateVsBase`（0.2.1 替代已删除的 `rewardMultiplierVsPersonal / xpMultiplierVsPersonal`） | 0.2.1 定稿：金币奖励 `数量 × 售价 × 2.2`，XP 奖励 `数量 × 作物XP × 1.32`；客户端只展示 `reward_preview.total_coins / total_xp`，不本地计算倍率 |
-| `tribeOrders.requirement`（0.2.1） | `hash(tribe_id, week_start_at, slot)` 从当前已解锁作物按售价前 3 种选 1 种；数量 `clamp(round_to_5(3000 / 售价), 15, 80)`；单作物；退款按 `items[]` 逐项原路退回（见 §6.5） |
+| `tribeOrders.rewardRateVsPrice / xpRateVsBase`（0.2.1 起替代已删除的 `rewardMultiplierVsPersonal / xpMultiplierVsPersonal`） | 0.2.1 定稿（0.2.2 未变）：金币奖励 `数量 × 售价 × 2.2`，XP 奖励 `数量 × 作物XP × 1.32`；客户端只展示 `reward_preview.total_coins / total_xp`，不本地计算倍率 |
+| `tribeOrders.requirement`（0.2.1 起） | `hash(tribe_id, week_start_at, slot)` 从当前已解锁作物按售价前 3 种选 1 种；数量 `clamp(round_to_5(3000 / 售价), 15, 80)`；单作物；退款按 `items[]` 逐项原路退回（见 §6.5） |
 | `warehouse.unlockTribeLevel / slotsPerTribeLevel / logRetentionSeconds / forbiddenItems` | `unlock_tribe_level=2 / capacity 为该等级总容量（Lv.2=100、Lv.3=200…，非逐级增量）/ log_retention_seconds=604800 / forbidden_items=["troops"]` |
 | `integration.steal.sameTribeStealable / neighborsExcludeSameTribe` | 同部落偷菜返回 `2124`；`/api/v1/players` 按配置过滤同部落（接口形状不变，但实现需查询+索引+缓存失效，见 §4.3） |
 
@@ -401,7 +401,7 @@
 ```
 
 - `plots[].state` 沿用阶段 1 枚举 `empty | growing | ripe`（配置 `aid.harvest.targetState="mature_plot"` 在接口中映射为 `ripe`）；客户端按 `ripe` 显示可帮收、`growing` 显示可帮浇。
-- **v2 定稿：任何接口都不下发 `yield_total`**；只下发服务端算好的 `reward_preview_qty = floor(yield × 0.10)`，客户端只展示「我能拿多少」。`reward_preview_qty = 0` 时按钮置灰并提示「产量过低」。
+- **v2 定稿 + 0.2.2（v4）：任何接口都不下发 `yield_total`**；只下发服务端算好的 `reward_preview_qty = max(1, floor(yield × 0.10))`（`helperRewardMinQty=1`），客户端只展示「我能拿多少」。产量 3–8 时红利至少 1，不再出现 0 收益按钮；目标地块当前不可帮收时按钮置灰并提示「当前不可帮收」，服务端返回 `2114`。
 - `plots[].ripe_at` 为成熟时间（毫秒），`remain_seconds` 为服务端算好的剩余秒数；`harvested_today / watered_today` 为该成员地块今日是否已被互助过（每地块每日 1 次，日志表为权威）。
 - `active=false`（成员 < 3）时仍返回 `daily` 与 `targets`，客户端置灰全部操作按钮并提示；操作接口返回 `2111`。
 - 错误码：`2107` 未加入。
@@ -410,8 +410,8 @@
 
 - 批次：**B**（S6，依赖阶段 1 地块状态机）· 客户端 A 批仅 Mock 调通页面；契约此时冻结
 - 请求：`{"target_account_id": "acc_23", "plot_index": 4}` + `Idempotency-Key`
-- 规则：目标为同部落其他成员；地块 `state="ripe"` 且当日未被帮收；帮助者获得 `reward_preview_qty`（即 `floor(yield × 0.10)`）的作物，主人收获量不变（`ownerLossRate=0`）；写日志 + TP +10 + XP（受每日 30 上限约束，超限 XP=0 仍给 TP）。
-- v2 定稿：`reward_preview_qty == 0` 时**不消耗次数、不写日志、不给 TP/XP、不结算**，直接返回 **`2114`**「该地块产量过低，无法帮收」（原 `2118` **废弃、不复用**）；次数扣减在红利校验通过后原子执行。
+- 规则：目标为同部落其他成员；地块 `state="ripe"` 且当日未被帮收；帮助者获得 `reward_preview_qty`（即 `max(1, floor(yield × 0.10))`，0.2.2）的作物，主人收获量不变（`ownerLossRate=0`）；写日志 + TP **+15**（0.2.2 由 10 调为 15）+ XP（受每日 30 上限约束，超限 XP=0 仍给 TP）。
+- v4 定稿（0.2.2）：帮收红利下限 1，`floor(yield × 0.10)` 恒为 0 的问题已修复，不再因产量过低返回 `2114`；**目标地块当前不可帮收**（未成熟 / 已被收获 / 今日已被帮收）时**不消耗次数、不写日志、不给 TP/XP、不结算**，直接返回 **`2114`**「这块地现在不能帮收」（原 `2118` **废弃、不复用**）；次数扣减在目标地块可用校验通过后原子执行。
 - 响应 `data`：
 
 ```json
@@ -427,7 +427,7 @@
 }
 ```
 
-- 错误码：`2107` 未加入、`2111` 互助未激活（<3 人）、`2112` 今日帮收次数用完、`2113` 目标无效（非本部落/自己/不存在）、`2114` 地块状态不支持/今日已帮收（幂等键重放不重复结算）/该地块产量过低（帮收红利为 0）。
+- 错误码：`2107` 未加入、`2111` 互助未激活（<3 人）、`2112` 今日帮收次数用完、`2113` 目标无效（非本部落/自己/不存在）、`2114` 目标地块当前不可帮收（未成熟/已被收获/今日已被帮收；幂等键重放不重复结算）。
 
 #### POST `/api/v1/tribe/aid/water` — 帮浇 **【B 批冻结】**
 
@@ -643,7 +643,7 @@
 
 - 见 §3.2 的 `POST /tribe/aid/harvest`、`POST /tribe/aid/water`、`POST /tribe/aid/guard`；其中帮收（S6）、帮浇（S7）为 B 批实现，守夜写入（S8）为 A 批实现。
 - **幂等与每日一次权威**：帮收/帮浇的「每地块每日 1 次」以服务端日志表为权威判定，不靠内存计数；`Idempotency-Key` 重放不重复结算。
-- **错误码冻结**：`2107 / 2111 / 2112 / 2113 / 2114 / 2115`（帮收产量过低复用 `2114`；`2118` 已废弃不复用）。
+- **错误码冻结**：`2107 / 2111 / 2112 / 2113 / 2114 / 2115`（0.2.2 起 `2114` 表示目标地块当前不可帮收；`2118` 已废弃不复用）。
 
 ### 4.2 守夜接入偷菜结算（S9）
 
@@ -712,7 +712,7 @@
 
 > v2 错误码调整说明：
 > - `2105`（金币不足）删除，所有余额不足沿用阶段 1 **`1008`**；
-> - `2114` 合并用于「地块状态不支持 / 今日已帮收 / **帮收产量过低红利为 0**」；
+> - `2114` 合并用于「**目标地块当前不可帮收**（未成熟 / 已被收获 / 今日已被帮收）」；0.2.2 起帮收红利下限为 1，不再有「产量过低红利为 0」分支；
 > - `2118` **废弃，不得使用**（历史 Mock 兼容已移除）；
 > - `2120` 定义为**个人累计交付已达 60% 上限**、`2121` 定义为**订单已结算或已作废**；原仓库语义顺延为 **`2126` 仓库容量不足**、**`2127` 禁止存入该类物品**（`2122/2123/2125` 不变）；
 > - 交付物品不足沿用 `1006`、订单不存在 `1004`、参数非法 `1001`。
@@ -739,11 +739,11 @@
 | 2111 | 互助未激活 | 成员数 < 3 时发起帮收/帮浇/守夜 | 无 |
 | 2112 | 今日次数已用完 | 当日次数用尽或该玩法未解锁（`limit=0`） | `limit/used`（可选） |
 | 2113 | 互助目标无效 | 非本部落成员、对自己、目标不存在 | 无 |
-| 2114 | 地块状态不支持 / 该地块产量过低，帮收红利为 0 | 帮收非成熟/已帮收、帮浇非生长中；或 `reward_preview_qty == 0`（不消耗次数、不结算） | 无 |
+| 2114 | 目标地块当前不可帮收（未成熟 / 已被收获 / 今日已被帮收） | 帮收目标地块当前不可帮收；不消耗次数、不结算、不写日志（0.2.2 起红利 `max(1, floor(产量×10%))` 恒 ≥ 1） | 无 |
 | 2115 | 该地块今日已浇水 | 同地块当天第 2 次帮浇（T3） | 无 |
 | 2116 | 单次交付量低于下限 | 交付总量 < `min(ceil(20% 总需求), 当前剩余需求)` | `min_delivery` |
 | 2117 | 交付量超过剩余需求 | 任一项或总量超过剩余需求（直接拒绝，不静默截断） | `remaining` |
-| 2118 | **已废弃** | 不得使用（帮收产量过低改用 2114） | — |
+| 2118 | **已废弃** | 不得使用（帮收不可帮收改用 2114） | — |
 | 2119 | 贡献人数已达上限 5 人 | 新成员交付后将达到计入门槛且已有 5 人达标，拒绝再计入 | 无 |
 | 2120 | 个人累计交付已达 60% 上限 | 该成员累计交付 + 本次 > `floor(60% × 总需求)`；需其他成员参与 | `max_share_per_member`,`max_qty` |
 | 2121 | 订单已结算或已作废 | 交付已结算/已作废/已过期的订单（状态机保护） | 无 |
@@ -756,7 +756,7 @@
 
 ## 6. 定稿口径（v2 · 8 条冲突裁决）
 
-> 依据：`trae/design-stage3` @ `19b14bb` / `945d16a` 的 `docs/阶段2-契约裁决.md`（v2 + v3 补充）与 `config/stage2_config.json` **0.2.1**；阶段 1 `mvp_config.json` 0.5.2 未改动。Mock、真实 HTTP 适配与本契约已同步；无待确认项。
+> 依据：`trae/design-stage3` @ `4b1e660` 的 `docs/阶段2-契约裁决.md`（v2 @ `19b14bb` + v3 @ `945d16a` + v4 @ `4b1e660`）与 `config/stage2_config.json` **0.2.2**；阶段 1 `mvp_config.json` 0.5.2 未改动。Mock、真实 HTTP 适配与本契约已同步；无待确认项。
 
 ### 6.1 八条冲突最终口径
 
@@ -764,11 +764,11 @@
 |---|---|---|
 | 1 | 守夜语义 | **改为概率拦截，不是数值减半**：守夜期间对目标农场的每次偷窃独立按 `steal_block_chance=0.5` 判定。拦截时本次偷窃失败，不写防守方被偷流水、不占防守方冷却，但**消耗攻击方当日偷窃次数**，响应 `code=0, blocked=true, loot=null`（拦截是成功响应，不是错误码）；通过时按阶段 1 原规则结算（数量不变）。配置字段 `aid.guard.stealBlockChance=0.5` 替代 `stolenLossReduction`（语义已变）。 |
 | 2 | 满额不足 3 人 | **个人累计交付上限 = `maxSharePerMember=0.60`**（API `max_share_per_member=0.6`），超过返回 `2120`「个人交付已达上限，需要其他成员参与」；60% 上限让「满额不足 3 人」在定稿口径下不可达，**删除 `pending_contributors`**，不采用补位接口或少量超额；`can_deliver` 只由个人上限、库存、剩余需求决定。保留 `voided` 作为兜底：成员交付后退出/被踢导致达标人数跌破 3 人时，周结算作废并**原路退回**已交付物品。 |
-| 3 | 不下发产量 | **任何接口都不返回 `yield_total`**；只下发服务端算好的 `reward_preview_qty = floor(yield × 0.10)`，客户端只展示「我能拿多少」；`reward_preview_qty=0` 时按钮置灰并提示「产量过低」。 |
+| 3 | 不下发产量 | **任何接口都不返回 `yield_total`**；只下发服务端算好的 `reward_preview_qty = max(1, floor(yield × 0.10))`（0.2.2 下限 1），客户端只展示「我能拿多少」；目标地块当前不可帮收时按钮置灰并提示「当前不可帮收」。 |
 | 4 | 命名统一 | 配置 `minSharePerMember` → **`minShareForContributor`**（0.20，计入贡献人数的累计门槛）；新增 **`maxSharePerMember`**（0.60，个人累计交付上限）；API 同步为 `min_share_for_contributor` 与 `max_share_per_member`。`minSharePerMember` 自 0.2.0 起废弃（破坏性改名，客户端映射表已同步）。它不是展示字段，也不是奖励分配比例。 |
 | 5 | `tag` 规则 | 部落名全局唯一；**tag 不要求唯一**（`tagUnique=false`），只校验「恰好 4 字符 + 中文/英文字母/数字 + 敏感词」。tag 仅用于界面展示，不参与结算/查询。 |
 | 6 | 周次幂等键 | **改用 `week_start_at`**（该周周一 04:00 UTC+8 的毫秒时间戳）；唯一索引 `(tribe_id, week_start_at)`；查询 `GET /api/v1/tribe/orders?week_start_at=`；`week_no` 仅展示。历史查询仍只保留最近 4 周，更早返回空数组。 |
-| 7 | 帮收 0 收益 | 改用 **`2114`**：`reward_preview_qty == 0` 时不扣次数、不结算、不写日志；原 **`2118` 废弃，不复用**。 |
+| 7 | 帮收不可帮收 | 改用 **`2114`**：目标地块当前不可帮收（未成熟/已被收获/今日已被帮收）时不扣次数、不结算、不写日志；0.2.2 起帮收红利改为 `max(1, floor(产量×10%))`（不再出现 0 收益），`2114` 语义同步改为「目标地块当前不可帮收」；原 **`2118` 废弃，不复用**。 |
 | 8 | 金币不足 | 沿用阶段 1 **`1008`**；删除新增的 `2105`；创建部落扣 3,000 币失败也返回 `1008`。 |
 
 ### 6.2 订单贡献、上限与分配口径
@@ -788,16 +788,25 @@
 
 - 新增 `POST /api/v1/tribe/transfer`；族长不能直接退出（`2109`）；唯一成员退出 = 自动解散（`dissolved=true`）。
 - 退出与解散共用 24h 冷却，`cooldown.scope` 固定 `leave`；`GET /tribe` 未加入返回 `code=0 + in_tribe=false`（`2107` 仅用于已加入但数据缺失）。
-- 帮浇 `max(1, floor(remain_seconds × 0.10))` 且至少保留 1 秒；帮收 10% 向下取整、主人不减产；互助 XP 日上限 30，超限仍给 TP。
-- 仓库容量为等级总容量（Lv.2=100/Lv.3=200…）；订单 2.2 倍奖励、3 人门槛、批量 `items[]` 原子交付；通知接口与 WS 事件形状保留、B 批排期；`stage2_config.json` 0.2.1 与 `mvp_config.json` 0.5.2。
+- 帮浇 `max(1, floor(remain_seconds × 0.10))` 且至少保留 1 秒；帮收 `max(1, floor(产量 × 10%))`（0.2.2 下限 1）、主人不减产；互助 XP 日上限 30，超限仍给 TP。
+- 仓库容量为等级总容量（Lv.2=100/Lv.3=200…）；订单 2.2 倍奖励、3 人门槛、批量 `items[]` 原子交付；通知接口与 WS 事件形状保留、B 批排期；`stage2_config.json` 0.2.2 与 `mvp_config.json` 0.5.2。
 
 
-### 6.5 v3 补充：部落订单需求生成与退款（0.2.1）
+### 6.5 v3 补充：部落订单需求生成与退款（0.2.1 引入，0.2.2 沿用）
 
 - 需求生成：`hash(tribe_id, week_start_at, slot)` 从当前已解锁作物按售价取前 3 种中选 1 种；数量 `clamp(round_to_5(3000 / 售价), 15, 80)`；一单只要求一种作物（`items[]` 仍为批量接口形状）。
 - 奖励：金币 `数量 × 售价 × 2.2`；XP `数量 × 作物XP × 1.32`。配置删除 `rewardMultiplierVsPersonal` / `xpMultiplierVsPersonal`，改用 `rewardRateVsPrice=2.2`、`xpRateVsBase=1.32`。
 - 退款：成员退出/被踢导致周结算达标人数跌破 3 人时订单 `voided`，按 `items[]` 逐项原路退回已交付物品（实现必须遍历 `items[]`，不能写死取第一项）。
 - 上线前验证：同一 `(tribe_id, week_start_at)` 重放生成任务，订单集合完全一致；单物品订单作废退款数量与交付记录一致，需求改为两项时退款仍正确。
+
+
+### 6.6 v4 补充：帮收红利下限 1 与 TP 节奏（0.2.2）
+
+- 问题：六种作物单块产量 3/4/5/6/8/8，`floor(产量 × 10%)` 恒为 0，帮收永远拿不到作物并返回 `2114`，Lv2/Lv3 的 TP 来源被卡死。
+- 红利公式：`reward_preview_qty = max(helperRewardMinQty, floor(yield × helperRewardRate)) = max(1, floor(yield × 0.10))`（`helperRewardMinQty=1`），不改动作物产量、售价、经验与阶段 1 配置；接口仍不下发 `yield_total`。
+- `2114` 语义：改为**目标地块当前不可帮收**（未成熟 / 已被收获 / 今日已被帮收），返回时仍不消耗次数、不结算、不写日志、不给 TP/XP；`2118` 继续废弃不复用。客户端 2114 文案同步为「这块地现在不能帮收」，不可帮收按钮文案为「当前不可帮收」。
+- TP 来源：帮收 `harvestAid` 10 → **15**；成员每日首登 `memberDailyFirstLogin` 5 → **10**；帮浇 10 / 守夜 15 / 部落订单 100 不变，Lv1–Lv5 门槛 0/400/1200/3000/6000 不变。
+- 阶段 1 零改动：`mvp_config.json` 0.5.2 不变，产量、售价、经验、订单数量与偷菜参数均未动。
 
 ## 7. 客户端本批实现与自测对照
 
@@ -810,10 +819,11 @@
   - C6：农场顶栏展示守夜倒计时与拦截概率（我的农场/邻居农场），我的农场展示被帮收/帮浇记录；偷菜 `blocked=true` 展示「被守夜拦截」。
   - 通用组件 C7：`scripts/stage2/stage2_ui.gd`（次数徽章、进度条、卡片、空态、错误文案、页签样式）；错误码文案 `scripts/stage2/stage2_codes.gd` 与本契约 §5 一致。
   - 跨日刷新：弹窗每 5 秒检查 04:00（UTC+8）日界，跨日后自动重新拉取当前页余额与订单。
-- v2 同步自测（`docs/阶段2-契约裁决.md` v2 @ `19b14bb` / config 0.2.0）：73 项 Mock 断言全部通过，覆盖 `items[]` 批量交付与原子校验（低于下限 2116、超额 2117、个人 60% 上限 2120、参数/物品 1001、不存在 1004、已结算/作废 2121、背包不足 1006）、5 人贡献上限 2119、3 人达标结算、帮收产量过低 2114 不扣次数、不下发 `yield_total` 只下发 `reward_preview_qty`、帮浇至少保留 1 秒、部落 `tag` 不唯一（重复可用）与 4 位字符集校验、转让族长、唯一成员退出自动解散、共享冷却 `scope="leave"`、仓库未解锁 2125/容量 2126/禁存 2127、金币不足 1008、`week_start_at` 历史查询空数组、守夜响应 `blocked` 与 `steal_block_chance`、未加入 `GET /tribe` 返回 `in_tribe=false`。另在 1280×720 下切换 5 个页签与未加入态无脚本错误；阶段 1 UI 冒烟回归（staging）仍为 `pass=17 fail=0`。
+- v2 同步自测（`docs/阶段2-契约裁决.md` v2 @ `19b14bb` / config 0.2.0）：73 项 Mock 断言全部通过，覆盖 `items[]` 批量交付与原子校验（低于下限 2116、超额 2117、个人 60% 上限 2120、参数/物品 1001、不存在 1004、已结算/作废 2121、背包不足 1006）、5 人贡献上限 2119、3 人达标结算、帮收产量过低 2114 不扣次数（0.2.2 起 2114 语义已改为目标地块当前不可帮收）、不下发 `yield_total` 只下发 `reward_preview_qty`、帮浇至少保留 1 秒、部落 `tag` 不唯一（重复可用）与 4 位字符集校验、转让族长、唯一成员退出自动解散、共享冷却 `scope="leave"`、仓库未解锁 2125/容量 2126/禁存 2127、金币不足 1008、`week_start_at` 历史查询空数组、守夜响应 `blocked` 与 `steal_block_chance`、未加入 `GET /tribe` 返回 `in_tribe=false`。另在 1280×720 下切换 5 个页签与未加入态无脚本错误；阶段 1 UI 冒烟回归（staging）仍为 `pass=17 fail=0`。
 - B 批真实 HTTP 联调（staging 18102，服务端未加入账号）：`Stage2.fetch_tribe/list_tribes` 成功，`fetch_members/aid/orders/warehouse/logs` 未加入返回 2107 并正确透传文案，`create_tribe` 低等级返回 2104；未加入态 5 页签渲染正常，17 项断言通过。
 - B 批本地契约桩（服务端真实字段形状：外层 `tribe`/`members` + `online`、`daily.xp.limit`、订单缺省阈值字段、`guard`、aid-records、`blocked=true` 偷菜）：37 项 UI/门面断言全部通过（C1 入口/红点/面板、C6 守夜倒计时与帮收帮浇记录、成员 5 分钟近似标注、订单派生阈值 24/72、写接口 Bearer + Idempotency-Key + `items[]` 请求体）。
 - 阶段 1 UI 冒烟回归（staging 18102 与线上 18100）：均 `pass=17 fail=0`。
 - staging 8082 真实联调（`e2e_s2i_05` / `tribe_16`，只读）：主界面「部落」入口与红点、5 页签真实数据（部落 Lv.1 / 5 人 / 当周第 51 周 3 单 / 仓库未解锁 / 4 位互助目标）、成员 5 分钟近似 `online` 全部渲染正常；真实订单缺省 `week_no` 派生 51、门槛 16 / 上限 48 派生正确；实际修复：`GuardBuffLabel`/`AidBuffLabel` 补 `mouse_filter=PASS`，否则 Label 默认 IGNORE 导致 `tooltip_text` 无法悬浮显示。当前 staging 数据下农场 `guard` 未激活（`omitempty` 省略）、`/farms/me/aid-records` 返回空数组、成员地块为空且部落 Lv.1（帮浇/守夜次数上限 0），守夜倒计时/帮助记录/偷菜被拦的激活态未能在真实数据上触发（客户端按缺省降级已实测，激活态由本地契约桩覆盖）。
 - Lv3 激活态 staging 8082 联调（`e2e_s2i_01` 主查 + `e2e_s2i_02` 自身农场只读）：02 农场 `guard.active=true` 倒计时与 `50%拦截` 正常（每秒递减）；02 自身守夜标签与真实 aid-records（帮收 2 / 帮浇 1）tooltip 内容/悬浮正常；互助页 Lv3 徽章 `帮收 2/5`、`帮浇 1/4`、`守夜 1/1` 与目标 02 守夜倒计时正常；仓库 Lv3 `0 / 200 格` 解锁展示正常。实际修复两处：1）互助页倒计时前缀与 `format_remaining_ms()` 自带的「剩」重复（`守夜中 · 剩 剩 …`）；2）仓库 `my_inventory` 为完整背包含 `*_seed`，客户端按「仅作物可存」过滤种子与 `forbidden_items`，避免出现必然 2127 的存入按钮；仓库文案同步注明种子不可存。另：01 与 02 同属 `tribe_16`，01 偷 02 被 `2124 同部落成员之间不可偷菜` 前置拦截（提示「操作失败：同部落成员之间不可偷菜」），无法用 01→02 触发 `blocked=true` 守夜拦截；拦截提示由本地契约桩覆盖，真实激活态需非本部落的守夜目标。
 - 守夜拦截真实链路（探测号 `e2e_s2i_probe` 偷 `e2e_s2i_02`，8082）：第 1 次偷地块 #1 未拦（小麦 +1，防守方 stolen_qty 0→1 / remaining 23→22），第 2 次偷地块 #2 未拦（胡萝卜 +1，防守方 20→19），第 3 次偷地块 #3 命中 `blocked=true`，toast 显示「偷菜被守夜拦截：对方农场处于守夜保护中（每次偷窃 50% 概率拦截）」，该次防守方地块数值与探测号背包前后完全一致（不扣防守方资源、不给战利品）。实测同时修复：邻居农场模式 `GuardBuffLabel` 文案较长会被截断，按模式动态宽度（邻居 202px / 自己 184px）并隐藏空的被帮助标签，确认 `对方守夜中 HH:MM:SS · 50%拦截` 完整显示；同部落 01→02 仍按 §4.3 返回 `2124`。
+- 0.2.2 配置/契约同步（`release/stage2` 合并配置 0.2.2 / 裁决 v4 @ `4b1e660`）：`config/stage2_config.json` 更新为 0.2.2（`helperRewardMinQty=1`、`harvestAid=15`、`memberDailyFirstLogin=10`）；契约 §1/§3.2/§5/§6/§7 同步 `reward_preview_qty = max(1, floor(产量×10%))`、TP 帮收 15/首登 10、`2114` 语义（目标地块当前不可帮收）；客户端 `Stage2Codes` 2114 文案改为「这块地现在不能帮收」、互助不可帮收按钮改为「当前不可帮收」、`Stage2Mock` TP 常量同步 15/10。

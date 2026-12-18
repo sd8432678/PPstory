@@ -81,7 +81,22 @@ PPSTORY_API_BASE_URL=http://<host>:8080 tools/ui_smoke.sh
 | `PPSTORY_SMOKE_TIMEOUT` | `300` | 整轮超时（秒） |
 | `PPSTORY_XVFB_DISPLAY` | `99` | 仅供调试，脚本实际用 `xvfb-run -a` 自动挑号 |
 
-## 5. 已知限制
+## 5. 阶段 2 部落面板冒烟
+
+阶段 2 的 5 个部落页签单独一条入口，复用本文同一套 Godot/Xvfb/截图约定：
+
+```bash
+PPSTORY_API_BASE_URL=http://<staging>:8082 tools/ui_smoke_stage2.sh
+```
+
+它做两段：
+
+1. **真实服务端（未加入态）**：新游客账号登录 → 农场 → 点「部落」→ 大厅显示「尚未加入部落」，互助/成员/仓库/订单四个页签均为未加入空态，入口无红点；
+2. **Mock 已加入态**：`Stage2.set_mock_scenario("joined")` → 大厅 Lv.3/TP 1,450/5 人/权益、成员列表、互助次数徽章与倒计时、订单需求/状态/3 人门槛、仓库 35/200 格与禁存说明；再验证 C1 红点「有可交付订单显示、打开面板清除」。
+
+输出在 `tools/out-stage2/`：`report.txt` + `s2_01…s2_14_*.png`（1280×720）。默认服务端是 staging `:8082`，退出码约定与阶段 1 一致（0 通过 / 1 有 FAIL / 2 环境起不来）。
+
+## 6. 已知限制
 
 - 冒烟只覆盖「能打开、有数据、能关闭」这一层；数值正确性、出售扣减等仍以功能用例为准。
 - 背包当前 12 格（4×3），格数常量在 `scripts/ui/inventory_panel.gd`，改格数要同步 `smoke_04` 的断言。
