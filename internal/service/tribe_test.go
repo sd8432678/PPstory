@@ -281,16 +281,85 @@ func TestTribeOrderShareCapAndContributors(t *testing.T) {
 		t.Fatalf("超过 60%% 应返回 2120，实际 %v", err)
 	}
 
-	// T6c：4 人各 10% + 第 5 人 60% 时，交满会因贡献人数不足 3 被拒。
-	for _, a := range accts[:4] {
-		give(a)
-		if _, err := svc.Deliver(ctx, a.ID, order.ID, []domain.ItemQty{{ItemID: itemID, Qty: required / 10}}); err != nil {
-			t.Fatalf("10%% 交付失败: %v", err)
-		}
+	// T6c：两人各 50% 交满时，贡献人数只有 2 < 3，最后一笔被拒。
+	give(accts[0])
+	if _, err := svc.Deliver(ctx, accts[0].ID, order.ID, []domain.ItemQty{{ItemID: itemID, Qty: required / 2}}); err != nil {
+		t.Fatalf("50%% 交付失败: %v", err)
 	}
-	give(accts[4])
-	if _, err := svc.Deliver(ctx, accts[4].ID, order.ID, []domain.ItemQty{{ItemID: itemID, Qty: required * 6 / 10}}); codeOf(err) != 2120 {
+	give(accts[1])
+	if _, err := svc.Deliver(ctx, accts[1].ID, order.ID, []domain.ItemQty{{ItemID: itemID, Qty: required / 2}}); codeOf(err) != 2120 {
 		t.Fatalf("贡献人数不足应返回 2120，实际 %v", err)
+	}
+}
+
+func TestTribeOrderDeliveryErrorCodes(t *testing.T) {
+	svc, st, catalog, accts := setupTribe(t, 3)
+	ctx := context.Background()
+	orders, err := svc.Orders(ctx, accts[0].ID)
+	if err != nil || len(orders.Orders) == 0 {
+		t.Fatalf("读取订单失败: %v", err)
+	}
+	order := orders.Orders[0]
+	itemID := order.Requirements[0].ItemID
+	required := order.Requirements[0].Qty
+	give := func(a *domain.Account, qty int64) {
+		_ = st.Update(ctx, func(tx store.Tx) error {
+			cur, err := tx.Account(ctx, a.ID)
+			if err != nil {
+				return err
+			}
+			cur.Inventory[itemID] = qty
+			return nil
+		})
+	}
+
+	// 低于单次交付下限 → 2116，data.min_delivery。
+	give(accts[0], required+1)
+	_, err = svc.Deliver(ctx, accts[0].ID, order.ID, []domain.ItemQty{{ItemID: itemID, Qty: 1}})
+	if codeOf(err) != 2116 {
+		t.Fatalf("低于下限应返回 2116，实际 %v", err)
+	}
+	var se *Error
+	if !errors.As(err, &se) {
+		t.Fatalf("错误类型不符: %v", err)
+	}
+	if d, ok := se.Data.(map[string]any); !ok || d["min_delivery"] == nil {
+		t.Fatalf("2116 应带 min_delivery，实际 %#v", se.Data)
+	}
+
+	// 超过剩余需求 → 2117，data.remaining。
+	_, err = svc.Deliver(ctx, accts[0].ID, order.ID, []domain.ItemQty{{ItemID: itemID, Qty: required + 1}})
+	if codeOf(err) != 2117 {
+		t.Fatalf("超过剩余需求应返回 2117，实际 %v", err)
+	}
+	if !errors.As(err, &se) {
+		t.Fatalf("错误类型不符: %v", err)
+	}
+	if d, ok := se.Data.(map[string]any); !ok || d["remaining"] == nil {
+		t.Fatalf("2117 应带 remaining，实际 %#v", se.Data)
+	}
+
+	// 物品不在需求内 → 1001。
+	_, err = svc.Deliver(ctx, accts[0].ID, order.ID, []domain.ItemQty{{ItemID: "not_in_order", Qty: required / 2}})
+	if codeOf(err) != 1001 {
+		t.Fatalf("物品不在需求内应返回 1001，实际 %v", err)
+	}
+
+	// 背包不足 → 1006（不再使用 2116）。
+	_, err = svc.Deliver(ctx, accts[1].ID, order.ID, []domain.ItemQty{{ItemID: itemID, Qty: required / 2}})
+	if codeOf(err) != 1006 {
+		t.Fatalf("背包不足应返回 1006，实际 %v", err)
+	}
+
+	// 订单不存在 → 1004。
+	_, err = svc.Deliver(ctx, accts[0].ID, "tord_missing", []domain.ItemQty{{ItemID: itemID, Qty: required / 2}})
+	if codeOf(err) != 1004 {
+		t.Fatalf("订单不存在应返回 1004，实际 %v", err)
+	}
+
+	// 仓库数量非法 → 2123；仓库未解锁 → 2125。
+	if _, err := svc.Deposit(ctx, accts[0].ID, catalog.Crops()[0].YieldItemID, 0); codeOf(err) != 2123 {
+		t.Fatalf("存取数量 0 应返回 2123，实际 %v", err)
 	}
 }
 
@@ -349,8 +418,8 @@ func TestTribeWarehouseLockedAtLevel1(t *testing.T) {
 		cur.Inventory[itemID] = 10
 		return nil
 	})
-	if _, err := svc.Deposit(ctx, accts[0].ID, itemID, 1); codeOf(err) != 2119 {
-		t.Fatalf("Lv1 仓库应未解锁 2119，实际 %v", err)
+	if _, err := svc.Deposit(ctx, accts[0].ID, itemID, 1); codeOf(err) != 2125 {
+		t.Fatalf("Lv1 仓库应未解锁 2125，实际 %v", err)
 	}
 }
 

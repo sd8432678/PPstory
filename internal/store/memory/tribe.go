@@ -383,7 +383,7 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 	need := make(map[string]int64, len(req.Items))
 	for _, it := range req.Items {
 		if it.Qty <= 0 {
-			return nil, nil, store.ErrConflict
+			return nil, nil, store.ErrTribeDeliverInvalid
 		}
 		found := false
 		for _, r := range o.Requirements {
@@ -393,7 +393,7 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 			}
 		}
 		if !found {
-			return nil, nil, store.ErrConflict
+			return nil, nil, store.ErrTribeDeliverInvalid
 		}
 		need[it.ItemID] += it.Qty
 	}
@@ -415,6 +415,41 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 		add += q
 	}
 	after := before + add
+	// 单项/总量超过剩余需求与单次交付下限（2117 / 2116）。
+	sumBefore := int64(0)
+	itemDelivered := map[string]int64{}
+	for _, d := range s.deliveries[req.OrderID] {
+		sumBefore += d.DeliveredQty
+		if len(d.Items) == 0 && len(o.Requirements) == 1 {
+			itemDelivered[o.Requirements[0].ItemID] += d.DeliveredQty
+			continue
+		}
+		for itemID, qty := range d.Items {
+			itemDelivered[itemID] += qty
+		}
+	}
+	for _, it := range req.Items {
+		remaining := int64(0)
+		for _, r := range o.Requirements {
+			if r.ItemID == it.ItemID {
+				remaining = r.Qty - itemDelivered[it.ItemID]
+				break
+			}
+		}
+		if it.Qty > remaining {
+			return nil, nil, &store.TribeDeliverOverRemainingError{ItemID: it.ItemID, Remaining: remaining}
+		}
+	}
+	remainingBefore := total - sumBefore
+	if remainingBefore > 0 {
+		minDelivery := int64(math.Ceil(req.MinShare * float64(total)))
+		if minDelivery > remainingBefore {
+			minDelivery = remainingBefore
+		}
+		if add < minDelivery {
+			return nil, nil, &store.TribeDeliverBelowMinError{MinDelivery: minDelivery}
+		}
+	}
 	if float64(after) > req.MaxShare*float64(total)+1e-9 {
 		return nil, nil, store.ErrTribeShareLimit
 	}

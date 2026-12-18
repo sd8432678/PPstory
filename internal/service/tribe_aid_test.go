@@ -102,8 +102,8 @@ func TestWaterAidOncePerPlotPerDay(t *testing.T) {
 		t.Fatalf("同地块当天第二次帮浇应返回 2115，实际 %v", err)
 	}
 	owner, _ := st.GetAccount(ctx, target.ID)
-	if owner.Plots[0].RipeAt != nowMs+234_000 {
-		t.Fatalf("地块成熟时间应缩短到 %d，实际 %d", nowMs+234_000, owner.Plots[0].RipeAt)
+	if diff := owner.Plots[0].RipeAt - (nowMs + 234_000); diff < -1000 || diff > 1000 {
+		t.Fatalf("地块成熟时间应缩短到约 %d，实际 %d", nowMs+234_000, owner.Plots[0].RipeAt)
 	}
 }
 

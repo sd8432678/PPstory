@@ -1238,14 +1238,14 @@ func (s *TribeService) Deliver(ctx context.Context, accountID, orderID string, i
 		return nil, err
 	}
 	if len(items) == 0 {
-		return nil, TribeError(protocol.CodeTribeQtyInvalid, "交付数量必须大于 0")
+		return nil, InvalidParam("交付物品不能为空")
 	}
 	o, err := s.store.GetTribeOrder(ctx, orderID)
 	if err != nil || o.TribeID != t.ID {
-		return nil, TribeError(protocol.CodeTribeOrderInvalid, "订单不存在或已结束")
+		return nil, TribeError(protocol.CodeNotFound, "订单不存在")
 	}
 	if o.Status != "open" {
-		return nil, TribeError(protocol.CodeTribeOrderInvalid, "订单已结束")
+		return nil, TribeError(protocol.CodeTribeOrderStateLocked, "订单已结算或已作废，不可再交付")
 	}
 	req := domain.TribeDeliverRequest{
 		OrderID: orderID, AccountID: accountID, Items: items,
@@ -1254,14 +1254,26 @@ func (s *TribeService) Deliver(ctx context.Context, accountID, orderID string, i
 	}
 	updated, settlements, err := s.store.DeliverTribeOrder(ctx, req)
 	if err != nil {
+		var belowMin *store.TribeDeliverBelowMinError
+		var overRemain *store.TribeDeliverOverRemainingError
 		switch {
+		case errors.As(err, &belowMin):
+			return nil, TribeErrorData(protocol.CodeTribeOrderBelowMin,
+				map[string]any{"min_delivery": belowMin.MinDelivery},
+				"单次交付量低于下限（至少 %d 个）", belowMin.MinDelivery)
+		case errors.As(err, &overRemain):
+			return nil, TribeErrorData(protocol.CodeTribeOrderOverRemain,
+				map[string]any{"item_id": overRemain.ItemID, "remaining": overRemain.Remaining},
+				"交付量超过剩余需求（剩余 %d 个）", overRemain.Remaining)
+		case errors.Is(err, store.ErrTribeDeliverInvalid):
+			return nil, InvalidParam("交付物品或数量不合法")
 		case errors.Is(err, store.ErrTribeShareLimit):
 			return nil, TribeError(protocol.CodeTribeShareLimit, "超过个人交付上限（%d%%），或交付后贡献人数不足 %d 人",
 				int(s.cfg.TribeOrders.MaxSharePerMember*100), s.cfg.TribeOrders.MinContributors)
 		case errors.Is(err, store.ErrTribeItemMissing):
-			return nil, TribeError(protocol.CodeTribeOrderInsufficient, "交付物品不足")
+			return nil, TribeError(protocol.CodeInsufficient, "交付物品不足")
 		case errors.Is(err, store.ErrConflict):
-			return nil, TribeError(protocol.CodeTribeOrderInvalid, "订单状态已变化，请刷新后重试")
+			return nil, TribeError(protocol.CodeTribeOrderStateLocked, "订单已结算或已作废，不可再交付")
 		default:
 			return nil, mapStoreErr(err)
 		}
@@ -1371,7 +1383,7 @@ func (s *TribeService) warehouseOp(ctx context.Context, accountID, action, itemI
 		return nil, err
 	}
 	if qty <= 0 {
-		return nil, TribeError(protocol.CodeTribeQtyInvalid, "数量必须大于 0")
+		return nil, TribeError(protocol.CodeTribeWarehouseQtyBad, "存取数量无效")
 	}
 	if err := s.checkItem(itemID); err != nil {
 		return nil, err

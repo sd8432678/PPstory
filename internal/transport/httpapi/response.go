@@ -77,6 +77,6 @@ func writeError(w http.ResponseWriter, logger *slog.Logger, err error) {
 	if se.Code == protocol.CodeInternal && logger != nil {
 		logger.Error("请求处理失败", "error", err)
 	}
-	env := protocol.Envelope{Code: se.Code, Msg: se.Msg, ServerTime: time.Now().UnixMilli()}
+	env := protocol.Envelope{Code: se.Code, Msg: se.Msg, Data: se.Data, ServerTime: time.Now().UnixMilli()}
 	writeJSON(w, se.Status, env)
 }

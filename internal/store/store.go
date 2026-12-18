@@ -19,11 +19,28 @@ var (
 	ErrTribeCapacity      = errors.New("store: 部落仓库容量不足")
 	ErrTribeForbiddenItem = errors.New("store: 禁止存入该物品")
 	ErrTribeItemMissing   = errors.New("store: 物品不足")
+	// 交付参数非法（数量 <= 0、物品不在需求内）。
+	ErrTribeDeliverInvalid = errors.New("store: 交付参数非法")
 	// B 批互助结算错误。
 	ErrTribeAidPlotState = errors.New("store: 互助目标地块状态不支持")
 	ErrTribeAidLowYield  = errors.New("store: 帮收红利为 0")
 	ErrTribeAidDone      = errors.New("store: 该地块今日已互助")
 )
+
+// TribeDeliverBelowMinError 单次交付低于契约下限（2116）。
+type TribeDeliverBelowMinError struct {
+	MinDelivery int64
+}
+
+func (e *TribeDeliverBelowMinError) Error() string { return "store: 单次交付量低于下限" }
+
+// TribeDeliverOverRemainingError 交付量超过剩余需求（2117）。
+type TribeDeliverOverRemainingError struct {
+	ItemID    string
+	Remaining int64
+}
+
+func (e *TribeDeliverOverRemainingError) Error() string { return "store: 交付量超过剩余需求" }
 
 // Tx 表示一次事务内的读写视图。
 // 关键约束：Account 返回的是事务内副本，函数返回 nil 才提交，

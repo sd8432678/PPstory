@@ -34,14 +34,15 @@ const (
 	// 阶段 1 联动（B 批）：同部落成员不可互偷。
 	CodeTribeSameTribeSteal = 2124
 
-	CodeTribeShareLimit        = 2120
-	CodeTribeOrderInsufficient = 2116
-	CodeTribeOrderInvalid      = 2117
-	CodeTribeQtyInvalid        = 2118
-	CodeTribeWarehouseLocked   = 2119
-	CodeTribeWarehouseFull     = 2126
-	CodeTribeItemForbidden     = 2127
-	CodeTribeWarehouseShort    = 2122
+	CodeTribeShareLimit       = 2120
+	CodeTribeOrderBelowMin    = 2116
+	CodeTribeOrderOverRemain  = 2117
+	CodeTribeOrderStateLocked = 2121
+	CodeTribeWarehouseQtyBad  = 2123
+	CodeTribeWarehouseLocked  = 2125
+	CodeTribeWarehouseFull    = 2126
+	CodeTribeItemForbidden    = 2127
+	CodeTribeWarehouseShort   = 2122
 )
 
 // Envelope 是所有 HTTP 响应与 WebSocket 帧共用的外层结构。

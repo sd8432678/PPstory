@@ -514,12 +514,12 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 	add := int64(0)
 	for _, it := range req.Items {
 		if it.Qty <= 0 || reqByItem[it.ItemID] == 0 {
-			return nil, nil, store.ErrConflict
+			return nil, nil, store.ErrTribeDeliverInvalid
 		}
 		add += it.Qty
 	}
 	if add <= 0 {
-		return nil, nil, store.ErrConflict
+		return nil, nil, store.ErrTribeDeliverInvalid
 	}
 	// 锁账号并校验背包。
 	var balance int64
@@ -553,25 +553,55 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 		deliveredItems[it.ItemID] += it.Qty
 	}
 	after := before + add
-	if float64(after) > req.MaxShare*float64(total)+1e-9 {
-		return nil, nil, store.ErrTribeShareLimit
-	}
 	rows, err := tx.QueryContext(ctx,
-		`SELECT account_id, delivered_qty FROM tribe_order_delivery WHERE order_id = ? FOR UPDATE`, req.OrderID)
+		`SELECT account_id, delivered_qty, items FROM tribe_order_delivery WHERE order_id = ? FOR UPDATE`, req.OrderID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("mysql: 读取交付列表失败: %w", err)
 	}
 	delivered := map[string]int64{}
+	itemDelivered := map[string]int64{}
+	var sumBefore int64
 	for rows.Next() {
 		var aid string
 		var q int64
-		if err := rows.Scan(&aid, &q); err != nil {
+		var rawItems []byte
+		if err := rows.Scan(&aid, &q, &rawItems); err != nil {
 			rows.Close()
 			return nil, nil, err
 		}
 		delivered[aid] = q
+		sumBefore += q
+		items := parseItemQty(rawItems)
+		if len(items) == 0 && len(o.Requirements) == 1 {
+			// 0.2.1 之前的历史交付没有分项数据，只可能是单物品订单。
+			items[o.Requirements[0].ItemID] = q
+		}
+		for itemID, qty := range items {
+			itemDelivered[itemID] += qty
+		}
 	}
 	rows.Close()
+	// 单项/总量超过剩余需求：直接拒绝，不静默截断（2117）。
+	for _, it := range req.Items {
+		remaining := reqByItem[it.ItemID] - itemDelivered[it.ItemID]
+		if it.Qty > remaining {
+			return nil, nil, &store.TribeDeliverOverRemainingError{ItemID: it.ItemID, Remaining: remaining}
+		}
+	}
+	// 单次交付低于下限：min(ceil(20% 总需求), 当前剩余需求)（2116）。
+	remainingBefore := total - sumBefore
+	if remainingBefore > 0 {
+		minDelivery := int64(math.Ceil(req.MinShare * float64(total)))
+		if minDelivery > remainingBefore {
+			minDelivery = remainingBefore
+		}
+		if add < minDelivery {
+			return nil, nil, &store.TribeDeliverBelowMinError{MinDelivery: minDelivery}
+		}
+	}
+	if float64(after) > req.MaxShare*float64(total)+1e-9 {
+		return nil, nil, store.ErrTribeShareLimit
+	}
 	delivered[req.AccountID] = after
 	var sum int64
 	for _, q := range delivered {
