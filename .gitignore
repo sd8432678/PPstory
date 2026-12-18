@@ -16,3 +16,20 @@ __pycache__/
 
 # 冒烟输出（截图/日志，不入库）
 tools/out/
+
+# Go 服务端（trae/agent-6c14666572681060）
+# 构建产物
+bin/
+# 本地日志
+*.log
+# 编辑器
+.idea/
+.vscode/
+
+# 测试（trae/agent-1099b8c98fe2f612）
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# 全局 gitignore 忽略 *.log，这里显式保留测试执行证据
+!tests/api/reports/*.log

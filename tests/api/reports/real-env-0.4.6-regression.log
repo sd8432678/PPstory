@@ -1,0 +1,23 @@
+PASS 版本检查: 0.4.6
+PASS 登录礼包 60 XP: starter_xp=60 exp=60 level=1
+PASS 初始资产: wheat_seed=30 carrot_seed=10 plots=6
+FAIL 出售 10 个小麦: 200/0 coins 250->330
+cycle 1: level=2 exp=250 coins=448 wheat=0
+cycle 2: level=2 exp=315 coins=585 wheat=2
+cycle 3: level=2 exp=321 coins=585 wheat=20
+cycle 4: level=2 exp=327 coins=585 wheat=38
+PASS D1 到 Lv2: level=2 exp=327
+PASS q1..q5 完成: {"q1_wheat3": [3, true], "q2_plant6": [6, true], "q3_sell10": [10, true], "q4_order": [1, true], "q5_wheat12": [12, true], "q6_plant_carrot": [0, false], "q7_harvest_carrot": [0, false]}
+PASS q6 播种胡萝卜: progress=1 done=True
+PASS q7 收获 3 次胡萝卜: progress=3 done=True
+PASS 新手链 7/7 + 300 XP + 350 币: 7/7 xp=300 coins=350
+PASS D1 到 Lv3: level=3 exp=511 coins=1264
+PASS 8 块地解锁: codes=0/0 plot_count=8 coins=562
+PASS 订单分组: groups={'wheat': 4, 'carrot+wheat': 8, 'carrot': 3} total=15
+FAIL 订单交付/重复提交: 无可交付订单
+PASS 邻居推荐列表: 200/0 total=5 self=False
+PASS 出售部分扣减: 200/0 wheat 6->5
+PASS 卖光后再卖: all=200/0 again=400/1006 wheat=0
+PASS 收获稳定性: harvests=32 bad=[]
+PASS 重复收获: 409/1005
+16/18 passed; evidence=tests/api/reports/real-env-0.4.6-regression.json

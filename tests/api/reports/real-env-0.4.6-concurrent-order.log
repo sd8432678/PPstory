@@ -1,0 +1,4 @@
+PASS 并发交付同单: codes=[0, 1005] status=[200, 409]
+PASS 并发交付幂等效果: inv 18->6 coins 250->308 exp 146->153
+PASS 订单 TTL 结构: first_zero=True normal=3 ttl_ok=True
+3/3 passed; evidence=tests/api/reports/real-env-0.4.6-concurrent-order.json

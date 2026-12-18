@@ -462,5 +462,218 @@
  "stage1_scope": {
   "characters": "excluded",
   "note": "阶段1 无角色；4 张 char_farmer_*.png 不入阶段1包，打包需排除；行走动画与多角色移到阶段3兵种"
+ },
+ "concepts": {
+  "stage3": {
+   "dir": "concepts/stage3/",
+   "doc": "concepts/stage3/stage3_concept.md",
+   "status": "concept-only，不可直接进工程",
+   "naming": {
+    "unit": "soldier_<unit>_g1..g4",
+    "mature": "g4 + 金色成熟环",
+    "barracks": "building_barracks_lv1..3"
+   },
+   "config_dependency": "stage3_config.json 0.1.0 当前缺失，兵种专用形态表待补",
+   "items": [
+    {
+     "file": "st3_growth_template.png",
+     "type": "template",
+     "size": [
+      2215,
+      746
+     ],
+     "use": "通用生长形态模板（6:4）"
+    },
+    {
+     "file": "st3_mature_vs_crop.png",
+     "type": "judge",
+     "size": [
+      2036,
+      1057
+     ],
+     "use": "成熟兵 vs 普通作物"
+    },
+    {
+     "file": "st3_barracks_tiers.png",
+     "type": "building",
+     "size": [
+      1803,
+      732
+     ],
+     "use": "兵营 Lv1–Lv3"
+    },
+    {
+     "file": "st3_barracks_ui_panel.png",
+     "type": "ui",
+     "size": [
+      1720,
+      1703
+     ],
+     "use": "兵营入口面板底"
+    },
+    {
+     "file": "st3_era1_sheet.png",
+     "type": "era",
+     "size": [
+      2560,
+      1440
+     ],
+     "use": "石器时代 3 兵种 × 5 形态"
+    },
+    {
+     "file": "st3_era2_sheet.png",
+     "type": "era",
+     "size": [
+      2560,
+      1440
+     ],
+     "use": "青铜时代 3 兵种 × 5 形态"
+    },
+    {
+     "file": "st3_era3_sheet.png",
+     "type": "era",
+     "size": [
+      2560,
+      1440
+     ],
+     "use": "铁器时代 3 兵种 × 5 形态"
+    }
+   ],
+   "version": "0.3",
+   "ratio": "plant:armor = 6:4（按可辨识面积，缩到 64x80 仍成立）",
+   "config": {
+    "file": "config/stage3_config.json",
+    "version": "0.1.1",
+    "branch": "trae/design-stage3",
+    "commit": "b0aef99"
+   },
+   "rules": {
+    "grid": "一格一兵（plotsRequired 全为 1）",
+    "siege": "大型攻城单位只做视觉大体型，不占多格，锚点仍在地块格心",
+    "harvest": "成熟采集 = 征召 1 兵员进兵营库存；不进背包、不可出售交易",
+    "forms": "每兵种两套：soldier_<id>_g1..g4（地里）+ trooper_<id>（兵营兵员，静态）",
+    "ratio": "plant:armor = 6:4",
+    "mature_ring": "金色成熟环为独立特效件，不烘焙进兵种图"
+   },
+   "troops": [
+    {
+     "id": "militia",
+     "name": "民兵",
+     "era": 1,
+     "role": "melee",
+     "plotsRequired": 1,
+     "file": "troop_militia_stages.png",
+     "size": [
+      2142,
+      415
+     ],
+     "cells": "g1 | g2 | g3 | g4 | 兵营兵员（从左到右，等距）"
+    },
+    {
+     "id": "slinger",
+     "name": "投石手",
+     "era": 1,
+     "role": "ranged",
+     "plotsRequired": 1,
+     "file": "troop_slinger_stages.png",
+     "size": [
+      2142,
+      421
+     ],
+     "cells": "g1 | g2 | g3 | g4 | 兵营兵员（从左到右，等距）"
+    },
+    {
+     "id": "ram",
+     "name": "冲车",
+     "era": 1,
+     "role": "siege",
+     "plotsRequired": 1,
+     "file": "troop_ram_stages.png",
+     "size": [
+      2142,
+      423
+     ],
+     "cells": "g1 | g2 | g3 | g4 | 兵营兵员（从左到右，等距）"
+    },
+    {
+     "id": "spearman",
+     "name": "矛兵",
+     "era": 2,
+     "role": "melee",
+     "plotsRequired": 1,
+     "file": "troop_spearman_stages.png",
+     "size": [
+      1823,
+      398
+     ],
+     "cells": "g1 | g2 | g3 | g4 | 兵营兵员（从左到右，等距）"
+    },
+    {
+     "id": "archer",
+     "name": "弓手",
+     "era": 2,
+     "role": "ranged",
+     "plotsRequired": 1,
+     "file": "troop_archer_stages.png",
+     "size": [
+      1823,
+      375
+     ],
+     "cells": "g1 | g2 | g3 | g4 | 兵营兵员（从左到右，等距）"
+    },
+    {
+     "id": "battering",
+     "name": "攻城槌",
+     "era": 2,
+     "role": "siege",
+     "plotsRequired": 1,
+     "file": "troop_battering_stages.png",
+     "size": [
+      1823,
+      381
+     ],
+     "cells": "g1 | g2 | g3 | g4 | 兵营兵员（从左到右，等距）"
+    },
+    {
+     "id": "heavy",
+     "name": "重装步兵",
+     "era": 3,
+     "role": "melee",
+     "plotsRequired": 1,
+     "file": "troop_heavy_stages.png",
+     "size": [
+      2263,
+      445
+     ],
+     "cells": "g1 | g2 | g3 | g4 | 兵营兵员（从左到右，等距）"
+    },
+    {
+     "id": "crossbow",
+     "name": "弩手",
+     "era": 3,
+     "role": "ranged",
+     "plotsRequired": 1,
+     "file": "troop_crossbow_stages.png",
+     "size": [
+      2263,
+      464
+     ],
+     "cells": "g1 | g2 | g3 | g4 | 兵营兵员（从左到右，等距）"
+    },
+    {
+     "id": "catapult",
+     "name": "投石车",
+     "era": 3,
+     "role": "siege",
+     "plotsRequired": 1,
+     "file": "troop_catapult_stages.png",
+     "size": [
+      2263,
+      467
+     ],
+     "cells": "g1 | g2 | g3 | g4 | 兵营兵员（从左到右，等距）"
+    }
+   ]
+  }
  }
 }

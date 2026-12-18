@@ -1,0 +1,129 @@
+{
+  "base": "http://150.158.110.58:8080",
+  "device_id": "e2e_8iim11uh_174143t",
+  "finished_at": "2026-12-17T17:45:16.517658",
+  "total": 7,
+  "passed": 3,
+  "failed": 4,
+  "logout": {
+    "status": 200,
+    "code": 0
+  },
+  "results": [
+    {
+      "check": "复用账号登录",
+      "expected": "200/code=0",
+      "actual": "200/0",
+      "pass": true,
+      "detail": {
+        "account": {
+          "id": "acc_acfc48555396fb7e7360",
+          "nickname": "E2E-T",
+          "level": 1,
+          "coins": 200,
+          "exp": 0,
+          "plot_count": 6
+        }
+      }
+    },
+    {
+      "check": "等级与经验一致性",
+      "expected": "等级应等于目录等级表推导值",
+      "actual": "exp=0 level=1",
+      "pass": false,
+      "detail": {
+        "catalog_levels": "10/25/45/70...",
+        "note": "exp=61 时按目录应为 4 级"
+      }
+    },
+    {
+      "check": "生长中地块字段",
+      "expected": "planted_at/ripe_at/remain_seconds/yield_total/seed_cost/crop_id",
+      "actual": "['crop_id', 'crop_name', 'index', 'planted_at', 'remain_seconds', 'remaining_yield', 'ripe_at', 'state', 'steal_count', 'stolen_qty', 'unlocked', 'yield_total']",
+      "pass": false,
+      "detail": {
+        "plot": {
+          "index": 0,
+          "unlocked": true,
+          "state": "growing",
+          "crop_id": "wheat",
+          "crop_name": "小麦",
+          "planted_at": 1797500687960,
+          "ripe_at": 1797500707960,
+          "remain_seconds": 20,
+          "yield_total": 4,
+          "stolen_qty": 0,
+          "remaining_yield": 4,
+          "steal_count": 0
+        }
+      }
+    },
+    {
+      "check": "收获后等级更新",
+      "expected": "exp 与 level 同步提升",
+      "actual": "exp=23 level=1",
+      "pass": true,
+      "detail": {
+        "before": {
+          "id": "acc_acfc48555396fb7e7360",
+          "nickname": "E2E-T",
+          "level": 1,
+          "coins": 200,
+          "exp": 0,
+          "plot_count": 6
+        },
+        "after": {
+          "id": "acc_acfc48555396fb7e7360",
+          "nickname": "E2E-T",
+          "level": 1,
+          "coins": 200,
+          "exp": 23,
+          "plot_count": 6
+        }
+      }
+    },
+    {
+      "check": "订单后资源",
+      "expected": "level>=3 且 coins>=300 才能测并发解锁",
+      "actual": "exp=33 level=1 coins=309",
+      "pass": false,
+      "detail": {
+        "orders": [
+          {
+            "id": "ord_ca43be0128f50257d029",
+            "code": 0
+          }
+        ]
+      }
+    },
+    {
+      "check": "并发解锁同一块",
+      "expected": "需要达到锁定地块 required_level 且金币足够",
+      "actual": "level=1 coins=309 need_level=3 cost=300",
+      "pass": false,
+      "detail": {
+        "blocked": true,
+        "locked": {
+          "index": 6,
+          "unlocked": false,
+          "state": "empty",
+          "remain_seconds": 0,
+          "stolen_qty": 0,
+          "remaining_yield": 0,
+          "steal_count": 0,
+          "required_level": 3,
+          "unlock_cost": 300
+        }
+      }
+    },
+    {
+      "check": "偷不存在农场",
+      "expected": "404/1004",
+      "actual": "404/1004",
+      "pass": true,
+      "detail": {
+        "msg": "农场不存在"
+      }
+    }
+  ]
+}

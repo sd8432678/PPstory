@@ -18,7 +18,7 @@
    "note": "菱形在 176x116 内居中，origin 必须保持 (0,0)；16px 只是透明外扩像素，不是偏移量"
   },
   "import": "Compression=Lossless, Mipmaps=off, Filter=Linear, Fix Alpha Border=on",
-  "anchor_convention": "crop/prop 均为 bottom_center；ui 为 center"
+  "anchor_convention": "crop/prop/character 均为 bottom_center；ui 为 center"
  },
  "assets": [
   {
@@ -780,6 +780,46 @@
    ],
    "anchor": "center",
    "note": "HUD frame_avatar, 不含文字, 文字由引擎字体排版"
+  },
+  {
+   "file": "characters/char_farmer_front.png",
+   "category": "character",
+   "size": [
+    128,
+    176
+   ],
+   "anchor": "bottom_center(64,172)",
+   "note": "农夫 朝向=front, 静帧; 8帧行走需重绘, 见清单说明"
+  },
+  {
+   "file": "characters/char_farmer_back.png",
+   "category": "character",
+   "size": [
+    128,
+    176
+   ],
+   "anchor": "bottom_center(64,172)",
+   "note": "农夫 朝向=back, 静帧; 8帧行走需重绘, 见清单说明"
+  },
+  {
+   "file": "characters/char_farmer_left.png",
+   "category": "character",
+   "size": [
+    128,
+    176
+   ],
+   "anchor": "bottom_center(64,172)",
+   "note": "农夫 朝向=left, 静帧; 8帧行走需重绘, 见清单说明"
+  },
+  {
+   "file": "characters/char_farmer_right.png",
+   "category": "character",
+   "size": [
+    128,
+    176
+   ],
+   "anchor": "bottom_center(64,172)",
+   "note": "农夫 朝向=right, 静帧; 8帧行走需重绘, 见清单说明"
   }
  ]
 }

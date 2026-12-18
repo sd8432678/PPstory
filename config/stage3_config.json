@@ -1,0 +1,281 @@
+{
+  "version": "0.1.1",
+  "description": "阶段 3（掠夺 · 种兵）数值配置。与 mvp_config.json 同构、字段命名一致；阶段 1 不读取本文件。",
+  "timeUnit": "second",
+  "currencyUnit": "coin",
+  "unlock": {
+    "minPlayerLevel": 12,
+    "requireTribe": true,
+    "minTribeMembers": 5,
+    "minBarracksPlots": 1,
+    "note": "Lv12 是南瓜解锁点，代表基础农场循环已跑通；部落实体来自阶段 2"
+  },
+  "eras": [
+    {
+      "id": 1,
+      "name": "石器",
+      "civilizationPoints": 0,
+      "troopTier": 1,
+      "barracksLevelCap": 1
+    },
+    {
+      "id": 2,
+      "name": "青铜",
+      "civilizationPoints": 5000,
+      "troopTier": 2,
+      "barracksLevelCap": 2
+    },
+    {
+      "id": 3,
+      "name": "铁器",
+      "civilizationPoints": 25000,
+      "troopTier": 3,
+      "barracksLevelCap": 3
+    }
+  ],
+  "civilizationPointRule": {
+    "formula": "CP = floor(部落成员累计入库作物价值 / 100)",
+    "countSource": "harvest_only",
+    "note": "只统计收获入库，出售所得与掠夺所得不计；退部不清零，部落内累计"
+  },
+  "plotType": {
+    "values": [
+      "crop",
+      "barracks"
+    ],
+    "default": "crop"
+  },
+  "barracks": {
+    "convertCostCoins": 2000,
+    "convertSeconds": 1800,
+    "revertCooldownSeconds": 600,
+    "revertRefundRate": 0.5,
+    "trainingSlotsPerPlot": 1,
+    "storagePerPlot": 20,
+    "note": "兵营不是新建筑位，而是地块的一种用途；storagePerPlot 为兵营总容量 = 20 × 兵营地块数"
+  },
+  "troops": [
+    {
+      "id": "militia",
+      "name": "民兵",
+      "era": 1,
+      "role": "melee",
+      "costCoins": 400,
+      "feed": {
+        "cropId": "wheat",
+        "qty": 20
+      },
+      "trainSeconds": 1800,
+      "power": 20,
+      "plotsRequired": 1
+    },
+    {
+      "id": "slinger",
+      "name": "投石手",
+      "era": 1,
+      "role": "ranged",
+      "costCoins": 550,
+      "feed": {
+        "cropId": "carrot",
+        "qty": 10
+      },
+      "trainSeconds": 2700,
+      "power": 26,
+      "plotsRequired": 1
+    },
+    {
+      "id": "ram",
+      "name": "冲车",
+      "era": 1,
+      "role": "siege",
+      "costCoins": 900,
+      "feed": {
+        "cropId": "potato",
+        "qty": 10
+      },
+      "trainSeconds": 5400,
+      "power": 30,
+      "plotsRequired": 1
+    },
+    {
+      "id": "spearman",
+      "name": "矛兵",
+      "era": 2,
+      "role": "melee",
+      "costCoins": 1600,
+      "feed": {
+        "cropId": "corn",
+        "qty": 10
+      },
+      "trainSeconds": 3600,
+      "power": 75,
+      "plotsRequired": 1
+    },
+    {
+      "id": "archer",
+      "name": "弓手",
+      "era": 2,
+      "role": "ranged",
+      "costCoins": 2000,
+      "feed": {
+        "cropId": "corn",
+        "qty": 10
+      },
+      "trainSeconds": 5400,
+      "power": 90,
+      "plotsRequired": 1
+    },
+    {
+      "id": "battering",
+      "name": "攻城槌",
+      "era": 2,
+      "role": "siege",
+      "costCoins": 3200,
+      "feed": {
+        "cropId": "tomato",
+        "qty": 10
+      },
+      "trainSeconds": 10800,
+      "power": 110,
+      "plotsRequired": 1
+    },
+    {
+      "id": "heavy",
+      "name": "重装步兵",
+      "era": 3,
+      "role": "melee",
+      "costCoins": 5000,
+      "feed": {
+        "cropId": "tomato",
+        "qty": 20
+      },
+      "trainSeconds": 7200,
+      "power": 260,
+      "plotsRequired": 1
+    },
+    {
+      "id": "crossbow",
+      "name": "弩手",
+      "era": 3,
+      "role": "ranged",
+      "costCoins": 6500,
+      "feed": {
+        "cropId": "pumpkin",
+        "qty": 10
+      },
+      "trainSeconds": 9000,
+      "power": 300,
+      "plotsRequired": 1
+    },
+    {
+      "id": "catapult",
+      "name": "投石车",
+      "era": 3,
+      "role": "siege",
+      "costCoins": 11000,
+      "feed": {
+        "cropId": "pumpkin",
+        "qty": 20
+      },
+      "trainSeconds": 18000,
+      "power": 380,
+      "plotsRequired": 1
+    }
+  ],
+  "counters": {
+    "note": "行 = 攻方兵种，列 = 守方兵种；wall 列为攻方对城墙的系数（守方有城墙时按守方 wallLevel 折算）",
+    "melee": {
+      "melee": 1.0,
+      "ranged": 1.3,
+      "siege": 1.2,
+      "wall": 0.5
+    },
+    "ranged": {
+      "melee": 0.8,
+      "ranged": 1.0,
+      "siege": 1.3,
+      "wall": 0.5
+    },
+    "siege": {
+      "melee": 0.7,
+      "ranged": 0.6,
+      "siege": 1.0,
+      "wall": 3.0
+    }
+  },
+  "veteran": {
+    "xpPerWin": 1,
+    "xpPerRank": 3,
+    "powerBonusPerRank": 0.15,
+    "maxRank": 3,
+    "note": "存活且获胜才加经验；阵亡即失去该单位的全部老兵阶"
+  },
+  "raid": {
+    "marchSeconds": 1200,
+    "tiers": [
+      {
+        "id": "major",
+        "name": "大胜",
+        "minRatio": 1.5,
+        "lootRatio": 0.2,
+        "attackerLoss": 0.1,
+        "defenderTroopLoss": 0.2,
+        "civilizationPoints": 200
+      },
+      {
+        "id": "minor",
+        "name": "小胜",
+        "minRatio": 1.0,
+        "lootRatio": 0.12,
+        "attackerLoss": 0.2,
+        "defenderTroopLoss": 0.1,
+        "civilizationPoints": 120
+      },
+      {
+        "id": "stalemate",
+        "name": "僵持",
+        "minRatio": 0.7,
+        "lootRatio": 0.05,
+        "attackerLoss": 0.3,
+        "defenderTroopLoss": 0.0,
+        "civilizationPoints": 40
+      },
+      {
+        "id": "defeat",
+        "name": "失败",
+        "minRatio": 0.0,
+        "lootRatio": 0.0,
+        "attackerLoss": 0.45,
+        "defenderTroopLoss": 0.0,
+        "civilizationPoints": 0
+      }
+    ],
+    "wallBonusPerLevel": 0.15,
+    "maxWallLevel": 5,
+    "lootScope": "crops_only",
+    "protectedStockRatio": 0.3,
+    "dailyRaidCapPerDefender": 3,
+    "dailyLossCapRatio": 0.4,
+    "newbieShieldSeconds": 172800,
+    "idleTruceSeconds": 259200,
+    "note": "可抢基数 = 仓库存量 × (1 - protectedStockRatio)；实际掠夺 = 可抢基数 × lootRatio",
+    "civilizationPointNote": "掠夺是阶段 3 获取文明点的第二条路径（第一条是种田入库），所以单次掠夺在金币上可以亏损",
+    "lootBase": "defender_stock_times_unprotected"
+  },
+  "troopOccupancy": {
+    "mode": "one_plot_one_unit",
+    "plotsPerUnit": 1,
+    "trainSlotsPerPlot": 1,
+    "note": "一格一兵：每个兵种固定占 1 个兵营地块、该地块只有 1 个训练位，训练完成即占用兵营容量 1；不做多格占地。美术上大型单位可以画得更大，但数据上仍按 1 格结算"
+  },
+  "troopOutput": {
+    "type": "troop_unit",
+    "itemClass": "troop",
+    "targetStorage": "barracks",
+    "entersInventory": false,
+    "sellable": false,
+    "tradable": false,
+    "harvestAction": "conscript",
+    "note": "成熟后采集产出的是兵员本身（1 个单位），不是资源；直接进兵营库存，不进普通背包、不能出售或交易"
+  }
+}

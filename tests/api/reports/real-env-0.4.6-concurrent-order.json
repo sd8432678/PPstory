@@ -1,0 +1,147 @@
+{
+  "device_id": "e2e_8iim11uh_046c1",
+  "finished_at": "2026-12-18T07:58:48.733885",
+  "total": 3,
+  "passed": 3,
+  "failed": 0,
+  "results": [
+    {
+      "check": "并发交付同单",
+      "expected": "1 次 200/0 + 1 次 1005",
+      "actual": "codes=[0, 1005] status=[200, 409]",
+      "pass": true,
+      "detail": {
+        "bodies": [
+          {
+            "code": 0,
+            "data": {
+              "player": {
+                "id": "acc_f36158e190648b7a4b8f",
+                "nickname": "C1",
+                "level": 1,
+                "coins": 308,
+                "exp": 153,
+                "plot_count": 6
+              },
+              "inventory": [
+                {
+                  "item_id": "wheat_seed",
+                  "name": "小麦种子",
+                  "qty": 24
+                },
+                {
+                  "item_id": "carrot_seed",
+                  "name": "胡萝卜种子",
+                  "qty": 10
+                },
+                {
+                  "item_id": "wheat",
+                  "name": "小麦",
+                  "qty": 6
+                }
+              ],
+              "order": {
+                "id": "ord_326c326ff612ddcda797",
+                "requirements": [
+                  {
+                    "item_id": "wheat",
+                    "name": "小麦",
+                    "qty": 12
+                  }
+                ],
+                "reward_coins": 58,
+                "reward_items": [],
+                "status": "completed",
+                "created_at": 1797551802167,
+                "expires_at": 0,
+                "completed_at": 1797551928442,
+                "can_complete": false
+              }
+            },
+            "server_time": 1797551928460
+          },
+          {
+            "code": 1005,
+            "msg": "订单已结束，无法重复提交",
+            "server_time": 1797551928460
+          }
+        ]
+      }
+    },
+    {
+      "check": "并发交付幂等效果",
+      "expected": "需求物品只扣一次，金币/经验只发一次",
+      "actual": "inv 18->6 coins 250->308 exp 146->153",
+      "pass": true,
+      "detail": {
+        "requirements": [
+          {
+            "item_id": "wheat",
+            "name": "小麦",
+            "qty": 12
+          }
+        ],
+        "reward_coins": 58,
+        "reward_exp": null
+      }
+    },
+    {
+      "check": "订单 TTL 结构",
+      "expected": "首单 expires_at=0；其余 24h",
+      "actual": "first_zero=True normal=3 ttl_ok=True",
+      "pass": true,
+      "detail": {
+        "normal": [
+          {
+            "id": "ord_583533ce9f21f24ed3e1",
+            "requirements": [
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 19,
+            "reward_items": [],
+            "status": "open",
+            "created_at": 1797551802167,
+            "expires_at": 1797638202167,
+            "can_complete": true
+          },
+          {
+            "id": "ord_61c71552f89afdd1689d",
+            "requirements": [
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 19,
+            "reward_items": [],
+            "status": "open",
+            "created_at": 1797551802167,
+            "expires_at": 1797638202167,
+            "can_complete": true
+          },
+          {
+            "id": "ord_39e20c6f2a46bb91fc6c",
+            "requirements": [
+              {
+                "item_id": "wheat",
+                "name": "小麦",
+                "qty": 4
+              }
+            ],
+            "reward_coins": 19,
+            "reward_items": [],
+            "status": "open",
+            "created_at": 1797551928442,
+            "expires_at": 1797638328442,
+            "can_complete": true
+          }
+        ]
+      }
+    }
+  ]
+}

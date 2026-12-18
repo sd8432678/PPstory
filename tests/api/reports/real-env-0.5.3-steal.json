@@ -1,0 +1,69 @@
+{
+  "finished_at": "2026-12-18T12:42:05.357553",
+  "stamp": "1218123959",
+  "victim": "acc_492fca6c8a6dd630020a",
+  "ripe": [
+    0
+  ],
+  "first": {
+    "code": 0,
+    "ms": 85.1,
+    "data": {
+      "player": {
+        "id": "acc_ea55c432da3eabe3730f",
+        "nickname": "053小偷2",
+        "level": 1,
+        "coins": 200,
+        "exp": 60,
+        "plot_count": 6
+      },
+      "inventory": [
+        {
+          "item_id": "wheat_seed",
+          "name": "小麦种子",
+          "qty": 30
+        },
+        {
+          "item_id": "carrot_seed",
+          "name": "胡萝卜种子",
+          "qty": 10
+        },
+        {
+          "item_id": "wheat",
+          "name": "小麦",
+          "qty": 1
+        }
+      ],
+      "gained": [
+        {
+          "item_id": "wheat",
+          "name": "小麦",
+          "qty": 1
+        }
+      ],
+      "steal": {
+        "id": "stl_10efa7a3258c73742574",
+        "thief_id": "acc_ea55c432da3eabe3730f",
+        "thief_nickname": "053小偷2",
+        "victim_id": "acc_492fca6c8a6dd630020a",
+        "victim_nickname": "053受害",
+        "plot_index": 0,
+        "crop_id": "wheat",
+        "crop_name": "小麦",
+        "qty": 1,
+        "created_at": 1797568925059
+      }
+    }
+  },
+  "second": {
+    "code": 1007,
+    "msg": "偷菜太频繁，请 5 秒后再试",
+    "ms": 58.7
+  },
+  "players_latency_ms": [
+    67.6,
+    75.8,
+    61.7
+  ],
+  "pass": true
+}
