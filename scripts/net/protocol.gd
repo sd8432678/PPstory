@@ -172,9 +172,12 @@ static func order(raw: Dictionary) -> Dictionary:
 		"status": str(raw.get("status", "open")),
 		"can_complete": bool(raw.get("can_complete", false)),
 		# 0.4.7 订单 TTL：expires_at 毫秒时间戳（0 = 无期限），remaining_seconds 为服务端算好的剩余秒数
+		"created_at": int(raw.get("created_at", 0)),
 		"expires_at": int(raw.get("expires_at", 0)),
 		"remaining_seconds": int(raw.get("remaining_seconds", 0)),
 		"expiring_soon": bool(raw.get("expiring_soon", false)),
+		# 字段存在时以服务端阈值（线上 3h / staging 60s）为准，缺失才退回客户端 3h 兜底
+		"expiring_soon_from_server": raw.has("expiring_soon"),
 	}
 
 static func orders(data: Dictionary) -> Array:

@@ -170,16 +170,17 @@ func _make_row(order: Dictionary, kind: String) -> Control:
 
 	if kind == GROUP_DELIVER or kind == GROUP_PENDING:
 		if expires_at > 0:
-			_rows.append({"label": sub, "expires_at": expires_at, "order_id": order_id})
-			_apply_countdown(sub, expires_at)
+			var threshold := _soon_threshold_ms(order)
+			_rows.append({"label": sub, "expires_at": expires_at, "threshold": threshold, "order_id": order_id})
+			_apply_countdown(sub, expires_at, threshold)
 	return row
 
 func _remaining_ms(expires_at: int) -> int:
 	return expires_at - Net.server_now_ms()
 
 func _is_expiring_soon(order: Dictionary) -> bool:
-	if bool(order.get("expiring_soon", false)):
-		return true
+	if bool(order.get("expiring_soon_from_server", false)):
+		return bool(order.get("expiring_soon", false))
 	var expires_at := int(order.get("expires_at", 0))
 	if expires_at <= 0:
 		return false
@@ -196,15 +197,24 @@ func _tick_countdowns() -> void:
 		if label == null or not is_instance_valid(label):
 			continue
 		var expires_at := int(entry.get("expires_at", 0))
-		if _apply_countdown(label, expires_at):
+		if _apply_countdown(label, expires_at, int(entry.get("threshold", SOON_SECONDS * 1000))):
 			any_expired = true
 	if any_expired and not _expired_refresh_pending:
 		_expired_refresh_pending = true
 		_status.text = "有订单已过期，正在刷新…"
 		await refresh()
 
+## 预警阈值：服务端下发 expiring_soon 时以它为准（线上 3h / staging 60s）；
+## 本地兜底取 min(3h, 总 TTL 的一半)，这样 120 秒的测试实例不会一开局就标红。
+func _soon_threshold_ms(order: Dictionary) -> int:
+	var created := int(order.get("created_at", 0))
+	var expires_at := int(order.get("expires_at", 0))
+	if created > 0 and expires_at > created:
+		return mini(SOON_SECONDS * 1000, (expires_at - created) / 2)
+	return SOON_SECONDS * 1000
+
 ## 返回 true 表示该订单已过期
-func _apply_countdown(label: Label, expires_at: int) -> bool:
+func _apply_countdown(label: Label, expires_at: int, threshold_ms: int = SOON_SECONDS * 1000) -> bool:
 	if not is_instance_valid(label):
 		return false
 	var left := _remaining_ms(expires_at)
@@ -214,7 +224,7 @@ func _apply_countdown(label: Label, expires_at: int) -> bool:
 		label.add_theme_color_override("font_color", Color(0.752941, 0.27451, 0.227451, 1))
 		return true
 	var text := reward + " · " + _format_left(left)
-	if left <= SOON_SECONDS * 1000:
+	if left <= threshold_ms:
 		label.text = text + "（即将过期）"
 		label.add_theme_color_override("font_color", Color(0.752941, 0.27451, 0.227451, 1))
 	else:

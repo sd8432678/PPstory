@@ -60,6 +60,8 @@ const CROP_STAGES := {
 const CROP_FALLBACK := "wheat"
 ## 谷仓：纯装饰，3×2 占地、bottom_center 锚点、不可点击；升级态接口先留好，数据暂不接
 const BARN_SIZE := Vector2(420, 379)
+## 显示缩放：按 3×2 格视觉体量（约 252×227），保证 1280×720 下整体可见
+const BARN_SCALE := 0.6
 const BARN_FOOTPRINT := Vector2i(3, 2)
 const BARN_TEXTURES := {
 	1: "res://assets/art/buildings/building_barn_01.png",
@@ -164,13 +166,23 @@ func _place_barn() -> void:
 	var barn := get_node_or_null("Barn")
 	if barn == null or barn.texture == null:
 		return
-	var tile := Vector2(soil.tile_set.tile_size) if soil.tile_set != null else Vector2(144, 84)
 	var rect := content_rect()
 	if rect.size.x <= 0.0:
 		return
-	# 右上角外侧：3×2 占地的南顶点落在包围盒东北边靠右的位置
-	var anchor := Vector2(rect.end.x + 40.0, rect.position.y + 150.0)
-	barn.position = anchor + Vector2(-BARN_SIZE.x * 0.5, -BARN_SIZE.y)
+	var display := BARN_SIZE * BARN_SCALE
+	# 锚点＝包围盒右上角外侧，再按其 bottom_center 摆图
+	var anchor := Vector2(rect.end.x + 60.0, rect.position.y + 150.0)
+	(barn as Node2D).position = anchor + Vector2(-display.x * 0.5, -display.y)
+	# 屏幕内收：整只谷仓不出屏、不被顶部 HUD 压住
+	var xf := get_viewport().get_canvas_transform()
+	var zoom := xf.get_scale()
+	var top_left: Vector2 = xf * (barn as Node2D).position
+	var bottom_right: Vector2 = xf * ((barn as Node2D).position + display)
+	if top_left.y < 128.0:
+		(barn as Node2D).position.y += (128.0 - top_left.y) / zoom.y
+		bottom_right.y = 128.0 + display.y * zoom.y
+	if bottom_right.x > 1272.0:
+		(barn as Node2D).position.x -= (bottom_right.x - 1272.0) / zoom.x
 
 func content_rect() -> Rect2:
 	var tile_size := Vector2(soil.tile_set.tile_size) if soil.tile_set != null else Vector2(144, 84)

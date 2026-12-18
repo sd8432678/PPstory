@@ -347,7 +347,9 @@ func _watch_order_expiry(delta: float) -> void:
 			continue
 		var expires_at := int(order.get("expires_at", 0))
 		var soon := bool(order.get("expiring_soon", false))
-		if not soon and expires_at > 0:
+		if bool(order.get("expiring_soon_from_server", false)):
+			soon = bool(order.get("expiring_soon", false))
+		elif not soon and expires_at > 0:
 			soon = expires_at - now <= 3 * 3600 * 1000
 		if not soon:
 			continue
@@ -366,7 +368,9 @@ func _frame_grid() -> void:
 	var safe_top := 152.0
 	var safe_bottom := 172.0
 	var safe_left := 432.0 if _mode == Mode.MY_FARM else 40.0
-	var available := Vector2(viewport_size.x - safe_left - 60.0, viewport_size.y - safe_top - safe_bottom)
+	# 右侧给谷仓留出完整可见的空间（谷仓不压地块、不出屏，见 farm_grid._place_barn）
+	var safe_right := 300.0
+	var available := Vector2(viewport_size.x - safe_left - safe_right - 20.0, viewport_size.y - safe_top - safe_bottom)
 	var zoom := clampf(minf(available.x / rect.size.x, available.y / rect.size.y), 0.5, 2.4)
 	var safe_center := Vector2(safe_left + available.x * 0.5, safe_top + available.y * 0.5)
 	var shift := (viewport_size * 0.5 - safe_center) / zoom

@@ -12,6 +12,7 @@ script = ExtResource("1_grid")
 z_index = -1
 texture = ExtResource("3_barn")
 centered = false
+scale = Vector2(0.6, 0.6)
 
 [node name="Soil" type="TileMapLayer" parent="."]
 tile_set = ExtResource("2_tileset")
