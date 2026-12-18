@@ -499,6 +499,18 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 		return nil, nil, fmt.Errorf("mysql: 开启交付事务失败: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// 锁订单行：交付必须按订单串行化。否则两个实例同时“补足最后一笔”时，
+	// 各自基于旧快照判断未满，最终交付总量已达标却不触发结算（奖励不发、订单卡 open）。
+	var lockedStatus string
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM tribe_order WHERE id = ? FOR UPDATE`, req.OrderID).Scan(&lockedStatus); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil, store.ErrNotFound
+		}
+		return nil, nil, fmt.Errorf("mysql: 锁定部落订单失败: %w", err)
+	}
+	if lockedStatus != "open" {
+		return nil, nil, store.ErrConflict
+	}
 	o, err := s.loadOrderRow(ctx, tx, req.OrderID)
 	if err != nil {
 		return nil, nil, err
@@ -675,8 +687,13 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 		}
 		o.Status = "settled"
 		o.SettledAt = settledAt
-		if _, err := tx.ExecContext(ctx, `UPDATE tribe_order SET status = 'settled', settled_at = ? WHERE id = ?`, settledAt, o.ID); err != nil {
+		res, err := tx.ExecContext(ctx, `UPDATE tribe_order SET status = 'settled', settled_at = ? WHERE id = ? AND status = 'open'`, settledAt, o.ID)
+		if err != nil {
 			return nil, nil, fmt.Errorf("mysql: 更新订单状态失败: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			// 另一实例已抢先结算，本次整体回滚，避免重复发奖。
+			return nil, nil, store.ErrConflict
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE tribe_order SET requirements = ? WHERE id = ?`, jsonReq(o.Requirements), o.ID); err != nil {
