@@ -410,6 +410,10 @@ func (c *Config) applyEnv() {
 			c.Redis.DB = db
 		}
 	}
+	// 阶段 2 配置文件位置：允许部署机用环境变量覆盖，避免绑定 /etc 固定路径。
+	if v := os.Getenv("PPSTORY_STAGE2_CONFIG"); v != "" {
+		c.Stage2.ConfigPath = v
+	}
 }
 
 // Validate 启动前校验，避免带着错误配置上线。
