@@ -860,3 +860,130 @@ func inventoryQty(items []InventoryItem, itemID string) int64 {
 	}
 	return 0
 }
+
+// 订单过期（策划 0.5.1）：到期槽位移除、不立即补单、只在下个刷新点统一补满；
+// 到期前进入倒计时窗口；过期不扣金币/经验/仓库（已交付部分不处罚）。
+func TestOrderExpiryRefillsOnlyAtRefreshPoint(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	// 测试时钟从 2026-01-01 00:00 UTC 起，按 4 小时刷新点对齐，时间点可精确断言。
+	env.orders.opts.TTL = 2 * time.Hour
+	env.orders.opts.RefillInterval = 4 * time.Hour
+	env.orders.opts.ExpiringSoon = time.Hour
+	env.orders.opts.FirstItemID = "wheat"
+	env.orders.opts.FirstQty = 12
+
+	alice, _, _, _, _, err := env.auth.Login(ctx, "device-order-ttl", "过期测试")
+	if err != nil {
+		t.Fatalf("登录失败: %v", err)
+	}
+	orders, err := env.orders.List(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("订单列表失败: %v", err)
+	}
+	if len(orders) != 3 {
+		t.Fatalf("初始应有 3 张订单，实际 %d", len(orders))
+	}
+
+	// 01:30：普通订单还剩 30 分钟，应进入倒计时窗口；首单不刷新、不提示。
+	env.advance(90 * time.Minute)
+	orders, err = env.orders.List(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("订单列表失败: %v", err)
+	}
+	var normal *OrderView
+	for i := range orders {
+		if orders[i].ExpiresAt > 0 {
+			normal = &orders[i]
+			break
+		}
+	}
+	if normal == nil {
+		t.Fatal("应存在带有效期的普通订单")
+	}
+	if normal.RemainingSeconds != 1800 {
+		t.Fatalf("剩余秒数应为 1800，实际 %d", normal.RemainingSeconds)
+	}
+	if !normal.ExpiringSoon {
+		t.Fatal("到期前 30 分钟应标记 expiring_soon")
+	}
+
+	before, err := env.store.GetAccount(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("读取账号失败: %v", err)
+	}
+
+	// 02:30：两张普通单过期，槽位移除且不立即补单。
+	env.advance(time.Hour)
+	orders, err = env.orders.List(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("订单列表失败: %v", err)
+	}
+	if got := countOpenOrders(orders); got != 1 {
+		t.Fatalf("过期后应只剩首单，实际 open=%d", got)
+	}
+	for _, o := range orders {
+		if o.ExpiresAt > 0 && o.Status != domain.OrderStatusExpired {
+			t.Fatalf("到期订单状态应为 expired，实际 %s", o.Status)
+		}
+	}
+
+	// 已交付部分不处罚：金币、经验、仓库都不因过期变化。
+	after, err := env.store.GetAccount(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("读取账号失败: %v", err)
+	}
+	if after.Coins != before.Coins || after.Exp != before.Exp {
+		t.Fatalf("过期不应处罚：金币 %d→%d，经验 %d→%d", before.Coins, after.Coins, before.Exp, after.Exp)
+	}
+	for itemID, qty := range before.Inventory {
+		if after.Inventory[itemID] != qty {
+			t.Fatalf("过期不应回收物品：%s %d→%d", itemID, qty, after.Inventory[itemID])
+		}
+	}
+
+	// 03:59：仍不到刷新点，不补单。
+	env.advance(89 * time.Minute)
+	orders, err = env.orders.List(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("订单列表失败: %v", err)
+	}
+	if got := countOpenOrders(orders); got != 1 {
+		t.Fatalf("刷新点前不应补单，实际 open=%d", got)
+	}
+
+	// 04:00:30：到刷新点，统一补满到 3 张。
+	env.advance(90 * time.Second)
+	orders, err = env.orders.List(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("订单列表失败: %v", err)
+	}
+	if got := countOpenOrders(orders); got != 3 {
+		t.Fatalf("刷新点应补满到 3 张，实际 open=%d", got)
+	}
+	// 重复读取不重复补单。
+	if orders, err = env.orders.List(ctx, alice.ID); err != nil {
+		t.Fatalf("订单列表失败: %v", err)
+	}
+	if got := countOpenOrders(orders); got != 3 {
+		t.Fatalf("重复读取不应重复补单，实际 open=%d", got)
+	}
+	stored, err := env.store.GetAccount(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("读取账号失败: %v", err)
+	}
+	wantTick := time.Date(2026, 1, 1, 4, 0, 0, 0, time.UTC).UnixMilli()
+	if stored.LastRefillAt != wantTick {
+		t.Fatalf("刷新点应落库为 %d，实际 %d", wantTick, stored.LastRefillAt)
+	}
+}
+
+func countOpenOrders(orders []OrderView) int {
+	n := 0
+	for _, o := range orders {
+		if o.Status == domain.OrderStatusOpen {
+			n++
+		}
+	}
+	return n
+}

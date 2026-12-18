@@ -86,8 +86,12 @@ type OrderView struct {
 	Status       string          `json:"status"`
 	CreatedAt    int64           `json:"created_at"`
 	ExpiresAt    int64           `json:"expires_at"`
-	CompletedAt  int64           `json:"completed_at,omitempty"`
-	CanComplete  bool            `json:"can_complete"`
+	// RemainingSeconds 剩余秒数；expires_at=0（新手首单）或已过期时为 0。
+	RemainingSeconds int64 `json:"remaining_seconds"`
+	// ExpiringSoon 是否进入到期前提示窗口（默认 3 小时），客户端用于显示倒计时。
+	ExpiringSoon bool  `json:"expiring_soon"`
+	CompletedAt  int64 `json:"completed_at,omitempty"`
+	CanComplete  bool  `json:"can_complete"`
 }
 
 // StealRecordView 偷菜流水视图。
@@ -128,12 +132,12 @@ type ActionResult struct {
 
 // LoginResult 游客登录结果。
 type LoginResult struct {
-	Token     string    `json:"token"`
-	ExpiresAt int64     `json:"expires_at"`
-	Created   bool      `json:"created"`
+	Token     string `json:"token"`
+	ExpiresAt int64  `json:"expires_at"`
+	Created   bool   `json:"created"`
 	// StarterXP 本次创建账号时写入的启动经验，0 表示本次没有发放（老账号或已发过）。
 	StarterXP int64     `json:"starter_xp,omitempty"`
-	Farm   *FarmView `json:"farm"`
+	Farm      *FarmView `json:"farm"`
 }
 
 func toPlayerView(a *domain.Account) PlayerView {

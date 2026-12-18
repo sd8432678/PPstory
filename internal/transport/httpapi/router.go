@@ -19,6 +19,7 @@ type Deps struct {
 	Shop             *service.ShopService
 	Catalog          *game.Catalog
 	Game             config.Game
+	OrderCfg         config.Orders
 	Logger           *slog.Logger
 	Version          string
 	AllowedOrigins   []string
@@ -40,7 +41,9 @@ func NewRouter(d Deps) http.Handler {
 			StealPerVisit:        d.Game.StealPerVisit,
 			InitialPlots:         d.Game.InitialPlots,
 			MaxPlots:             d.Game.MaxPlots,
-			OrderTTLSeconds:      d.Game.OrderTTLSeconds,
+			OrderTTLSeconds:      d.OrderCfg.TTLSeconds,
+			OrderRefillSeconds:   d.OrderCfg.RefillIntervalSeconds,
+			OrderExpiringSoonSec: d.OrderCfg.ExpiringSoonSeconds,
 			OpenOrderCount:       d.Game.OpenOrderCount,
 			PlotUnlocks:          d.Game.PlotUnlocks,
 			MaxLevel:             len(d.Game.Levels),

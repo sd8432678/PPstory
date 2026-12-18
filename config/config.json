@@ -28,6 +28,11 @@
     "key_prefix": "ppstory",
     "event_channel": "ppstory:events"
   },
+  "orders": {
+    "ttlSeconds": 86400,
+    "refillIntervalSeconds": 14400,
+    "expiringSoonSeconds": 10800
+  },
   "game": {
     "initial_coins": 200,
     "initial_plots": 6,
@@ -235,7 +240,6 @@
     "steal_cooldown_seconds": 5,
     "steal_per_visit": 1,
     "open_order_count": 3,
-    "order_ttl_seconds": 86400,
     "order_quantity_mode": "level_scaled",
     "order_level_scaling": 0.12,
     "order_reward_coin_rate": 1.6,

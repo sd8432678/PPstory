@@ -66,9 +66,10 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 		Shop: service.NewShopService(st, catalog, bus, testLevels),
 		Game: config.Game{
 			StealCooldownSeconds: 5, StealPerVisit: 1, InitialPlots: 6, MaxPlots: 24,
-			OrderTTLSeconds: 3600, OpenOrderCount: 3,
-			PlotUnlocks: testUnlocks, Levels: testLevels,
+			OpenOrderCount: 3,
+			PlotUnlocks:    testUnlocks, Levels: testLevels,
 		},
+		OrderCfg:       config.Orders{TTLSeconds: 3600, RefillIntervalSeconds: 600, ExpiringSoonSeconds: 300},
 		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Version:        "test",
 		AllowedOrigins: []string{"*"},

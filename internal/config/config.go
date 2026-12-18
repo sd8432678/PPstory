@@ -18,7 +18,16 @@ type Config struct {
 	HTTP    HTTP    `json:"http"`
 	Storage Storage `json:"storage"`
 	Redis   Redis   `json:"redis"`
+	Orders  Orders  `json:"orders"`
 	Game    Game    `json:"game"`
+}
+
+// Orders 订单生命周期配置（策划 0.5.1 口径）。
+// 过期不立即补单，只在刷新点统一补满；到期前 ExpiringSoonSeconds 内下发倒计时。
+type Orders struct {
+	TTLSeconds            int `json:"ttlSeconds"`
+	RefillIntervalSeconds int `json:"refillIntervalSeconds"`
+	ExpiringSoonSeconds   int `json:"expiringSoonSeconds"`
 }
 
 // Redis 缓存配置。addr 为空时退回进程内缓存，仅限单实例开发。
@@ -63,7 +72,6 @@ type Game struct {
 	StealCooldownSeconds int                    `json:"steal_cooldown_seconds"`
 	StealPerVisit        int                    `json:"steal_per_visit"`
 	OpenOrderCount       int                    `json:"open_order_count"`
-	OrderTTLSeconds      int                    `json:"order_ttl_seconds"`
 	OrderQuantityMode    string                 `json:"order_quantity_mode"`    // level_scaled：下单量按等级现算
 	OrderLevelScaling    float64                `json:"order_level_scaling"`    // 每级增量系数
 	OrderRewardCoinRate  float64                `json:"order_reward_coin_rate"` // 订单金币倍率（相对产物售价）
@@ -183,8 +191,14 @@ func (c *Config) applyDefaults() {
 	if c.Game.OpenOrderCount <= 0 {
 		c.Game.OpenOrderCount = 3
 	}
-	if c.Game.OrderTTLSeconds <= 0 {
-		c.Game.OrderTTLSeconds = 86400
+	if c.Orders.TTLSeconds <= 0 {
+		c.Orders.TTLSeconds = 86400
+	}
+	if c.Orders.RefillIntervalSeconds <= 0 {
+		c.Orders.RefillIntervalSeconds = 14400
+	}
+	if c.Orders.ExpiringSoonSeconds <= 0 {
+		c.Orders.ExpiringSoonSeconds = 10800
 	}
 	if c.Game.OrderQuantityMode == "" {
 		c.Game.OrderQuantityMode = "level_scaled"
@@ -254,6 +268,16 @@ func (c *Config) Validate() error {
 		}
 	default:
 		return fmt.Errorf("不支持的 storage.driver: %s", c.Storage.Driver)
+	}
+	if c.Orders.TTLSeconds <= 0 {
+		return errors.New("orders.ttlSeconds 必须大于 0")
+	}
+	if c.Orders.RefillIntervalSeconds <= 0 {
+		return errors.New("orders.refillIntervalSeconds 必须大于 0")
+	}
+	if c.Orders.ExpiringSoonSeconds <= 0 || c.Orders.ExpiringSoonSeconds >= c.Orders.TTLSeconds {
+		return fmt.Errorf("orders.expiringSoonSeconds 必须在 (0, ttlSeconds) 区间内，实际 ttl=%d soon=%d",
+			c.Orders.TTLSeconds, c.Orders.ExpiringSoonSeconds)
 	}
 	if c.Game.OrderQuantityMode != game.OrderQtyModeLevelScaled {
 		return fmt.Errorf("game.order_quantity_mode 目前仅支持 %s，实际 %s", game.OrderQtyModeLevelScaled, c.Game.OrderQuantityMode)

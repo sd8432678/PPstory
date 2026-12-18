@@ -148,8 +148,10 @@ type Account struct {
 	QuestCounters map[string]int64
 	// Flags 账号标记位，用于一次性奖励等幂等控制。
 	Flags uint64
-	CreatedAt     int64
-	UpdatedAt     int64
+	// LastRefillAt 最近一次订单刷新点的毫秒时间戳，用于“过期不立即补单，刷新点统一补满”。
+	LastRefillAt int64
+	CreatedAt    int64
+	UpdatedAt    int64
 }
 
 // StealRecord 偷菜流水。thief_id + cycle_key 唯一，保证同一地块同一茬只能偷一次。

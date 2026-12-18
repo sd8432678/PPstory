@@ -250,4 +250,3 @@ func (c *Catalog) BuildOrder(level int, opts OrderOptions) (OrderDraft, error) {
 	}
 	return draft, nil
 }
-

@@ -1,6 +1,6 @@
 # 接口与协议初稿
 
-文档版本：`0.4.5`（对应服务端 `0.4.5`，路径前缀 `/api/v1`，MVP 不保证向后兼容，联调期有问题直接改）
+文档版本：`0.4.7`（对应服务端 `0.4.7`，路径前缀 `/api/v1`，MVP 不保证向后兼容，联调期有问题直接改）
 
 ## 1. HTTP 与 WebSocket 取舍
 
@@ -346,6 +346,8 @@
       "status": "open",
       "created_at": 1797486512312,
       "expires_at": 1797572912312,
+      "remaining_seconds": 86399,
+      "expiring_soon": false,
       "can_complete": true
     }
   ],
@@ -355,10 +357,19 @@
 
 `status` 包含 `open` / `completed` / `expired`；`can_complete` 由服务端按当前仓库计算，客户端只用于置灰按钮，交付时仍会重新校验。
 
+过期与刷新（策划 0.5.1 口径）：
+
+- 订单有效期 `rules.order_ttl_seconds`（线上 86400 秒）；到期后 `status=expired`，**槽位先移除、不立即补单**；
+- 补单只发生在刷新点：按 `rules.order_refill_interval_seconds`（线上 14400 秒）对齐到固定时刻，刷新点到达后统一补满到 `rules.open_order_count`；
+- 到期前 `rules.order_expiring_soon_seconds`（线上 10800 秒 = 3 小时）内，`expiring_soon=true`，客户端用 `remaining_seconds` 显示倒计时；
+- 过期不扣金币/经验、不回收仓库，已交付部分不受处罚；
+- 交付订单会立即补本单槽位；因过期空出的槽位仍等刷新点，不在交付时顺手补上；
+- 新手首单 `expires_at = 0`、`remaining_seconds = 0`，永不刷新，不受上述 TTL 影响（待策划最终确认）。
+
 订单只在生成时计算一次，`requirements` / `reward_coins` / `reward_exp` 全部由服务端封盘：
 
 - 只会出现玩家当前等级已解锁的作物（`rules.order_pool_rules = unlocked_crops_only`）；
-- 第 1 槽固定为新手首单：小麦 ×12，`expires_at = 0` 表示永不刷新，交付后才会补新单；
+- 第 1 槽固定为新手首单：小麦 ×12，`expires_at = 0` 表示永不刷新；
 - 下单量按等级现算，**不是随机区间**：`Q = round(qty_base × (1 + 0.12 × (Lv−1)))`，再夹到该作物的 `order_qty_min..order_qty_max`（下界是解锁等级时的量，上界是满级 16 的量）；
 - 金币奖励 = `round(Q × 作物售价 × 1.6)`，经验奖励 = `round(Q × 作物单次经验 × 0.6)`；
 - 参考值：土豆 Lv4 `Q=11` → 563 币 / 66 XP；南瓜 Lv12 `Q=9` → 5,040 币 / 302 XP。
@@ -375,8 +386,8 @@
 }
 ```
 
-服务端在同一事务内：校验状态与过期 → 校验并扣除需求物品 → 发金币/经验/奖励物品 → 标记完成 → 补齐到配置的待接订单数。
-重复提交返回 `1005`；物品不足返回 `1006`；过期 `1005`。
+服务端在同一事务内：校验状态与过期 → 校验并扣除需求物品 → 发金币/经验/奖励物品 → 标记完成 → 补一张同槽位新单。
+因过期空出的槽位不在交付时补，等刷新点统一补满；过期订单交付返回 `1005`，物品不足 `1006`。
 
 ### 4.11 目录与规则
 
@@ -390,7 +401,10 @@
                "order_qty_min": 4, "order_qty_max": 11 } ],
   "items": [ { "id": "wheat_seed", "name": "小麦种子", "type": "seed" } ],
   "rules": { "steal_cooldown_seconds": 5, "steal_per_visit": 1, "initial_plots": 6,
-             "max_plots": 24, "order_ttl_seconds": 86400, "open_order_count": 3,
+             "max_plots": 24, "order_ttl_seconds": 86400,
+             "order_refill_interval_seconds": 14400,
+             "order_expiring_soon_seconds": 10800,
+             "open_order_count": 3,
              "max_level": 16,
              "order_pool_rules": "unlocked_crops_only",
              "starter_xp": 60,
@@ -414,7 +428,7 @@
                { "level": 3, "cumulative_xp": 450, "xp_to_next": 310, "plot_cap": 8 },
                { "level": 16, "cumulative_xp": 21940, "xp_to_next": null, "plot_cap": 24 }
              ] },
-  "server": { "version": "0.4.5" }
+  "server": { "version": "0.4.7" }
 }
 ```
 

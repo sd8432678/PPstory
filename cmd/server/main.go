@@ -97,16 +97,18 @@ func run(configPath string, logger *slog.Logger) error {
 	defer closeCache()
 
 	orderSvc := service.NewOrderService(st, catalog, bus, service.OrderOptions{
-		OpenCount:    cfg.Game.OpenOrderCount,
-		TTL:          time.Duration(cfg.Game.OrderTTLSeconds) * time.Second,
-		QuantityMode: cfg.Game.OrderQuantityMode,
-		LevelScaling: cfg.Game.OrderLevelScaling,
-		CoinRate:     cfg.Game.OrderRewardCoinRate,
-		ExpRate:      cfg.Game.OrderRewardExpRate,
-		Levels:       cfg.Game.Levels,
-		QuestSteps:   cfg.Game.Tutorial.Steps,
-		FirstItemID:  cfg.Game.OrderFirstItemID,
-		FirstQty:     cfg.Game.OrderFirstLockedQty,
+		OpenCount:      cfg.Game.OpenOrderCount,
+		TTL:            time.Duration(cfg.Orders.TTLSeconds) * time.Second,
+		RefillInterval: time.Duration(cfg.Orders.RefillIntervalSeconds) * time.Second,
+		ExpiringSoon:   time.Duration(cfg.Orders.ExpiringSoonSeconds) * time.Second,
+		QuantityMode:   cfg.Game.OrderQuantityMode,
+		LevelScaling:   cfg.Game.OrderLevelScaling,
+		CoinRate:       cfg.Game.OrderRewardCoinRate,
+		ExpRate:        cfg.Game.OrderRewardExpRate,
+		Levels:         cfg.Game.Levels,
+		QuestSteps:     cfg.Game.Tutorial.Steps,
+		FirstItemID:    cfg.Game.OrderFirstItemID,
+		FirstQty:       cfg.Game.OrderFirstLockedQty,
 	})
 	authSvc := service.NewAuthService(st, service.AccountDefaults{
 		Coins:            cfg.Game.InitialCoins,
@@ -132,6 +134,7 @@ func run(configPath string, logger *slog.Logger) error {
 		Shop:             service.NewShopService(st, catalog, bus, cfg.Game.Levels),
 		Catalog:          catalog,
 		Game:             cfg.Game,
+		OrderCfg:         cfg.Orders,
 		Logger:           logger,
 		Version:          version,
 		AllowedOrigins:   cfg.HTTP.AllowedOrigins,

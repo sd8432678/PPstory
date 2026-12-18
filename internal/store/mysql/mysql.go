@@ -306,7 +306,7 @@ func (t *txn) AddStealRecord(ctx context.Context, rec *domain.StealRecord) error
 	return nil
 }
 
-const accountColumns = `id, device_id, nickname, level, coins, exp, plot_count, quest_step, quest_counters, flags, created_at, updated_at`
+const accountColumns = `id, device_id, nickname, level, coins, exp, plot_count, quest_step, quest_counters, flags, last_refill_at, created_at, updated_at`
 
 func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*domain.Account, error) {
 	query := `SELECT ` + accountColumns + ` FROM accounts WHERE id = ?`
@@ -317,7 +317,7 @@ func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*d
 	var counters []byte
 	err := tx.QueryRowContext(ctx, query, id).Scan(
 		&a.ID, &a.DeviceID, &a.Nickname, &a.Level, &a.Coins, &a.Exp, &a.PlotCount,
-		&a.QuestStep, &counters, &a.Flags, &a.CreatedAt, &a.UpdatedAt)
+		&a.QuestStep, &counters, &a.Flags, &a.LastRefillAt, &a.CreatedAt, &a.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, store.ErrNotFound
 	}
@@ -440,14 +440,15 @@ func saveAccount(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
 	}
 	_, err := tx.ExecContext(ctx,
 		`INSERT INTO accounts (id, device_id, nickname, level, coins, exp, plot_count, quest_step, quest_counters,
-		                       flags, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		                       flags, last_refill_at, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON DUPLICATE KEY UPDATE nickname = VALUES(nickname), level = VALUES(level), coins = VALUES(coins),
 		   exp = VALUES(exp), plot_count = VALUES(plot_count), quest_step = VALUES(quest_step),
 		   quest_counters = VALUES(quest_counters), flags = VALUES(flags),
+		   last_refill_at = VALUES(last_refill_at),
 		   updated_at = VALUES(updated_at)`,
 		a.ID, a.DeviceID, a.Nickname, a.Level, a.Coins, a.Exp, a.PlotCount, a.QuestStep, counters,
-		a.Flags, a.CreatedAt, a.UpdatedAt)
+		a.Flags, a.LastRefillAt, a.CreatedAt, a.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("mysql: 保存账号失败: %w", err)
 	}

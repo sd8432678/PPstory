@@ -38,6 +38,12 @@ func TestConfigAssertionsRejectBadData(t *testing.T) {
 	if err := validatePlotUnlocks(cfg.Game.PlotUnlocks, cfg.Game.Levels, cfg.Game.InitialPlots, cfg.Game.MaxPlots); err == nil {
 		t.Fatal("可购买地块不是 18 块时应断言失败")
 	}
+
+	cfg, _ = Load(filepath.Join("..", "..", "config", "config.json"))
+	cfg.Orders.ExpiringSoonSeconds = cfg.Orders.TTLSeconds
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("订单倒计时窗口不小于 TTL 时应断言失败")
+	}
 }
 
 // 新手链断言：播种步骤的作物解锁等级不能高于前面步骤累计 XP 所能达到的等级。

@@ -32,6 +32,7 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 | quest_counters | json | 新手链计数器（`harvest_count` 类步骤），键为步骤 ID |
 | inventory_items | 表 | 仓库物品与数量；种子通过 `POST /api/v1/shop/seeds/buy` 购买，价格取作物 `seed_price` |
 | flags | uint64 | 账号标记位；`bit0 = STARTER_XP_GRANTED`，用于启动经验 60 XP 的一次性发放 |
+| last_refill_at | int64 | 最近一次订单刷新点的毫秒时间戳；过期不立即补单，到达刷新点才统一补满 |
 | created_at / updated_at | int64 | Unix 毫秒 |
 
 ### Plot 地块
@@ -54,7 +55,7 @@ Account 1 ── N StealRecord     偷菜流水（thief / victim 两个查询方
 | --- | --- |
 | id | `ord_` + 20 位 hex |
 | account_id | 所属玩家 |
-| status | `open` / `completed` / `expired` |
+| status | `open` / `completed` / `expired`；过期状态由读取时落库，槽位等刷新点统一补满 |
 | reward_coins | 金币奖励（生成时封盘 = `round(Q × 售价 × 1.6)`） |
 | reward_exp | 经验奖励（生成时封盘 = `round(Q × 作物经验 × 0.6)`） |
 | requirements | 需求物品列表（拆表） |

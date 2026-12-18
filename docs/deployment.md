@@ -2,7 +2,7 @@
 
 - 服务器：`150.158.110.58`（OpenCloudOS 9.6）
 - 部署方式：systemd（非容器）
-- 版本：线上 `0.4.6`（2026-12-17 21:06 部署）
+- 版本：线上 `0.4.7`（2026-12-18 08:14 部署；8080/8081 双实例，8082 为订单过期 staging）
 - MySQL `8.4.13`，Redis `7.2.15`
 - 部署时间：2026-12-17（CST）
 
@@ -10,13 +10,24 @@
 
 | 路径 | 说明 |
 | --- | --- |
-| `/opt/ppstory/bin/ppstory-server` | 当前运行二进制 |
+| `/opt/ppstory/bin/ppstory-server` | 当前运行二进制（A，8080） |
+| `/opt/ppstory/bin/ppstory-server-0.4.7` | staging（8082）使用的 0.4.7 二进制 |
 | `/opt/ppstory/bin/ppstory-server.prev` | 上一版本，用于回滚 |
-| `/etc/ppstory/config.json` | 生产配置（storage=mysql，redis=127.0.0.1:6379，地块 24） |
-| `/etc/ppstory/ppstory.env` | 服务环境变量（root:ppstory 640，含 MySQL DSN、Redis 密码） |
-| `/etc/systemd/system/ppstory-server.service` | systemd 单元 |
+| `/etc/ppstory/config.json` | 生产配置 A（storage=mysql，redis=127.0.0.1:6379 db0，8080） |
+| `/etc/ppstory/config-b.json` | 生产配置 B（同库同 Redis，仅端口 8081） |
+| `/etc/ppstory/config-staging.json` | staging 配置（独立库、Redis db1、订单 TTL 120s） |
+| `/etc/ppstory/ppstory.env` | A/B 环境变量（root:ppstory 640，含 MySQL DSN、Redis 密码） |
+| `/etc/ppstory/ppstory-staging.env` | staging 环境变量（DSN 指向 ppstory_staging，Redis db1） |
+| `/etc/systemd/system/ppstory-server.service` | A 单元 |
+| `/etc/systemd/system/ppstory-server-b.service` | B 单元（8081） |
+| `/etc/systemd/system/ppstory-server-staging.service` | staging 单元（8082） |
+| `/root/ppstory-deploy/scripts/backup.sh` | 每日备份脚本（cron 03:30） |
+| `/root/ppstory-deploy/scripts/restore-drill.sh` | 恢复演练脚本（导入临时库比对行数） |
+| `/root/ppstory-deploy/scripts/monitor.sh` | 基础监控（cron 每分钟） |
 | `/root/ppstory-deploy/` | 部署记录、SQL、备份目录 |
-| `/root/ppstory-deploy/backups/` | 部署前 MySQL 备份（mysqldump） |
+| `/root/ppstory-deploy/backups/` | 部署前/每日 MySQL 备份（mysqldump + 行数快照） |
+| `/root/ppstory-deploy/logs/` | backup.log、alerts.log、restore_drill_*.log、incidents/ |
+| `/root/ppstory-deploy/metrics/` | monitor.jsonl（每分钟每实例一行） |
 
 服务以专用用户 `ppstory` 运行，日志走 journald；`ProtectSystem=strict`、`NoNewPrivileges=true` 等加固已开启。
 
@@ -47,7 +58,9 @@ journalctl -u ppstory-server -n 100 --no-pager
 | 端口 | 监听 | 说明 |
 | --- | --- | --- |
 | 22 | 0.0.0.0 | SSH |
-| 8080 | 0.0.0.0 | 游戏 API + WebSocket，供客户端联调 |
+| 8080 | 0.0.0.0 | 游戏 API + WebSocket（实例 A） |
+| 8081 | 0.0.0.0 | 游戏 API + WebSocket（实例 B，多实例并行验证） |
+| 8082 | 0.0.0.0 | 订单过期 staging（独立库、短 TTL，勿当生产用） |
 | 3306 | 127.0.0.1 | MySQL，仅本机 |
 | 6379 | 127.0.0.1 | Redis，仅本机 |
 
@@ -199,3 +212,154 @@ systemctl start ppstory-server
 - 测试账号清理：`e2e_8iim11uh_%` 三条已删（先删 `steal_records` 再删 `accounts`），`accounts/plots/orders/inventory_items/steal_records` 残留均为 0；本轮验证账号 `e2e_041_verify_%` 同样已清理。
 
 回滚：二进制用 `backups/ppstory-server.prev_2026-12-17_1825`，配置用 `backups/config.json.prev_2026-12-17_1830`；0008/0007/0006 为向后兼容新增（多列/多表列），回滚旧二进制前建议先恢复备份库。
+
+## 8. 每日备份与恢复演练（2026-12-18）
+
+脚本（仓库内 `deploy/scripts/backup.sh`，服务器 `/root/ppstory-deploy/scripts/backup.sh`）：
+
+- `mysqldump --single-transaction --quick --routines --triggers --events --set-gtid-purged=OFF` → `gzip -9`，文件 `backups/ppstory_<时间戳>.sql.gz`（600）；
+- 校验 `gzip -t` 与 `-- Dump completed` 标记，失败写 `logs/backup.log` 并以非 0 退出；
+- 同时落一份 `<dump>.counts`（逐表精确 `COUNT(*)`），供恢复演练比对；
+- 保留策略：删除超过 7 天的 `ppstory_*.sql.gz` 与 `.counts`，删除路径写日志。
+
+定时：`/etc/cron.d/ppstory-backup`
+
+```cron
+30 3 * * * root /root/ppstory-deploy/scripts/backup.sh
+```
+
+线上验证（改 `*/2` 观察 cron 实际调度后改回 03:30）：
+
+```text
+[2026-12-18 07:56:47] 开始备份 db=ppstory -> .../ppstory_2026-12-18_075646.sql.gz
+[2026-12-18 07:56:47] 备份成功 size=15731
+[2026-12-18 07:58:01] 开始备份 ...（cron 触发）
+[2026-12-18 07:59:59] 保留策略：>7 天的已清理，现存 3 份
+/root/ppstory-deploy/backups/ppstory_2026-12-08_033000.sql.gz  ← 造旧文件后确实被删除
+```
+
+恢复演练（`deploy/scripts/restore-drill.sh`，真实导入临时库再比对）：
+
+```text
+恢复演练开始 2026-12-18 08:00:03
+备份文件: .../ppstory_2026-12-18_075959.sql.gz (15750 字节)
+临时库: ppstory_restore_20261218_080003
+TABLE                        SOURCE   RESTORED   EXPECTED RESULT
+accounts                         47         47         47 OK
+inventory_items                 104        104        104 OK
+levels                           16         16         16 OK
+order_items                     231        231        231 OK
+orders                          192        192        192 OK
+plots                          1128       1128       1128 OK
+schema_migrations                 8          8          8 OK
+steal_records                     5          5          5 OK
+表数量: 源 8 / 恢复 8；索引数量: 源 15 / 恢复 15
+临时库已删除
+结果: 通过（行数快照一致，表/索引数量一致）
+```
+
+报告落盘：`/root/ppstory-deploy/logs/restore_drill_2026-12-18_080003.log`。
+staging 的 `ppstory_staging` 不参与每日备份（临时环境，可随时从生产备份重建）。
+
+回滚：`mysql -uroot ppstory < <dump 文件>`（先停服务）；演练脚本不写生产库，只建/删临时库。
+
+## 9. 基础监控（2026-12-18）
+
+`/root/ppstory-deploy/scripts/monitor.sh`，cron 每分钟：
+
+```cron
+PPSTORY_TARGETS=8080:ppstory-server 8081:ppstory-server-b 8082:ppstory-server-staging
+* * * * * root /root/ppstory-deploy/scripts/monitor.sh
+```
+
+采集项与阈值：
+
+| 项 | 方式 | 告警阈值 |
+| --- | --- | --- |
+| 服务存活 | `curl /healthz` + `systemctl is-active` | 健康检查失败或非 active → CRIT |
+| 磁盘水位 | `df -P /` 使用率 | ≥80% WARN，≥90% CRIT |
+| 5xx 比例 | journald 近 5 分钟 `"msg":"http"` 中 `"status":5xx` | 请求数 ≥20 且比例 ≥1% WARN，≥5% CRIT |
+
+证据与降噪：
+
+- 指标：`metrics/monitor.jsonl` 每实例每分钟一行（ts/port/unit/health/http_ms/active/version/disk_pct/req_total/req_5xx/ratio）；
+- 告警：`logs/alerts.log`；每条告警同时生成 `logs/incidents/<时间>_<端口>_<类型>.log`，内含 `systemctl is-active`、`/healthz`、`df -h /`、`journalctl -n 60`；
+- 同一实例同类异常 30 分钟内只留一份证据（`metrics/alert_state.tsv`）。
+
+自测（证据保留在 `logs/selftest/`，生产 `alerts.log` 已清空）：
+
+```text
+[08:00:35] [CRIT] port=9999 kind=liveness health=0 http=000 active=active
+[08:00:41] [WARN] port=8080 kind=disk disk_used=8%      ← 临时阈值 1% 触发
+[08:00:49] [WARN] port=8080 kind=5xx ratio=0.0029 5xx=7 total=2382 window=1440m
+```
+
+cron 实际输出（三实例）：
+
+```json
+{"ts":1797552961159,"port":8080,"unit":"ppstory-server","health":1,"active":"active","version":"0.4.7","disk_pct":8,"req_total":24,"req_5xx":0,"ratio":0.0000}
+{"ts":1797552961159,"port":8081,"unit":"ppstory-server-b","health":1,"active":"active","version":"0.4.7","disk_pct":8,"req_total":15,"req_5xx":0,"ratio":0.0000}
+{"ts":1797552961159,"port":8082,"unit":"ppstory-server-staging","health":1,"active":"active","version":"0.4.7","disk_pct":8,"req_total":8,"req_5xx":0,"ratio":0.0000}
+```
+
+## 10. 多实例部署（8080/8081）
+
+- 两个生产实例同一二进制、同一 MySQL、同一 Redis db0；会话、幂等结果、偷菜冷却、在线状态全部走 Redis，跨实例共享。
+- 配置差异只有 `http.addr`：`config.json` 8080、`config-b.json` 8081；单元分别为 `ppstory-server` / `ppstory-server-b`。
+- 事件推送走 Redis Pub/Sub（`ppstory:events`），任一实例收到写请求后两端在线客户端都能收到推送。
+- 数据一致性靠 MySQL 事务 + `SELECT ... FOR UPDATE` 串行化同账号写入，两实例并发写同一账号不会丢更新。
+- 公网 8080/8081/8082 当前均可达（安全组已放行，未做改动）；正式上线仍需在前面加 LB/Nginx 统一入口并终止 TLS。
+
+跨实例验证（真实 API，A=8080 / B=8081，全部 PASS）：
+
+| 用例 | 结果 |
+| --- | --- |
+| A 登录的 token 在 B 访问 `/profile` | 200，鉴权通过（Redis 会话共享） |
+| A 播种 `Idempotency-Key=mi-plant-1`，B 用同键重放 | 200 且 `Idempotent-Replayed: true`，种子只扣一次 30→29 |
+| B 收获，A 读 `/farm` | B 返回小麦 ×3；A 读到地块 `empty` |
+| B 解锁第 7 块，A 读农场 | 扣 300 币，A 读到 `unlocked=true`、`plot_count=7` |
+| A 卖 3 个小麦，B 读库存再卖 1 个 | B 库存无小麦；再卖返回 `1006`（无幽灵库存） |
+| A 偷菜成功，B 立刻再偷 | `1007`（Redis 冷却跨实例生效）；6 秒后再偷同茬 `1005` |
+| A/B 同时读同一账号农场 | player 与 plots 完全一致 |
+
+## 11. 订单过期 staging（8082）
+
+用途：不改线上 24 小时 TTL，给测试一个 120 秒即可观察过期/补单的实例。
+
+- 独立库 `ppstory_staging`（从生产备份恢复，已应用 0010），Redis db1，`key_prefix=ppstory_stg`，不污染生产数据；
+- `config-staging.json`：`orders.ttlSeconds=120`、`refillIntervalSeconds=120`、`expiringSoonSeconds=60`；
+- 单元 `ppstory-server-staging.service`，二进制 `/opt/ppstory/bin/ppstory-server-0.4.7`；
+- 地址 `http://150.158.110.58:8082`；测试自建账号即可（如 `device_id=e2e_ttl_<自取>`）。
+
+线上实测（账号 `e2e_stg_ttl_*`，随后已清理）：
+
+```text
+T0   orders=3  two normal expires_in=119s expiring_soon=false
+T+68 orders: remaining=51s expiring_soon=true   ← 倒计时窗口（60s）
+过期后: open=1（首单不刷新）expired=2，coins/exp/仓库未变
+刷新点后: open=3，重复读取仍为 3（不重复补单）
+DB: last_refill_at=2026-12-18 08:14:00.0000，两张旧单 status=expired
+```
+
+给测试的使用/恢复/关闭步骤见 `docs/staging-order-ttl.md`。
+
+## 12. 0.4.7 部署记录（2026-12-18 08:14）
+
+订单过期机制按策划 0.5.1 落地：
+
+- 配置改为顶层 `orders`：`ttlSeconds=86400`、`refillIntervalSeconds=14400`、`expiringSoonSeconds=10800`；移除 `game.order_ttl_seconds`；
+- 迁移 `0010_order_refill.sql`：`accounts.last_refill_at`；
+- 列表返回 `remaining_seconds` / `expiring_soon`；到期只置 `expired`，槽位等刷新点统一补满；交付只补本单槽位；过期不处罚；
+- `catalog.rules` 新增 `order_refill_interval_seconds`、`order_expiring_soon_seconds`。
+
+部署顺序（先 staging 后生产）：
+
+1. `backup.sh` 全库备份 `backups/ppstory_2026-12-18_080740.sql.gz`；
+2. 建 `ppstory_staging` 并从备份导入 + 0010，起 8082 验证短 TTL（STAGING TTL 用例全部通过）；
+3. 生产：备份旧二进制 `backups/ppstory-server.prev_0.4.6_2026-12-18_0814`、旧配置 `backups/config.json.prev_2026-12-18_0814`；执行 0010；替换二进制与配置；`systemctl restart ppstory-server`；
+4. 启动日志 `version":"0.4.7"`，`/healthz` 正常；`catalog.rules` 三项新值正确；
+5. 线上新账号普通订单 `remaining_seconds=86399`；把测试单改为 2.5 小时后到期，`remaining_seconds=8999`、`expiring_soon=true`；
+6. 起实例 B（8081）并完成跨实例用例；
+7. 清理本轮 `e2e_mi_*` / `e2e_ops_ttl_*` / `e2e_stg_ttl_*` 账号。
+
+回滚：二进制 `backups/ppstory-server.prev_0.4.6_2026-12-18_0814`，配置 `backups/config.json.prev_2026-12-18_0814`；0010 只加列，旧二进制可忽略该列，回滚无需回退迁移。
