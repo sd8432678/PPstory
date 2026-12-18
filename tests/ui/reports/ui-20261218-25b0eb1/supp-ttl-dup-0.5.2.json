@@ -1,0 +1,42 @@
+{
+  "finished_at": "2026-12-18T09:05:08.400792",
+  "results": [
+    {
+      "check": "TTL 预警窗口 >60s 不标",
+      "pass": true,
+      "detail": [
+        [
+          119,
+          false
+        ],
+        [
+          119,
+          false
+        ]
+      ]
+    },
+    {
+      "check": "TTL 预警窗口 ≤60s 标记",
+      "pass": true,
+      "detail": [
+        [
+          54,
+          true
+        ],
+        [
+          54,
+          true
+        ]
+      ]
+    },
+    {
+      "check": "同块重复偷 1005",
+      "pass": true,
+      "detail": {
+        "first": 0,
+        "second": 1005,
+        "msg": "这块地你已经偷过了"
+      }
+    }
+  ]
+}

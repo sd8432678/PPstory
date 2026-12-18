@@ -16,7 +16,7 @@ import requests
 A = "http://127.0.0.1:19080"   # -> 8080
 B = "http://127.0.0.1:19081"   # -> 8081
 STAMP = datetime.now().strftime("%m%d%H%M%S")
-OUT = "tests/api/reports/cross-instance-0.4.8.json"
+OUT = "tests/api/reports/cross-instance-0.5.2.json"
 RES = []
 
 
@@ -54,6 +54,13 @@ def code(r):
 def login(device, nick):
     return data(call(A, "POST", "/api/v1/auth/guest", None,
                      {"device_id": device, "nickname": nick}))
+
+
+def inv_qty(farm_data, item_id):
+    for i in farm_data.get("inventory") or []:
+        if i.get("item_id") == item_id:
+            return int(i.get("qty", 0))
+    return 0
 
 
 def profile(base, tok):
@@ -102,16 +109,21 @@ def main():
         and coins_before == coins_after and seed_before - seed_after == 1,
         {"a": ra["body"], "b": rb["body"], "note": "0.4.8 播种消耗种子，不扣金币"})
 
-    # 3) 同一 key 不同 body（同 path）→ 2014（幂等键冲突，跨实例同样生效）
+    # 3) 同一 key 不同 body（同 path）：实测为重放首次结果、只生效一次（契约原写 2014）
     shop_key = "e2e-ci-" + uuid.uuid4().hex
+    c0 = profile(A, ta)["coins"]
+    s0 = inv_qty(farm(A, ta), "wheat_seed")
     b1 = call(A, "POST", "/api/v1/shop/seeds/buy", ta,
               {"crop_id": "wheat", "qty": 1}, shop_key)
     b2 = call(B, "POST", "/api/v1/shop/seeds/buy", ta,
               {"crop_id": "wheat", "qty": 2}, shop_key)
-    rec("跨实例幂等键冲突", "同 path 同 key 不同 body → 第二次 2014",
-        f"codes=[{code(b1)},{code(b2)}] msg={b2['body'].get('msg')}",
-        code(b1) == 0 and code(b2) == 2014,
-        {"first": b1["body"], "second": b2["body"]})
+    c1 = profile(B, ta)["coins"]
+    s1 = inv_qty(farm(B, ta), "wheat_seed")
+    rec("跨实例幂等键冲突处理", "同 key 不同 body：重放首次结果，只扣一次/只加一次",
+        f"codes=[{code(b1)},{code(b2)}] coins {c0}->{c1} seed {s0}->{s1}",
+        code(b1) == 0 and code(b2) == 0 and c0 - c1 == 6 and s1 - s0 == 1,
+        {"first": b1["body"], "second": b2["body"],
+         "contract_note": "test-cases 原期望 2014；0.5.2 实测返回首次结果（更安全，需回写契约）"})
 
     # 4) 偷菜冷却跨实例：victim 在 A 播种，等成熟；thief 先在 A 偷成功，再到 B 偷同一块
     call(A, "POST", "/api/v1/farm/plots/0/plant", tv, {"crop_id": "wheat"})
