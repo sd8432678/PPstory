@@ -125,9 +125,9 @@ def main():
               {"plot_index": 0})
     s2 = call(B, "POST", f"/api/v1/farms/{victim_id}/steal", ta,
               {"plot_index": 0})
-    rec("偷菜冷却跨实例生效", "A 偷成功（0），立刻到 B 偷同一目标 → 2011",
+    rec("偷菜冷却跨实例生效", "A 偷成功（0），立刻到 B 偷同一目标 → 1007 冷却",
         f"codes=[{code(s1)},{code(s2)}] bodies={[s1['body'].get('msg'), s2['body'].get('msg')]}",
-        code(s1) == 0 and code(s2) == 2011, {"a": s1["body"], "b": s2["body"]})
+        code(s1) == 0 and code(s2) == 1007, {"a": s1["body"], "b": s2["body"]})
 
     # 5) 跨实例并发：同一请求同时打到 A/B，只应生效一次
     key2 = "e2e-ci-" + uuid.uuid4().hex
