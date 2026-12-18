@@ -38,6 +38,16 @@ func _wait_until(cond: Callable, timeout: float = WAIT_SECONDS) -> bool:
 		await create_timer(0.1).timeout
 	return false
 
+## 在控件树里找第一个包含指定文字的 Label，用于断言文案（倒计时等）
+func _find_label(node: Node, needle: String) -> String:
+	for child in node.get_children():
+		if child is Label and needle in (child as Label).text:
+			return (child as Label).text
+		var found := _find_label(child, needle)
+		if found != "":
+			return found
+	return ""
+
 func _shot(name: String) -> void:
 	if OS.get_environment("PPSTORY_SMOKE_SHOTS") == "0":
 		return
@@ -92,6 +102,8 @@ func _run() -> void:
 	var orders: Control = orders_panel.get_node("%OrderList")
 	var orders_ok := await _wait_until(func() -> bool: return orders.get_child_count() > 0)
 	_check("订单列表", orders_ok, "行数 %d" % orders.get_child_count())
+	var ttl_label := _find_label(orders, "剩 ")
+	_check("订单剩余时间", ttl_label != "", ttl_label)
 	await create_timer(0.3).timeout
 	await _shot("smoke_02_orders.png")
 	orders_panel.visible = false
@@ -134,6 +146,13 @@ func _run() -> void:
 	_check("邻居推荐", neighbor_ok, "推荐 %d 位" % neighbors.get_child_count())
 	await create_timer(0.3).timeout
 	await _shot("smoke_06_neighbor.png")
+	var scroll: ScrollContainer = neighbor_panel.get_node("Margin/VBox/Scroll")
+	var can_scroll := scroll.get_v_scroll_bar().max_value > scroll.size.y
+	_check("邻居列表可滚动", can_scroll, "%d 项 / 可视 %.0f" % [neighbors.get_child_count(), scroll.size.y])
+	scroll.scroll_vertical = 100000
+	await process_frame
+	await process_frame
+	await _shot("smoke_06b_neighbors_bottom.png")
 	_scene.get_node("%NeighborCloseBtn").pressed.emit()
 	await process_frame
 	_check("邻居弹窗关闭", not neighbor_panel.visible)

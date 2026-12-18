@@ -171,6 +171,10 @@ static func order(raw: Dictionary) -> Dictionary:
 		"reward_coins": int(raw.get("reward_coins", 0)),
 		"status": str(raw.get("status", "open")),
 		"can_complete": bool(raw.get("can_complete", false)),
+		# 0.4.7 订单 TTL：expires_at 毫秒时间戳（0 = 无期限），remaining_seconds 为服务端算好的剩余秒数
+		"expires_at": int(raw.get("expires_at", 0)),
+		"remaining_seconds": int(raw.get("remaining_seconds", 0)),
+		"expiring_soon": bool(raw.get("expiring_soon", false)),
 	}
 
 static func orders(data: Dictionary) -> Array:

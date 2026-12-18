@@ -57,6 +57,9 @@ var _item_meta: Dictionary = {}  # item_id -> {name, type}
 var _sell_prices: Dictionary = {}# 产物 item_id -> 单价（仅展示）
 var _catalog_ready: bool = false
 var _newbie: Dictionary = {}     # 新手链视图（Protocol.newbie）
+var _order_watch_left: float = 60.0  # 订单 TTL 盯梢（面板没开也要能提示）
+var _order_watch_busy: bool = false
+var _expiring_notified: Dictionary = {}  # 已提示过的订单 id
 
 func _ready() -> void:
 	Net.unauthorized.connect(_on_unauthorized)
@@ -117,6 +120,8 @@ func _process(delta: float) -> void:
 	if _refresh_pending and not _busy:
 		_refresh_pending = false
 		await _load_farm(_neighbor_id if _mode == Mode.NEIGHBOR else "")
+
+	_watch_order_expiry(delta)
 
 ## 把 ripe_at 已到的生长中地块切到 ripe（服务端状态由 ripe_at 推导）
 func _mark_ripened_plots() -> bool:
@@ -319,6 +324,40 @@ func _level_goal_text() -> String:
 	return "继续经营农场"
 
 ## 相机对准网格内容，按视野大小自适应缩放（避开顶部状态区与底部操作栏）
+## 订单 TTL 盯梢：面板没打开也每分钟对一次服务端，3 小时内到期的订单主动提示（每个订单只提示一次）
+func _watch_order_expiry(delta: float) -> void:
+	if not Net.is_logged_in() or _mode != Mode.MY_FARM:
+		return
+	_order_watch_left -= delta
+	if _order_watch_left > 0.0:
+		return
+	_order_watch_left = 60.0
+	if _orders_panel.visible or _order_watch_busy:
+		return
+	_order_watch_busy = true
+	var result: Dictionary = await Net.fetch_orders()
+	_order_watch_busy = false
+	if not bool(result.get("ok", false)):
+		return
+	var now := Net.server_now_ms()
+	var fresh: Array = []
+	for order_any in Protocol.orders(result.get("data", {})):
+		var order: Dictionary = order_any
+		if str(order.get("status", "")) != "open":
+			continue
+		var expires_at := int(order.get("expires_at", 0))
+		var soon := bool(order.get("expiring_soon", false))
+		if not soon and expires_at > 0:
+			soon = expires_at - now <= 3 * 3600 * 1000
+		if not soon:
+			continue
+		var order_id := str(order.get("id", ""))
+		if order_id != "" and not _expiring_notified.has(order_id):
+			_expiring_notified[order_id] = true
+			fresh.append(order_id)
+	if not fresh.is_empty():
+		_toast("有 %d 个订单不足 3 小时，记得尽早交付" % fresh.size())
+
 func _frame_grid() -> void:
 	var rect := _grid.content_rect()
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:

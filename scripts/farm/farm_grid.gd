@@ -58,6 +58,14 @@ const CROP_STAGES := {
 }
 ## 服务端存在但美术未交付的作物才走兜底；0.4.1 的 6 种作物均已覆盖
 const CROP_FALLBACK := "wheat"
+## 谷仓：纯装饰，3×2 占地、bottom_center 锚点、不可点击；升级态接口先留好，数据暂不接
+const BARN_SIZE := Vector2(420, 379)
+const BARN_FOOTPRINT := Vector2i(3, 2)
+const BARN_TEXTURES := {
+	1: "res://assets/art/buildings/building_barn_01.png",
+	2: "res://assets/art/buildings/building_barn_02.png",
+	3: "res://assets/art/buildings/building_barn_03.png",
+}
 
 @export var columns: int = 4
 @export var rows: int = 6
@@ -73,6 +81,7 @@ var _selected := Vector2i(-1, -1)
 var _stage_key: String = ""     # 作物帧签名，避免每帧重建
 
 func _ready() -> void:
+	_place_barn()
 	highlight.visible = false
 
 ## 用 Protocol.farm() 的结果渲染（整块替换：先清空旧覆盖层，避免重复刷新叠加）
@@ -140,6 +149,29 @@ func select_cell(cell: Vector2i) -> void:
 	plot_selected.emit(cell)
 
 ## 网格在本地坐标下的包围盒，供相机取景
+## 升级态接口：目前只放 Lv1，服务端有谷仓等级后再调用
+func set_barn_level(level: int) -> void:
+	var clamped := clampi(level, 1, BARN_TEXTURES.size())
+	var path := str(BARN_TEXTURES[clamped])
+	if ResourceLoader.exists(path):
+		var tex := load(path)
+		if tex != null:
+			$Barn.texture = tex
+	_place_barn()
+
+## 3×2 占地的南顶点贴在农田包围盒右上角外侧，图片按 bottom_center 对齐
+func _place_barn() -> void:
+	var barn := get_node_or_null("Barn")
+	if barn == null or barn.texture == null:
+		return
+	var tile := Vector2(soil.tile_set.tile_size) if soil.tile_set != null else Vector2(144, 84)
+	var rect := content_rect()
+	if rect.size.x <= 0.0:
+		return
+	# 右上角外侧：3×2 占地的南顶点落在包围盒东北边靠右的位置
+	var anchor := Vector2(rect.end.x + 40.0, rect.position.y + 150.0)
+	barn.position = anchor + Vector2(-BARN_SIZE.x * 0.5, -BARN_SIZE.y)
+
 func content_rect() -> Rect2:
 	var tile_size := Vector2(soil.tile_set.tile_size) if soil.tile_set != null else Vector2(144, 84)
 	var min_point := Vector2.INF

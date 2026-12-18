@@ -1,33 +1,55 @@
 extends Control
-## 订单面板：按「可交付 / 筹备中 / 已结束」分组展示，已交付与过期订单置灰。
+## 订单面板：按「可交付 / 筹备中 / 已过期 / 已交付」分组。
+## 0.4.7 起订单有 24 小时 TTL（测试实例 120 秒）：按服务端 expires_at 与 server_time 本地倒计时，
+## 剩余不足 3 小时标红提示；归零后自动刷新，订单自动落到「已过期」分组。
 
 signal order_delivered
 ## 交付成功：由农场场景刷新金币/仓库
 
 const GROUP_DELIVER := "deliver"
 const GROUP_PENDING := "pending"
-const GROUP_CLOSED := "closed"
+const GROUP_EXPIRED := "expired"
+const GROUP_DONE := "done"
+## 过期前 3 小时提示（服务端 expiring_soon 同步兜底）
+const SOON_SECONDS := 3 * 3600
 
 @onready var _list: VBoxContainer = %OrderList
 @onready var _status: Label = %OrderStatus
 
 var _refresh_seq: int = 0
+## 每个进行中的订单一行，用于每秒刷新倒计时：{label, expires_at, order_id}
+var _rows: Array = []
+var _tick_left: float = 0.0
+var _expired_refresh_pending: bool = false
 
 func _ready() -> void:
 	%RefreshBtn.pressed.connect(refresh)
 	%CloseBtn.pressed.connect(func() -> void: visible = false)
+	set_process(false)
+
+func _process(delta: float) -> void:
+	if not visible:
+		set_process(false)
+		return
+	_tick_left -= delta
+	if _tick_left > 0.0:
+		return
+	_tick_left = 1.0
+	_tick_countdowns()
 
 ## 立即清空，避免多次刷新（手动 / 交付 / 推送）在同一帧残留旧行
 func _clear_list() -> void:
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
+	_rows.clear()
 
 func refresh() -> void:
 	_refresh_seq += 1
 	var seq := _refresh_seq
 	_status.text = "加载中…"
 	_clear_list()
+	_expired_refresh_pending = false
 
 	var result: Dictionary = await Net.fetch_orders()
 	if seq != _refresh_seq:
@@ -44,21 +66,37 @@ func refresh() -> void:
 
 	var deliver: Array = []
 	var pending: Array = []
-	var closed: Array = []
+	var expired: Array = []
+	var done: Array = []
+	var soon := 0
 	for order_any in orders:
 		var order: Dictionary = order_any
 		var status := str(order.get("status", "open"))
+		if status == "expired":
+			expired.append(order)
+			continue
 		if status != "open":
-			closed.append(order)
-		elif bool(order.get("can_complete", false)):
+			done.append(order)
+			continue
+		if _is_expiring_soon(order):
+			soon += 1
+		if bool(order.get("can_complete", false)):
 			deliver.append(order)
 		else:
 			pending.append(order)
 
-	_status.text = "可交 %d · 筹备 %d · 结束 %d" % [deliver.size(), pending.size(), closed.size()]
+	var summary := "可交 %d · 筹备 %d" % [deliver.size(), pending.size()]
+	if soon > 0:
+		summary += " · 3 小时内过期 %d" % soon
+	summary += " · 已过期 %d · 已交付 %d" % [expired.size(), done.size()]
+	_status.text = summary
+
 	_add_group("可交付", deliver, GROUP_DELIVER)
 	_add_group("筹备中", pending, GROUP_PENDING)
-	_add_group("已交付 / 已过期", closed, GROUP_CLOSED)
+	_add_group("已过期", expired, GROUP_EXPIRED)
+	_add_group("已交付", done, GROUP_DONE)
+	set_process(true)
+	_tick_left = 1.0
 
 func _add_group(title: String, orders: Array, kind: String) -> void:
 	if orders.is_empty():
@@ -70,6 +108,8 @@ func _add_group(title: String, orders: Array, kind: String) -> void:
 	header.add_theme_font_size_override("font_size", 15)
 	if kind == GROUP_DELIVER:
 		header.add_theme_color_override("font_color", Color(0.431373, 0.498039, 0.207843, 1))
+	elif kind == GROUP_EXPIRED:
+		header.add_theme_color_override("font_color", Color(0.752941, 0.27451, 0.227451, 1))
 	_list.add_child(header)
 	for order_any in orders:
 		_list.add_child(_make_row(order_any, kind))
@@ -103,6 +143,7 @@ func _make_row(order: Dictionary, kind: String) -> Control:
 	row.add_child(text_box)
 
 	var order_id := str(order.get("id", ""))
+	var expires_at := int(order.get("expires_at", 0))
 	var button := Button.new()
 	button.theme_type_variation = &"BtnSm"
 	button.custom_minimum_size = Vector2(80, 36)
@@ -115,12 +156,85 @@ func _make_row(order: Dictionary, kind: String) -> Control:
 		GROUP_PENDING:
 			button.text = "材料不足"
 			button.disabled = true
+		GROUP_EXPIRED:
+			button.text = "已过期"
+			button.disabled = true
+			row.modulate = Color(1, 1, 1, 0.55)
+			sub.text = "奖励 %d 金币 · 已过期" % int(order.get("reward_coins", 0))
+			sub.add_theme_color_override("font_color", Color(0.752941, 0.27451, 0.227451, 0.8))
 		_:
-			button.text = "已交付" if str(order.get("status", "")) == "completed" else "已过期"
+			button.text = "已交付"
 			button.disabled = true
 			row.modulate = Color(1, 1, 1, 0.55)
 	row.add_child(button)
+
+	if kind == GROUP_DELIVER or kind == GROUP_PENDING:
+		if expires_at > 0:
+			_rows.append({"label": sub, "expires_at": expires_at, "order_id": order_id})
+			_apply_countdown(sub, expires_at)
 	return row
+
+func _remaining_ms(expires_at: int) -> int:
+	return expires_at - Net.server_now_ms()
+
+func _is_expiring_soon(order: Dictionary) -> bool:
+	if bool(order.get("expiring_soon", false)):
+		return true
+	var expires_at := int(order.get("expires_at", 0))
+	if expires_at <= 0:
+		return false
+	return _remaining_ms(expires_at) <= SOON_SECONDS * 1000
+
+## 每秒刷新倒计时；归零后自动刷新一次，让订单落进「已过期」分组
+func _tick_countdowns() -> void:
+	if _rows.is_empty():
+		return
+	var any_expired := false
+	for entry_any in _rows:
+		var entry: Dictionary = entry_any
+		var label: Label = entry.get("label")
+		if label == null or not is_instance_valid(label):
+			continue
+		var expires_at := int(entry.get("expires_at", 0))
+		if _apply_countdown(label, expires_at):
+			any_expired = true
+	if any_expired and not _expired_refresh_pending:
+		_expired_refresh_pending = true
+		_status.text = "有订单已过期，正在刷新…"
+		await refresh()
+
+## 返回 true 表示该订单已过期
+func _apply_countdown(label: Label, expires_at: int) -> bool:
+	if not is_instance_valid(label):
+		return false
+	var left := _remaining_ms(expires_at)
+	var reward := label.text.split(" · ")[0]
+	if left <= 0:
+		label.text = reward + " · 已过期"
+		label.add_theme_color_override("font_color", Color(0.752941, 0.27451, 0.227451, 1))
+		return true
+	var text := reward + " · " + _format_left(left)
+	if left <= SOON_SECONDS * 1000:
+		label.text = text + "（即将过期）"
+		label.add_theme_color_override("font_color", Color(0.752941, 0.27451, 0.227451, 1))
+	else:
+		label.text = text
+		label.remove_theme_color_override("font_color")
+	return false
+
+func _format_left(ms: int) -> String:
+	var total := maxi(ms, 0) / 1000
+	var days := total / 86400
+	var hours := (total % 86400) / 3600
+	var minutes := (total % 3600) / 60
+	var seconds := total % 60
+	if days > 0:
+		return "剩 %d 天 %d 小时" % [days, hours]
+	if hours > 0:
+		return "剩 %d 小时 %02d 分" % [hours, minutes]
+	if minutes > 0:
+		return "剩 %d 分 %02d 秒" % [minutes, seconds]
+	return "剩 %d 秒" % seconds
 
 func _on_submit_pressed(order_id: String, button: Button) -> void:
 	button.disabled = true

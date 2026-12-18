@@ -284,7 +284,7 @@ autowrap_mode = 3
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
-vertical_scroll_mode = 3
+vertical_scroll_mode = 1
 
 [node name="NeighborList" type="VBoxContainer" parent="HUD/Root/NeighborPanel/Margin/VBox/Scroll"]
 unique_name_in_owner = true

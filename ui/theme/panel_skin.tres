@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=22 format=3]
+[gd_resource type="Theme" load_steps=26 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_button.png" id="1_bn"]
 [ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_button_hover.png" id="2_bh"]
@@ -170,6 +170,34 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
+[sub_resource type="StyleBoxFlat" id="SB_scroll_bg"]
+content_margin_left = 3.0
+content_margin_right = 3.0
+bg_color = Color(0.851, 0.78, 0.6, 0.45)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="SB_scroll_grab"]
+content_margin_left = 3.0
+content_margin_right = 3.0
+bg_color = Color(0.545, 0.353, 0.219, 0.9)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="SB_scroll_grab_h"]
+content_margin_left = 3.0
+content_margin_right = 3.0
+bg_color = Color(0.68, 0.47, 0.3, 1)
+
+[sub_resource type="StyleBoxFlat" id="SB_scroll_grab_p"]
+content_margin_left = 3.0
+content_margin_right = 3.0
+bg_color = Color(0.42, 0.27, 0.17, 1)
+
 [resource]
 default_font = SubResource("SF_reg")
 default_font_size = 15
@@ -238,3 +266,7 @@ RowTitle/base_type = &"Label"
 RowTitle/colors/font_color = Color(0.352941, 0.270588, 0.180392, 1)
 RowTitle/font_sizes/font_size = 15
 RowTitle/fonts/font = SubResource("SF_bold")
+VScrollBar/styles/grabber = SubResource("SB_scroll_grab")
+VScrollBar/styles/grabber_highlight = SubResource("SB_scroll_grab_h")
+VScrollBar/styles/grabber_pressed = SubResource("SB_scroll_grab_p")
+VScrollBar/styles/scroll = SubResource("SB_scroll_bg")

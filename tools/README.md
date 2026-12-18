@@ -1,5 +1,8 @@
 # 客户端 UI 冒烟回归
 
+> **引擎版本固定**：本脚本固定使用 **Godot 4.5.1-stable**（`4.5.1.stable.official.f62fdbde1`），与工程一致。
+> 平台/CI 侧不要自行升级 Godot（含 4.5.2、4.6+）；升级需单独评估并跑完回归，先改 `GODOT_VERSION` 再全量复验。
+
 测试同学按本文件跑即可，不需要再问客户端。入口只有一条命令：
 
 ```bash
@@ -74,6 +77,7 @@ PPSTORY_API_BASE_URL=http://<host>:8080 tools/ui_smoke.sh
 | `PPSTORY_GODOT_CACHE` | `~/.cache/ppstory-godot` | Godot 下载缓存目录 |
 | `PPSTORY_SMOKE_OUT` | `tools/out` | 输出目录 |
 | `PPSTORY_SMOKE_SHOTS` | `1` | 设 `0` 只跑断言不截图 |
+| `PPSTORY_GODOT_BIN` | 缓存里的 4.5.1 | **必须指向 4.5.1-stable**，版本不符会在报告首行提示引擎版本 |
 | `PPSTORY_SMOKE_TIMEOUT` | `300` | 整轮超时（秒） |
 | `PPSTORY_XVFB_DISPLAY` | `99` | 仅供调试，脚本实际用 `xvfb-run -a` 自动挑号 |
 
