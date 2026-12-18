@@ -23,6 +23,13 @@ type Config struct {
 	Social  Social  `json:"social"`
 	Theft   Theft   `json:"theft"`
 	Game    Game    `json:"game"`
+	Stage2  Stage2  `json:"stage2"`
+}
+
+// Stage2 阶段 2 独立配置文件位置。config_path 为空表示不启用阶段 2 接口。
+// 阶段 2 配置本身由 internal/stage2 单独严格解析，不与 mvp 配置合并。
+type Stage2 struct {
+	ConfigPath string `json:"config_path"`
 }
 
 // Theft 偷菜兜底配置：低 DAU 时用 NPC 农场保证玩家一进游戏就有可偷对象。

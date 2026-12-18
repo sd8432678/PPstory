@@ -417,7 +417,7 @@ func (t *txn) CountStealsByVictim(ctx context.Context, victimID string, sinceMs 
 const accountColumns = `a.id, a.device_id, a.nickname, a.level, a.coins, a.exp, a.plot_count,
 	a.quest_step, a.quest_counters, a.flags, a.is_npc,
 	COALESCE(s.last_refill_point, a.last_refill_at) AS last_refill_point,
-	a.last_login_at, a.created_at, a.updated_at`
+	a.last_login_at, a.created_at, a.updated_at, a.tribe_id`
 
 func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*domain.Account, error) {
 	query := `SELECT ` + accountColumns + ` FROM accounts a
@@ -429,7 +429,7 @@ func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*d
 	var counters []byte
 	err := tx.QueryRowContext(ctx, query, id).Scan(
 		&a.ID, &a.DeviceID, &a.Nickname, &a.Level, &a.Coins, &a.Exp, &a.PlotCount,
-		&a.QuestStep, &counters, &a.Flags, &a.IsNPC, &a.LastRefillPoint, &a.LastLoginAt, &a.CreatedAt, &a.UpdatedAt)
+		&a.QuestStep, &counters, &a.Flags, &a.IsNPC, &a.LastRefillPoint, &a.LastLoginAt, &a.CreatedAt, &a.UpdatedAt, &a.TribeID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, store.ErrNotFound
 	}
@@ -692,15 +692,15 @@ func saveAccount(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
 	}
 	_, err := tx.ExecContext(ctx,
 		`INSERT INTO accounts (id, device_id, nickname, level, coins, exp, plot_count, quest_step, quest_counters,
-		                       flags, is_npc, last_refill_at, last_login_at, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		                       flags, is_npc, last_refill_at, last_login_at, created_at, updated_at, tribe_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, 0))
 		 ON DUPLICATE KEY UPDATE nickname = VALUES(nickname), level = VALUES(level), coins = VALUES(coins),
 		   exp = VALUES(exp), plot_count = VALUES(plot_count), quest_step = VALUES(quest_step),
 		   quest_counters = VALUES(quest_counters), flags = VALUES(flags), is_npc = VALUES(is_npc),
 		   last_refill_at = VALUES(last_refill_at), last_login_at = VALUES(last_login_at),
-		   updated_at = VALUES(updated_at)`,
+		   updated_at = VALUES(updated_at), tribe_id = VALUES(tribe_id)`,
 		a.ID, a.DeviceID, a.Nickname, a.Level, a.Coins, a.Exp, a.PlotCount, a.QuestStep, counters,
-		a.Flags, a.IsNPC, a.LastRefillPoint, a.LastLoginAt, a.CreatedAt, a.UpdatedAt)
+		a.Flags, a.IsNPC, a.LastRefillPoint, a.LastLoginAt, a.CreatedAt, a.UpdatedAt, a.TribeID)
 	if err != nil {
 		return fmt.Errorf("mysql: 保存账号失败: %w", err)
 	}

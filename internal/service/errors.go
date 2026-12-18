@@ -66,6 +66,11 @@ func Internal(err error) *Error {
 	return &Error{Code: protocol.CodeInternal, Status: http.StatusInternalServerError, Msg: "服务暂时不可用，请稍后重试"}
 }
 
+// TribeError 阶段 2 部落业务错误。
+func TribeError(code int, format string, args ...any) *Error {
+	return newError(code, http.StatusOK, format, args...)
+}
+
 // AsError 将任意错误归一为业务错误，未知错误统一收敛为内部错误。
 func AsError(err error) *Error {
 	var e *Error

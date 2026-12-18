@@ -17,6 +17,7 @@ type Deps struct {
 	Farm             *service.FarmService
 	Orders           *service.OrderService
 	Shop             *service.ShopService
+	Tribe            *service.TribeService
 	Catalog          *game.Catalog
 	Game             config.Game
 	OrderCfg         config.Orders
@@ -36,6 +37,7 @@ func NewRouter(d Deps) http.Handler {
 		farm:     d.Farm,
 		orderSvc: d.Orders,
 		shopSvc:  d.Shop,
+		tribeSvc: d.Tribe,
 		catalog:  d.Catalog,
 		gameCfg: gameRules{
 			StealCooldownSeconds: d.Game.StealCooldownSeconds,
@@ -98,6 +100,27 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("POST /api/v1/farm/plots/{index}/harvest", idemAuth(a.harvest))
 	mux.Handle("POST /api/v1/farms/{account_id}/steal", idemAuth(a.steal))
 	mux.Handle("POST /api/v1/orders/{id}/complete", idemAuth(a.completeOrder))
+
+	if d.Tribe != nil {
+		// 阶段 2 A 批：部落 CRUD、每日次数、周订单、仓库。
+		mux.Handle("GET /api/v1/tribe", auth(a.tribeOverview))
+		mux.Handle("GET /api/v1/tribes", auth(a.tribeList))
+		mux.Handle("GET /api/v1/tribe/members", auth(a.tribeMembers))
+		mux.Handle("GET /api/v1/tribe/aid", auth(a.tribeAid))
+		mux.Handle("GET /api/v1/tribe/orders", auth(a.tribeOrders))
+		mux.Handle("GET /api/v1/tribe/warehouse", auth(a.tribeWarehouse))
+		mux.Handle("GET /api/v1/tribe/warehouse/logs", auth(a.tribeWarehouseLogs))
+
+		mux.Handle("POST /api/v1/tribe/create", idemAuth(a.tribeCreate))
+		mux.Handle("POST /api/v1/tribes/{id}/join", idemAuth(a.tribeJoin))
+		mux.Handle("POST /api/v1/tribe/leave", idemAuth(a.tribeLeave))
+		mux.Handle("POST /api/v1/tribe/disband", idemAuth(a.tribeDisband))
+		mux.Handle("POST /api/v1/tribe/transfer", idemAuth(a.tribeTransfer))
+		mux.Handle("POST /api/v1/tribe/kick", idemAuth(a.tribeKick))
+		mux.Handle("POST /api/v1/tribe/orders/{id}/deliver", idemAuth(a.tribeDeliver))
+		mux.Handle("POST /api/v1/tribe/warehouse/deposit", idemAuth(a.tribeDeposit))
+		mux.Handle("POST /api/v1/tribe/warehouse/withdraw", idemAuth(a.tribeWithdraw))
+	}
 
 	if d.WebSocketHandler != nil {
 		mux.Handle("GET /ws", d.WebSocketHandler)

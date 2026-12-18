@@ -21,6 +21,7 @@ import (
 	"github.com/ppstory/server/internal/game"
 	"github.com/ppstory/server/internal/platform/idgen"
 	"github.com/ppstory/server/internal/service"
+	"github.com/ppstory/server/internal/stage2"
 	"github.com/ppstory/server/internal/store"
 	"github.com/ppstory/server/internal/store/memory"
 	mysqlstore "github.com/ppstory/server/internal/store/mysql"
@@ -155,11 +156,24 @@ func run(configPath string, logger *slog.Logger) error {
 	}
 
 	hub := ws.NewHub(logger, cfg.HTTP.WebSocketPushQueueSize, cfg.HTTP.AllowedOrigins, presence, instanceID)
+	// 阶段 2：独立配置文件，缺文件或版本不符直接启动失败（配置与二进制成对发布）。
+	var tribeSvc *service.TribeService
+	if cfg.Stage2.ConfigPath != "" {
+		s2cfg, err := stage2.Load(cfg.Stage2.ConfigPath)
+		if err != nil {
+			return err
+		}
+		tribeSvc = service.NewTribeService(st, catalog, s2cfg, refreshLoc)
+		logger.Info("阶段 2 配置已加载", "path", cfg.Stage2.ConfigPath, "version", s2cfg.Version,
+			"create_min_level", s2cfg.Unlock.CreateMinLevel, "orders_per_week", s2cfg.TribeOrders.PerWeek)
+	}
+
 	router := httpapi.NewRouter(httpapi.Deps{
 		Auth:             authSvc,
 		Farm:             farmSvc,
 		Orders:           orderSvc,
 		Shop:             service.NewShopService(st, catalog, bus, cfg.Game.Levels),
+		Tribe:            tribeSvc,
 		Catalog:          catalog,
 		Game:             cfg.Game,
 		OrderCfg:         cfg.Orders,

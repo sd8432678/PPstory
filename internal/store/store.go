@@ -14,6 +14,11 @@ var (
 	ErrNotFound      = errors.New("store: 记录不存在")
 	ErrAlreadyExists = errors.New("store: 记录已存在")
 	ErrConflict      = errors.New("store: 并发冲突")
+	// 阶段 2 部落错误：用于映射到 2120/2126/2127 等业务码。
+	ErrTribeShareLimit    = errors.New("store: 超过个人交付份额上限或贡献人数不足")
+	ErrTribeCapacity      = errors.New("store: 部落仓库容量不足")
+	ErrTribeForbiddenItem = errors.New("store: 禁止存入该物品")
+	ErrTribeItemMissing   = errors.New("store: 物品不足")
 )
 
 // Tx 表示一次事务内的读写视图。
@@ -32,7 +37,8 @@ type Tx interface {
 
 // Store 账号聚合与偷菜流水的持久化接口。
 type Store interface {
-	// GetOrCreateAccount 按设备号查找或创建账号，initFn 仅在新建时执行且与创建同事务。
+	TribeStore
+	// GetOrCreateAccount 按 device_id 查找或创建账号，initFn 仅在新建时执行且与创建同事务。
 	GetOrCreateAccount(ctx context.Context, deviceID, nickname string, initFn func(*domain.Account) error) (*domain.Account, bool, error)
 	GetAccount(ctx context.Context, id string) (*domain.Account, error)
 	// ListNeighborCandidates 返回通过硬过滤的邻居候选（含可偷价值与新鲜度所需数据）。
@@ -42,4 +48,45 @@ type Store interface {
 	ListStealsByVictim(ctx context.Context, victimID string, limit int) ([]domain.StealRecord, error)
 	ListStealsByThief(ctx context.Context, thiefID string, limit int) ([]domain.StealRecord, error)
 	Close() error
+}
+
+// TribeStore 阶段 2 部落数据访问。写操作在仓储内保证单事务原子性
+// （尤其是 tribe_aid_daily 的校验→扣减→结算、订单交付与仓库存取）。
+type TribeStore interface {
+	CreateTribe(ctx context.Context, t *domain.Tribe, leaderName string, costCoins int64, nowMs int64) error
+	GetTribe(ctx context.Context, id int64) (*domain.Tribe, error)
+	GetTribeByName(ctx context.Context, name string) (*domain.Tribe, error)
+	ListTribes(ctx context.Context, keyword string, limit int) ([]domain.Tribe, error)
+	SaveTribe(ctx context.Context, t *domain.Tribe) error
+
+	AddTribeMember(ctx context.Context, m *domain.TribeMember, nowMs int64) error
+	RemoveTribeMember(ctx context.Context, tribeID int64, accountID string) error
+	GetTribeMember(ctx context.Context, tribeID int64, accountID string) (*domain.TribeMember, error)
+	ListTribeMembers(ctx context.Context, tribeID int64) ([]domain.TribeMember, error)
+	SetAccountTribe(ctx context.Context, accountID string, tribeID int64, nowMs int64) error
+	TransferTribeLeader(ctx context.Context, tribeID int64, newLeaderID, oldLeaderID string, nowMs int64) error
+	DisbandTribe(ctx context.Context, tribeID int64, nowMs int64) error
+
+	SetTribeCooldown(ctx context.Context, accountID, scope string, untilMs int64) error
+	GetTribeCooldown(ctx context.Context, accountID string) (*domain.TribeCooldown, error)
+
+	// GetTribeDaily 读取当日互助余额（不存在则返回零值）。
+	GetTribeDaily(ctx context.Context, tribeID int64, accountID string, dayStartAt int64) (*domain.TribeAidDaily, error)
+	// ConsumeTribeAid 在单事务内完成“读余额→校验上限→扣减→写流水”。
+	// action 取 harvest / water / guard；limit 为配置上限，xp/xpCap 用于互助 XP。
+	ConsumeTribeAid(ctx context.Context, tribeID int64, accountID string, dayStartAt int64, action string, limit, xp, xpCap int, nowMs int64) (*domain.TribeAidDaily, error)
+
+	// EnsureTribeOrders 按 (tribe_id, week_start_at, slot_index) 幂等写入本周订单。
+	EnsureTribeOrders(ctx context.Context, orders []domain.TribeOrder) error
+	ListTribeOrders(ctx context.Context, tribeID int64, weekStartAt int64) ([]domain.TribeOrder, error)
+	GetTribeOrder(ctx context.Context, orderID string) (*domain.TribeOrder, error)
+	// DeliverTribeOrder 在单事务内完成：校验数量与个人份额上限→扣背包→累加交付→
+	// 满额时校验贡献人数并结算发奖。返回更新后的订单与（若结算）分配明细。
+	DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRequest) (*domain.TribeOrder, []domain.TribeOrderSettlement, error)
+	// RefundTribeDeliveries 成员退出/被踢时，把其在未结算订单里的交付原路退回。
+	RefundTribeDeliveries(ctx context.Context, tribeID int64, accountID string, nowMs int64) error
+
+	TribeWarehouse(ctx context.Context, tribeID int64) ([]domain.TribeWarehouseItem, int64, error)
+	TribeWarehouseOp(ctx context.Context, tribeID int64, accountID, memberName, action, itemID string, qty, capacity int64, logID string, nowMs int64) (*domain.TribeWarehouseResult, error)
+	TribeWarehouseLogs(ctx context.Context, tribeID int64, limit int, beforeID string) ([]domain.TribeWarehouseLog, error)
 }
