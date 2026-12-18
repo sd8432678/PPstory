@@ -521,6 +521,7 @@ text_overrun_behavior = 3
 
 [node name="AidBuffLabel" type="Label" parent="HUD/Root/StatusBar/Margin/HBox"]
 unique_name_in_owner = true
+visible = false
 custom_minimum_size = Vector2(112, 0)
 layout_mode = 2
 mouse_filter = 1

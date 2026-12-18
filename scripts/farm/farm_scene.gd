@@ -232,6 +232,7 @@ func _apply_farm(farm: Dictionary) -> void:
 	else:
 		_aid_buff_label.text = ""
 		_aid_buff_label.tooltip_text = ""
+		_aid_buff_label.visible = false
 
 ## /catalog 只需拉一次：等级表、物品类型、产物单价（展示用）
 func _ensure_catalog() -> void:
@@ -852,14 +853,17 @@ func _update_farm_buffs() -> void:
 	if active:
 		var chance := int(round(float(guard.get("steal_block_chance", 0.5)) * 100.0))
 		if _mode == Mode.NEIGHBOR:
+			_guard_buff_label.custom_minimum_size = Vector2(202, 0)
 			_guard_buff_label.text = "对方守夜中 %s · %d%%拦截" % [_format_hms(left_ms), chance]
 			_guard_buff_label.tooltip_text = "对方农场守夜保护中：每次偷窃独立 %d%% 概率拦截" % chance
 		else:
+			_guard_buff_label.custom_minimum_size = Vector2(184, 0)
 			_guard_buff_label.text = "守夜中 %s · %d%%拦截" % [_format_hms(left_ms), chance]
 			_guard_buff_label.tooltip_text = "守夜保护中：每次被偷独立 %d%% 概率拦截" % chance
 		_guard_buff_label.add_theme_color_override("font_color", Stage2Ui.GREEN)
 		_guard_buff_label.visible = true
 	elif _mode == Mode.NEIGHBOR:
+		_guard_buff_label.custom_minimum_size = Vector2(202, 0)
 		_guard_buff_label.text = "对方未守夜"
 		_guard_buff_label.tooltip_text = ""
 		_guard_buff_label.add_theme_color_override("font_color", Stage2Ui.MUTED)
@@ -888,6 +892,7 @@ func _refresh_aid_records() -> void:
 	if not bool(result.get("ok", false)):
 		_aid_buff_label.text = ""
 		_aid_buff_label.tooltip_text = ""
+		_aid_buff_label.visible = false
 		return
 	var data: Dictionary = result.get("data", {}) if typeof(result.get("data", {})) == TYPE_DICTIONARY else {}
 	var items_any: Variant = data.get("items", [])
@@ -895,6 +900,7 @@ func _refresh_aid_records() -> void:
 	if items.is_empty():
 		_aid_buff_label.text = "被帮助 暂无"
 		_aid_buff_label.tooltip_text = "暂无被帮收/帮浇记录"
+		_aid_buff_label.visible = true
 		return
 	var harvest_count := 0
 	var water_count := 0
@@ -927,3 +933,4 @@ func _refresh_aid_records() -> void:
 	else:
 		_aid_buff_label.text = "被帮助 %d 条" % items.size()
 	_aid_buff_label.tooltip_text = "\n".join(lines.slice(0, mini(lines.size(), 8)))
+	_aid_buff_label.visible = true
