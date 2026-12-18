@@ -85,14 +85,10 @@
     "used": 10,
     "resets_at": 1797624000000
   },
-  "not_verified": [
-    {
-      "item": "blocked=true 也消耗次数",
-      "reason": "被清理后 staging 无 Lv3 部落与守夜目标，无法构造 blocked；需临时补一组守夜农场"
-    },
-    {
-      "item": "同部落偷菜 2124 不消耗",
-      "reason": "新号 Lv1 无法加入部落（需 Lv3），需临时把两个账号放入同一部落"
-    }
-  ]
+  "not_verified": [],
+  "supplement": {
+    "file": "tests/api/reports/steal-blocked-2124-ff736ce.json",
+    "blocked": "plot2 blocked=true，used=3/remaining=7，loot=null",
+    "same_tribe": "2124，M used=0/remaining=10"
+  }
 }
