@@ -1,6 +1,6 @@
 {
-  "version": "0.2.1",
-  "description": "阶段 2（部落互助）数值配置。与 stage3_config.json 同构；阶段 1 不读取本文件，本文件不覆盖 mvp_config.json 0.5.2 的任何字段。0.2.0 按服务端评审改了守夜语义与订单份额命名。",
+  "version": "0.2.2",
+  "description": "阶段 2（部落互助）数值配置。与 stage3_config.json 同构；阶段 1 不读取本文件，本文件不覆盖 mvp_config.json 0.5.2 的任何字段。0.2.2 帮收红利改为 max(1, floor(产量×10%))，并调整 TP 来源。",
   "timeUnit": "second",
   "currencyUnit": "coin",
   "unlock": {
@@ -73,11 +73,11 @@
   },
   "contribution": {
     "sources": {
-      "harvestAid": 10,
+      "harvestAid": 15,
       "waterAid": 10,
       "guardAid": 15,
       "tribeOrderComplete": 100,
-      "memberDailyFirstLogin": 5
+      "memberDailyFirstLogin": 10
     },
     "formula": "TP 为部落累计值，只增不减；成员退出不扣 TP",
     "note": "5 人满活跃约 200 TP/天，Lv5 门槛 6000 对应约 30 天"
@@ -87,10 +87,11 @@
       "targetState": "mature_plot",
       "plotsPerAction": 1,
       "helperRewardRate": 0.1,
+      "helperRewardMinQty": 1,
       "ownerLossRate": 0.0,
       "xp": 4,
       "singleCooldownSeconds": 0,
-      "note": "帮助者按该地块本次产量的 10% 取整拿作物，主人全额收，不扣任何东西"
+      "note": "帮助者按该地块本次产量的 10% 向下取整拿作物，最低 1 个；主人全额收，不扣任何东西"
     },
     "water": {
       "targetState": "growing_plot",

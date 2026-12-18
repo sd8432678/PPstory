@@ -33,7 +33,7 @@ const AID_TARGET_INVALID := 2113
 const AID_PLOT_STATE_INVALID := 2114
 const AID_PLOT_ALREADY_WATERED := 2115
 
-# 阶段 2 新增：部落订单（v2 定稿：2118 废弃不复用；帮收产量过低用 2114）
+# 阶段 2 新增：部落订单（v2 定稿：2118 废弃不复用；0.2.2 起 2114 表示目标地块当前不可帮收）
 const ORDER_DELIVERY_BELOW_MIN := 2116
 const ORDER_DELIVERY_OVER_REMAINING := 2117
 const ORDER_CONTRIBUTOR_LIMIT := 2119
@@ -73,7 +73,7 @@ const ERROR_TEXT := {
 	2111: "部落成员不足 3 人，互助尚未激活",
 	2112: "今日该类互助次数已用完",
 	2113: "互助目标无效：仅可帮助同部落的其他成员",
-	2114: "该地块当前状态不支持此互助，或产量过低无法帮收",
+	2114: "这块地现在不能帮收",
 	2115: "该地块今日已被浇水",
 	2116: "单次交付量低于下限（至少交付总需求的 20% 与剩余需求中的较小值）",
 	2117: "交付量超过剩余需求",

@@ -172,7 +172,7 @@ func _make_target_card(target: Dictionary, daily: Dictionary, active: bool) -> P
 				h_btn.text = "今日已帮收"
 				h_btn.disabled = true
 			elif preview_qty <= 0:
-				h_btn.text = "产量过低"
+				h_btn.text = "当前不可帮收"
 				h_btn.disabled = true
 			elif harvest_limit <= 0 or harvest_used >= harvest_limit:
 				h_btn.text = "今日帮收已用完"

@@ -37,11 +37,11 @@ const LEVEL_TABLE := [
 ]
 
 const CONTRIBUTION_SOURCES := {
-	"harvest_aid": 10,
+	"harvest_aid": 15,
 	"water_aid": 10,
 	"guard_aid": 15,
 	"tribe_order_complete": 100,
-	"member_daily_first_login": 5,
+	"member_daily_first_login": 10,
 }
 
 static var _ready := false
@@ -316,13 +316,13 @@ static func aid_harvest(target_account_id: String, plot_index: int) -> Dictionar
 	var crop_name := str(plot.get("crop_name", crop_id))
 	# v2 定稿：接口不下发 yield_total，只下发服务端算好的 reward_preview_qty
 	var qty := int(plot.get("reward_preview_qty", 0))
-	# 帮收红利为 0 时不消耗次数、不结算，直接返回 2114（2118 已废弃不复用）
+	# 0.2.2 起红利下限 1，2114 表示目标地块当前不可帮收（2118 已废弃不复用）
 	if qty <= 0:
-		return _err(Stage2Codes.AID_PLOT_STATE_INVALID, "该地块产量过低，无法帮收")
+		return _err(Stage2Codes.AID_PLOT_STATE_INVALID, "这块地现在不能帮收")
 	plot["harvested_today"] = true
 	_daily["harvest"]["used"] = int(_daily["harvest"]["used"]) + 1
 	_add_inventory(crop_id, crop_name, qty)
-	var tp_added := int(CONTRIBUTION_SOURCES.get("harvest_aid", 10))
+	var tp_added := int(CONTRIBUTION_SOURCES.get("harvest_aid", 15))
 	_add_tp(tp_added)
 	var xp_granted := _grant_xp(4)
 	var message := "帮收成功：获得 %s ×%d（+%d TP，+%d 经验）" % [crop_name, qty, tp_added, xp_granted]
