@@ -83,7 +83,7 @@ var _selected := Vector2i(-1, -1)
 var _stage_key: String = ""     # 作物帧签名，避免每帧重建
 
 func _ready() -> void:
-	_place_barn()
+	place_barn()
 	highlight.visible = false
 
 ## 用 Protocol.farm() 的结果渲染（整块替换：先清空旧覆盖层，避免重复刷新叠加）
@@ -159,30 +159,23 @@ func set_barn_level(level: int) -> void:
 		var tex := load(path)
 		if tex != null:
 			$Barn.texture = tex
-	_place_barn()
+	place_barn()
 
-## 3×2 占地的南顶点贴在农田包围盒右上角外侧，图片按 bottom_center 对齐
-func _place_barn() -> void:
-	var barn := get_node_or_null("Barn")
+## 紧贴农田包围盒右上角外侧：屏幕坐标算完再换回本地，保证整只谷仓可见且不压地块
+func place_barn() -> void:
+	var barn := get_node_or_null("Barn") as Sprite2D
 	if barn == null or barn.texture == null:
 		return
 	var rect := content_rect()
 	if rect.size.x <= 0.0:
 		return
-	var display := BARN_SIZE * BARN_SCALE
-	# 锚点＝包围盒右上角外侧，再按其 bottom_center 摆图
-	var anchor := Vector2(rect.end.x + 60.0, rect.position.y + 150.0)
-	(barn as Node2D).position = anchor + Vector2(-display.x * 0.5, -display.y)
-	# 屏幕内收：整只谷仓不出屏、不被顶部 HUD 压住
 	var xf := get_viewport().get_canvas_transform()
 	var zoom := xf.get_scale()
-	var top_left: Vector2 = xf * (barn as Node2D).position
-	var bottom_right: Vector2 = xf * ((barn as Node2D).position + display)
-	if top_left.y < 128.0:
-		(barn as Node2D).position.y += (128.0 - top_left.y) / zoom.y
-		bottom_right.y = 128.0 + display.y * zoom.y
-	if bottom_right.x > 1272.0:
-		(barn as Node2D).position.x -= (bottom_right.x - 1272.0) / zoom.x
+	var screen_rect := Rect2(xf * rect.position, rect.size * zoom)
+	var target := Vector2(screen_rect.end.x + 20.0, maxf(screen_rect.position.y, 128.0))
+	var max_x := 1272.0 - BARN_SIZE.x * BARN_SCALE * zoom.x
+	target.x = minf(target.x, max_x)
+	barn.global_position = xf.affine_inverse() * target
 
 func content_rect() -> Rect2:
 	var tile_size := Vector2(soil.tile_set.tile_size) if soil.tile_set != null else Vector2(144, 84)

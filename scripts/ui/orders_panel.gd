@@ -21,6 +21,12 @@ var _refresh_seq: int = 0
 var _rows: Array = []
 var _tick_left: float = 0.0
 var _expired_refresh_pending: bool = false
+## 服务端过期后会直接从 /orders 删除，客户端留一份本地记忆，保证「已过期」分组可见
+var _known_open: Dictionary = {}
+var _expired_memory: Array = []
+var _delivered_ids: Dictionary = {}
+var _poll_left: float = 30.0
+var _poll_busy: bool = false
 
 func _ready() -> void:
 	%RefreshBtn.pressed.connect(refresh)
@@ -36,6 +42,9 @@ func _process(delta: float) -> void:
 		return
 	_tick_left = 1.0
 	_tick_countdowns()
+	_poll_left -= 1.0
+	if _poll_left <= 0.0 and not _poll_busy:
+		_poll()
 
 ## 立即清空，避免多次刷新（手动 / 交付 / 推送）在同一帧残留旧行
 func _clear_list() -> void:
@@ -59,10 +68,8 @@ func refresh() -> void:
 		return
 
 	var orders := Protocol.orders(result.get("data", {}))
+	_remember_disappeared(orders)
 	_clear_list()
-	if orders.is_empty():
-		_status.text = "暂无订单"
-		return
 
 	var deliver: Array = []
 	var pending: Array = []
@@ -84,6 +91,21 @@ func refresh() -> void:
 			deliver.append(order)
 		else:
 			pending.append(order)
+
+	# 服务端已删除的过期订单补进「已过期」
+	for old_any in _expired_memory:
+		var old: Dictionary = old_any
+		var dup := false
+		for item_any in expired:
+			if str((item_any as Dictionary).get("id", "")) == str(old.get("id", "")):
+				dup = true
+				break
+		if not dup:
+			expired.append(old)
+
+	if deliver.is_empty() and pending.is_empty() and expired.is_empty() and done.is_empty():
+		_status.text = "暂无订单"
+		return
 
 	var summary := "可交 %d · 筹备 %d" % [deliver.size(), pending.size()]
 	if soon > 0:
@@ -246,7 +268,45 @@ func _format_left(ms: int) -> String:
 		return "剩 %d 分 %02d 秒" % [minutes, seconds]
 	return "剩 %d 秒" % seconds
 
+## 记录上一轮还在、这一轮消失的进行中订单（服务端到期删除），并清掉已交付的
+func _remember_disappeared(orders: Array) -> void:
+	var current: Dictionary = {}
+	for order_any in orders:
+		var order: Dictionary = order_any
+		if str(order.get("status", "")) == "open":
+			current[str(order.get("id", ""))] = order
+	for order_id in _known_open.keys():
+		if current.has(order_id) or _delivered_ids.has(order_id):
+			continue
+		_expired_memory.append(_known_open[order_id])
+		if _expired_memory.size() > 5:
+			_expired_memory.pop_front()
+	_known_open = current
+
+## 面板打开时每 30 秒对一次服务端，接住刷新点补进来的新订单
+func _poll() -> void:
+	_poll_left = 30.0
+	_poll_busy = true
+	var result: Dictionary = await Net.fetch_orders()
+	_poll_busy = false
+	if not bool(result.get("ok", false)):
+		return
+	var ids: Dictionary = {}
+	for order_any in Protocol.orders(result.get("data", {})):
+		var order: Dictionary = order_any
+		if str(order.get("status", "")) == "open":
+			ids[str(order.get("id", ""))] = true
+	if ids.size() != _known_open.size() or not _same_ids(ids):
+		await refresh()
+
+func _same_ids(ids: Dictionary) -> bool:
+	for order_id in ids.keys():
+		if not _known_open.has(order_id):
+			return false
+	return true
+
 func _on_submit_pressed(order_id: String, button: Button) -> void:
+	_delivered_ids[order_id] = true
 	button.disabled = true
 	_status.text = "交付中…"
 	var result: Dictionary = await Net.complete_order(order_id)

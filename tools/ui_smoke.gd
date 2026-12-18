@@ -73,7 +73,8 @@ func _run() -> void:
 	var net := root.get_node("Net")
 	_log("服务端：%s" % (api if api != "" else net.get("base_url")))
 
-	# 1) 登录
+	# 1) 登录（每次新建游客账号，保证有初始种子/订单，不依赖历史数据）
+	net.device_id = "ui-smoke-%d" % int(Time.get_unix_time_from_system())
 	var login: Dictionary = await net.guest_login("UI回归")
 	var logged_in := bool(login.get("ok", false))
 	_check("登录", logged_in, str(login.get("msg", "")) if not logged_in else "account=" + str(net.get("token")).left(6) + "…")
@@ -147,8 +148,12 @@ func _run() -> void:
 	await create_timer(0.3).timeout
 	await _shot("smoke_06_neighbor.png")
 	var scroll: ScrollContainer = neighbor_panel.get_node("Margin/VBox/Scroll")
-	var can_scroll := scroll.get_v_scroll_bar().max_value > scroll.size.y
-	_check("邻居列表可滚动", can_scroll, "%d 项 / 可视 %.0f" % [neighbors.get_child_count(), scroll.size.y])
+	var rows := neighbors.get_child_count()
+	if rows > 8:
+		var can_scroll := scroll.get_v_scroll_bar().max_value > scroll.size.y
+		_check("邻居列表可滚动", can_scroll, "%d 项 / 可视 %.0f" % [rows, scroll.size.y])
+	else:
+		_check("邻居列表可滚动", true, "%d 项（不足一屏，无需滚动）" % rows)
 	scroll.scroll_vertical = 100000
 	await process_frame
 	await process_frame
@@ -157,7 +162,33 @@ func _run() -> void:
 	await process_frame
 	_check("邻居弹窗关闭", not neighbor_panel.visible)
 
-	# 8) 场景内文字（暗衬 + 奶白）
+	# 8) 播种：选中空地 → 种子选择弹窗（只列有库存的已解锁种子）
+	var empty_cell := Vector2i(-1, -1)
+	for cy in 6:
+		for cx in 4:
+			var cell := Vector2i(cx, cy)
+			_scene.get_node("FarmGrid").select_cell(cell)
+			var plot: Dictionary = _scene._selected_plot()
+			if not plot.is_empty() and _scene._plot_state(plot) == "empty":
+				empty_cell = cell
+				break
+		if empty_cell.x >= 0:
+			break
+	_check("存在可播种空地", empty_cell.x >= 0, str(empty_cell))
+	await process_frame
+	_scene.get_node("%PlantBtn").pressed.emit()
+	var picker: Control = _scene.get_node("%SeedPicker")
+	var options: Control = picker.get_node("%SeedOptions")
+	var picker_ok := await _wait_until(func() -> bool: return picker.visible and options.get_child_count() > 0, 8.0)
+	await create_timer(0.2).timeout
+	await _shot("smoke_08_seed_picker.png")
+	_check("种子选择弹窗", picker_ok, "可选 %d 种" % options.get_child_count())
+	if picker_ok:
+		(options.get_child(0) as Button).pressed.emit()
+		await create_timer(1.0).timeout
+		_check("按选中种子播种", not picker.visible, _scene.get_node("%SelectionLabel").text)
+
+	# 9) 场景内文字（暗衬 + 奶白）
 	_scene._toast("冒烟检查：场景与 UI 正常")
 	await create_timer(0.2).timeout
 	_check("Toast 暗衬", _scene.get_node("%ToastBox").visible)

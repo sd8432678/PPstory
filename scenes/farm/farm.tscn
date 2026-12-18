@@ -181,7 +181,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
 disabled = true
-text = "播种（小麦）"
+text = "播种"
 
 [node name="HarvestBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
 unique_name_in_owner = true
@@ -209,7 +209,69 @@ text = "返回我的农场"
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "选中空地 → 播种（小麦）；作物成熟后 → 收获"
+text = "选中空地 → 播种（先选种子）；作物成熟后 → 收获"
+
+[node name="SeedPicker" type="Panel" parent="HUD/Root"]
+unique_name_in_owner = true
+visible = false
+z_index = 2
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -200.0
+offset_right = 280.0
+offset_bottom = 200.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("9_panel_skin")
+theme_override_styles/panel = SubResource("SB_modal")
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/SeedPicker"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 112
+theme_override_constants/margin_top = 116
+theme_override_constants/margin_right = 112
+theme_override_constants/margin_bottom = 112
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Root/SeedPicker/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="HUD/Root/SeedPicker/Margin/VBox"]
+layout_mode = 2
+theme_type_variation = &"PanelTitle"
+text = "选择种子"
+
+[node name="SeedOptions" type="VBoxContainer" parent="HUD/Root/SeedPicker/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="Hint" type="Label" parent="HUD/Root/SeedPicker/Margin/VBox"]
+layout_mode = 2
+theme_type_variation = &"RowNote"
+theme_override_font_sizes/font_size = 12
+text = "只列出背包里有库存的种子"
+
+[node name="Buttons" type="HBoxContainer" parent="HUD/Root/SeedPicker/Margin/VBox"]
+layout_mode = 2
+alignment = 2
+
+[node name="SeedPickerCloseBtn" type="Button" parent="HUD/Root/SeedPicker/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 60)
+layout_mode = 2
+text = "取消"
 
 [node name="ToastBox" type="PanelContainer" parent="HUD/Root"]
 unique_name_in_owner = true
@@ -222,7 +284,7 @@ offset_left = 0.0
 offset_top = 152.0
 offset_right = 0.0
 offset_bottom = 200.0
-grow_horizontal = 3
+grow_horizontal = 2
 theme_override_styles/panel = SubResource("SB_toast")
 
 [node name="Toast" type="Label" parent="HUD/Root/ToastBox"]

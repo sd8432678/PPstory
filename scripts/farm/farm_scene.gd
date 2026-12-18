@@ -3,7 +3,6 @@ extends Node2D
 ## 协议字段解析在 Protocol，请求在 Net；本场景只做流程与表现。
 
 const LOGIN_SCENE := "res://scenes/login/login.tscn"
-const DEFAULT_CROP_ID := "wheat"
 const DEFAULT_CROP_NAME := "小麦"
 const TOAST_SECONDS := 2.5
 
@@ -19,6 +18,8 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _toast_box: PanelContainer = %ToastBox
 @onready var _toast_label: Label = %Toast
 @onready var _orders_panel: Control = %OrdersPanel
+@onready var _seed_picker: Control = %SeedPicker
+@onready var _seed_options_box: VBoxContainer = %SeedOptions
 @onready var _shop_panel: Control = %SeedShopPanel
 @onready var _inventory_panel: Control = %InventoryPanel
 @onready var _exp_bar: ProgressBar = %ExpBar
@@ -57,7 +58,9 @@ var _item_meta: Dictionary = {}  # item_id -> {name, type}
 var _sell_prices: Dictionary = {}# 产物 item_id -> 单价（仅展示）
 var _catalog_ready: bool = false
 var _newbie: Dictionary = {}     # 新手链视图（Protocol.newbie）
+var _plant_index: int = -1       # 待播种地块（种子选择弹窗用）
 var _order_watch_left: float = 60.0  # 订单 TTL 盯梢（面板没开也要能提示）
+var _barn_place_pending: bool = false
 var _order_watch_busy: bool = false
 var _expiring_notified: Dictionary = {}  # 已提示过的订单 id
 
@@ -77,6 +80,7 @@ func _ready() -> void:
 	%NeighborCloseBtn.pressed.connect(func() -> void: _neighbor_panel.visible = false)
 	%UnlockCloseBtn.pressed.connect(func() -> void: _unlock_panel.visible = false)
 	_unlock_confirm.pressed.connect(_on_unlock_confirm_pressed)
+	%SeedPickerCloseBtn.pressed.connect(func() -> void: _seed_picker.visible = false)
 	_plant_button.pressed.connect(_on_plant_pressed)
 	_harvest_button.pressed.connect(_on_harvest_pressed)
 	_steal_button.pressed.connect(_on_steal_pressed)
@@ -122,6 +126,9 @@ func _process(delta: float) -> void:
 		await _load_farm(_neighbor_id if _mode == Mode.NEIGHBOR else "")
 
 	_watch_order_expiry(delta)
+	if _barn_place_pending:
+		_barn_place_pending = false
+		_grid.place_barn()
 
 ## 把 ripe_at 已到的生长中地块切到 ripe（服务端状态由 ripe_at 推导）
 func _mark_ripened_plots() -> bool:
@@ -368,7 +375,7 @@ func _frame_grid() -> void:
 	var safe_top := 152.0
 	var safe_bottom := 172.0
 	var safe_left := 432.0 if _mode == Mode.MY_FARM else 40.0
-	# 右侧给谷仓留出完整可见的空间（谷仓不压地块、不出屏，见 farm_grid._place_barn）
+	# 右侧给谷仓留出完整可见的空间（谷仓不压地块、不出屏，见 farm_grid.place_barn）
 	var safe_right := 300.0
 	var available := Vector2(viewport_size.x - safe_left - safe_right - 20.0, viewport_size.y - safe_top - safe_bottom)
 	var zoom := clampf(minf(available.x / rect.size.x, available.y / rect.size.y), 0.5, 2.4)
@@ -376,6 +383,8 @@ func _frame_grid() -> void:
 	var shift := (viewport_size * 0.5 - safe_center) / zoom
 	_camera.zoom = Vector2.ONE * zoom
 	_camera.position = rect.get_center() + shift
+	# 相机变换要下一帧才生效，谷仓在 _process 里补摆一次（屏幕坐标定位）
+	_barn_place_pending = true
 
 # ---------------------------------------------------------------- 选中与解锁
 
@@ -471,6 +480,10 @@ func _refresh_neighbors() -> void:
 			continue
 		_neighbor_list.add_child(_make_neighbor_row(neighbor))
 		rows += 1
+	# 末尾留 10px 空白，保证最后一位能滚到按钮上方、不被「换一批」压住
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 10)
+	_neighbor_list.add_child(spacer)
 	_neighbor_status.text = "推荐 %d 位邻居 · 点击「去串门」查看对方农场" % rows if rows > 0 else "暂时没有其他玩家，稍后再来"
 
 func _make_neighbor_row(neighbor: Dictionary) -> Control:
@@ -509,13 +522,69 @@ func _on_back_pressed() -> void:
 	await _enter_my_farm()
 	_toast("已返回我的农场")
 
+## 播种：先按背包实际库存 + 已解锁种子弹选择框，再按选中的 cropId 发请求（不再写死小麦）
 func _on_plant_pressed() -> void:
 	var plot := _selected_plot()
 	if plot.is_empty() or not bool(plot.get("unlocked", true)) or _plot_state(plot) != "empty":
 		return
+	_plant_index = int(plot.get("index", 0))
+	_plant_button.disabled = true
+	var options: Array = await _seed_options()
+	if options.is_empty():
+		_plant_button.disabled = false
+		_toast("背包里没有可播种的种子，先去种子商店购买")
+		return
+	_show_seed_picker(options)
+
+## 可播种种子 = 服务端当前等级可买（已解锁）∩ 背包库存 > 0
+func _seed_options() -> Array:
+	var shop: Dictionary = await Net.fetch_seed_shop()
+	var inv: Dictionary = await Net.fetch_inventory()
+	if not bool(shop.get("ok", false)) or not bool(inv.get("ok", false)):
+		return []
+	var stock: Dictionary = {}
+	for item_any in Protocol.inventory(inv.get("data", {})):
+		var item: Dictionary = item_any
+		stock[str(item.get("item_id", ""))] = int(item.get("qty", 0))
+	var options: Array = []
+	for shop_any in Protocol.seed_shop(shop.get("data", {})).get("items", []):
+		var seed: Dictionary = shop_any
+		var seed_item_id := str(seed.get("seed_item_id", ""))
+		var qty := int(stock.get(seed_item_id, 0))
+		if qty <= 0:
+			continue
+		options.append({
+			"crop_id": str(seed.get("crop_id", "")),
+			"crop_name": str(seed.get("crop_name", seed.get("seed_name", "种子"))),
+			"qty": qty,
+		})
+	return options
+
+func _show_seed_picker(options: Array) -> void:
+	for child in _seed_options_box.get_children():
+		_seed_options_box.remove_child(child)
+		child.queue_free()
+	var first: Button = null
+	for option_any in options:
+		var option: Dictionary = option_any
+		var button := Button.new()
+		button.text = "%s ×%d" % [str(option.get("crop_name", "作物")), int(option.get("qty", 0))]
+		button.custom_minimum_size = Vector2(0, 56)
+		button.pressed.connect(_on_seed_chosen.bind(str(option.get("crop_id", "")), str(option.get("crop_name", "作物"))))
+		_seed_options_box.add_child(button)
+		if first == null:
+			first = button
+	_seed_picker.visible = true
+	if first != null:
+		first.grab_focus()
+
+func _on_seed_chosen(crop_id: String, crop_name: String) -> void:
+	_seed_picker.visible = false
+	if _plant_index < 0:
+		return
 	_set_busy(true)
-	var result: Dictionary = await Net.plant(int(plot.get("index", 0)), DEFAULT_CROP_ID)
-	await _handle_write_result(result, "已在地块 #%d 播种 %s" % [int(plot.get("index", 0)) + 1, DEFAULT_CROP_NAME])
+	var result: Dictionary = await Net.plant(_plant_index, crop_id)
+	await _handle_write_result(result, "已在地块 #%d 播种 %s" % [_plant_index + 1, crop_name])
 
 func _on_harvest_pressed() -> void:
 	var plot := _selected_plot()
@@ -679,7 +748,7 @@ func _update_action_bar() -> void:
 	elif locked:
 		_hint_label.text = "锁定地块：点击可查看解锁条件并购买"
 	else:
-		_hint_label.text = "选中空地 → 播种（%s）；作物成熟后 → 收获" % DEFAULT_CROP_NAME
+		_hint_label.text = "选中空地 → 播种（先选种子）；作物成熟后 → 收获"
 
 func _gained_text(result: Dictionary) -> String:
 	var data: Dictionary = result.get("data", {})
