@@ -8,7 +8,6 @@ import (
 
 	"github.com/ppstory/server/internal/cache"
 	"github.com/ppstory/server/internal/domain"
-	"github.com/ppstory/server/internal/game"
 	"github.com/ppstory/server/internal/platform/idgen"
 	"github.com/ppstory/server/internal/store"
 )
@@ -92,20 +91,10 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 			syncLevel(s.defaults.Levels, a)
 			starterXP = s.defaults.StarterXP
 		}
-		// 第 1 槽固定新手首单（小麦 ×12，不刷新），其余按等级随机。
-		created := 0
-		if first, ok, fErr := s.orders.NewFirstOrder(a.ID, now); fErr != nil {
-			return fmt.Errorf("初始化新手首单失败: %w", fErr)
-		} else if ok {
-			a.Orders = append(a.Orders, first)
-			created++
-		}
-		for ; created < s.orders.OpenCount(); created++ {
-			order, oErr := s.orders.NewOrder(a.ID, a.Level, now)
-			if oErr != nil {
-				return fmt.Errorf("初始化订单失败: %w", oErr)
-			}
-			a.Orders = append(a.Orders, order)
+		// 第 1 槽固定新手首单（小麦 ×12，不刷新），其余按等级随机补齐。
+		a.LastLoginAt = now.Unix()
+		if err := s.orders.InitAccount(a, now); err != nil {
+			return err
 		}
 		return nil
 	})
@@ -113,21 +102,19 @@ func (s *AuthService) Login(ctx context.Context, deviceID, nickname string) (*do
 		return nil, "", 0, false, 0, err
 	}
 
-	// 等级表调整后老账号可能停留在旧等级上，登录时按累计 XP 校正并落库。
-	if len(s.defaults.Levels) > 0 {
-		if want := game.LevelForExp(s.defaults.Levels, acct.Exp); want != acct.Level {
-			if err := s.store.Update(ctx, func(tx store.Tx) error {
-				a, err := tx.Account(ctx, acct.ID)
-				if err != nil {
-					return err
-				}
-				syncLevel(s.defaults.Levels, a)
-				return nil
-			}); err != nil {
-				return nil, "", 0, false, 0, fmt.Errorf("校正等级失败: %w", err)
-			}
-			acct.Level = want
+	// 登录即刷新 last_login_at（邻居推荐活跃度的服务端权威来源），同时按累计 XP 校正等级。
+	if err := s.store.Update(ctx, func(tx store.Tx) error {
+		a, err := tx.Account(ctx, acct.ID)
+		if err != nil {
+			return err
 		}
+		a.LastLoginAt = now.Unix()
+		syncLevel(s.defaults.Levels, a)
+		acct.Level = a.Level
+		acct.LastLoginAt = a.LastLoginAt
+		return nil
+	}); err != nil {
+		return nil, "", 0, false, 0, fmt.Errorf("更新登录时间失败: %w", err)
 	}
 
 	token := idgen.Token()

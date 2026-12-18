@@ -24,6 +24,8 @@ type Tx interface {
 	// StealExists 判断某个小偷是否已经偷过这一茬，用于防重复结算。
 	StealExists(ctx context.Context, thiefID, cycleKey string) (bool, error)
 	AddStealRecord(ctx context.Context, rec *domain.StealRecord) error
+	// TouchNeighborPair 记录“某玩家上次偷某目标”的时间，供邻居推荐新鲜度因子使用。
+	TouchNeighborPair(ctx context.Context, playerID, targetID string, at int64) error
 }
 
 // Store 账号聚合与偷菜流水的持久化接口。
@@ -31,7 +33,8 @@ type Store interface {
 	// GetOrCreateAccount 按设备号查找或创建账号，initFn 仅在新建时执行且与创建同事务。
 	GetOrCreateAccount(ctx context.Context, deviceID, nickname string, initFn func(*domain.Account) error) (*domain.Account, bool, error)
 	GetAccount(ctx context.Context, id string) (*domain.Account, error)
-	ListAccounts(ctx context.Context, excludeID string, limit int) ([]domain.PlayerSummary, error)
+	// ListNeighborCandidates 返回通过硬过滤的邻居候选（含可偷价值与新鲜度所需数据）。
+	ListNeighborCandidates(ctx context.Context, viewerID string, f domain.NeighborFilter, limit int) ([]domain.NeighborCandidate, error)
 	// Update 在单个事务内完成多账号结算。
 	Update(ctx context.Context, fn func(tx Tx) error) error
 	ListStealsByVictim(ctx context.Context, victimID string, limit int) ([]domain.StealRecord, error)

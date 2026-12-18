@@ -8,70 +8,62 @@ import (
 
 // 策划自测值：土豆 Lv4 订单 Q=11 → 563 币 / 66 XP。
 func TestOrderQtyAndRewardMatchDesign(t *testing.T) {
-	potato := domain.CropDef{
-		ID: "potato", UnlockLevel: 4, OrderQtyMin: 11, OrderQtyMax: 22,
-		SellPrice: 32, Exp: 10,
-	}
-	if got := OrderQty(potato, 4, 0.12); got != 11 {
+	potato := domain.CropDef{ID: "potato", UnlockLevel: 4, SellPrice: 32, Exp: 10}
+	potatoBase := domain.OrderBaseQty{CropID: "potato", Qty: 8, OrderQtyMin: 11, OrderQtyMax: 22}
+	if got := OrderQtyAt(potatoBase, 4, 0.12); got != 11 {
 		t.Fatalf("土豆 Lv4 下单量应为 11，实际 %d", got)
 	}
-	if got := OrderQty(potato, 16, 0.12); got != 22 {
+	if got := OrderQtyAt(potatoBase, 16, 0.12); got != 22 {
 		t.Fatalf("土豆满级下单量应为上界 22，实际 %d", got)
 	}
-	coins := roundPercent(int64(OrderQty(potato, 4, 0.12))*potato.SellPrice, 1.6)
-	exp := roundPercent(int64(OrderQty(potato, 4, 0.12))*potato.Exp, 0.6)
+	coins, exp := OrderReward(potato, OrderQtyAt(potatoBase, 4, 0.12), 1.6, 0.6)
 	if coins != 563 || exp != 66 {
 		t.Fatalf("土豆 Lv4 订单奖励应为 563/66，实际 %d/%d", coins, exp)
 	}
 
 	// 南瓜 Lv12 Q=9 → 5,040 币 / 302 XP。
-	pumpkin := domain.CropDef{
-		ID: "pumpkin", UnlockLevel: 12, OrderQtyMin: 9, OrderQtyMax: 11,
-		SellPrice: 350, Exp: 56,
-	}
-	qty := OrderQty(pumpkin, 12, 0.12)
+	pumpkin := domain.CropDef{ID: "pumpkin", UnlockLevel: 12, SellPrice: 350, Exp: 56}
+	pumpkinBase := domain.OrderBaseQty{CropID: "pumpkin", Qty: 4, OrderQtyMin: 9, OrderQtyMax: 11}
+	qty := OrderQtyAt(pumpkinBase, 12, 0.12)
 	if qty != 9 {
 		t.Fatalf("南瓜 Lv12 下单量应为 9，实际 %d", qty)
 	}
-	if got := OrderQty(pumpkin, 16, 0.12); got != 11 {
+	if got := OrderQtyAt(pumpkinBase, 16, 0.12); got != 11 {
 		t.Fatalf("南瓜满级下单量应为上界 11，实际 %d", got)
 	}
-	coins = roundPercent(int64(qty)*pumpkin.SellPrice, 1.6)
-	exp = roundPercent(int64(qty)*pumpkin.Exp, 0.6)
+	coins, exp = OrderReward(pumpkin, qty, 1.6, 0.6)
 	if coins != 5040 || exp != 302 {
 		t.Fatalf("南瓜 Lv12 订单奖励应为 5040/302，实际 %d/%d", coins, exp)
 	}
 }
 
-// 订单只能出现当前等级已解锁的作物，且数量按等级现算，不是随机区间。
-func TestBuildOrderRespectsUnlockLevel(t *testing.T) {
+// 订单只出已解锁作物：数量按等级现算，奖励按倍率封盘。
+func TestBuildOrderUsesConfiguredCrop(t *testing.T) {
 	catalog, err := NewCatalog([]domain.CropDef{
 		{ID: "wheat", Name: "小麦", SeedItemID: "wheat_seed", YieldItemID: "wheat",
-			GrowSeconds: 120, YieldMin: 3, YieldMax: 3, SeedPrice: 6, SellPrice: 3, Exp: 1,
-			UnlockLevel: 1, OrderQtyMin: 4, OrderQtyMax: 11},
+			GrowSeconds: 120, YieldMin: 3, YieldMax: 3, SeedPrice: 6, SellPrice: 3, Exp: 1, UnlockLevel: 1},
 		{ID: "pumpkin", Name: "南瓜", SeedItemID: "pumpkin_seed", YieldItemID: "pumpkin",
-			GrowSeconds: 57600, YieldMin: 8, YieldMax: 8, SeedPrice: 960, SellPrice: 350, Exp: 56,
-			UnlockLevel: 12, OrderQtyMin: 9, OrderQtyMax: 11},
+			GrowSeconds: 57600, YieldMin: 8, YieldMax: 8, SeedPrice: 960, SellPrice: 350, Exp: 56, UnlockLevel: 12},
 	}, nil)
 	if err != nil {
 		t.Fatalf("构建目录失败: %v", err)
 	}
-	for i := 0; i < 30; i++ {
-		draft, err := catalog.BuildOrder(1, OrderOptions{})
-		if err != nil {
-			t.Fatalf("Lv1 生成订单失败: %v", err)
-		}
-		for _, req := range draft.Requirements {
-			if req.ItemID != "wheat" {
-				t.Fatalf("Lv1 订单不应出现未解锁作物: %+v", req)
-			}
-			if req.Qty != 4 {
-				t.Fatalf("小麦 Lv1 下单量应为 4，实际 %d", req.Qty)
-			}
-		}
-		if draft.RewardCoins != 19 || draft.RewardExp != 2 {
-			t.Fatalf("小麦 Lv1 订单奖励应为 19/2，实际 %d/%d", draft.RewardCoins, draft.RewardExp)
-		}
+	base := domain.OrderBaseQty{CropID: "wheat", Qty: 4, OrderQtyMin: 4, OrderQtyMax: 11}
+	draft, err := catalog.BuildOrder("wheat", OrderQtyAt(base, 1, 0.12), 1.6, 0.6)
+	if err != nil {
+		t.Fatalf("生成订单失败: %v", err)
+	}
+	if len(draft.Requirements) != 1 || draft.Requirements[0].ItemID != "wheat" || draft.Requirements[0].Qty != 4 {
+		t.Fatalf("Lv1 小麦订单需求错误: %+v", draft.Requirements)
+	}
+	if draft.RewardCoins != 19 || draft.RewardExp != 2 {
+		t.Fatalf("小麦 Lv1 订单奖励应为 19/2，实际 %d/%d", draft.RewardCoins, draft.RewardExp)
+	}
+	if _, err := catalog.BuildOrder("pumpkin", 9, 1.6, 0.6); err != nil {
+		t.Fatalf("已配置作物应能生成订单: %v", err)
+	}
+	if _, err := catalog.BuildOrder("unknown", 1, 1.6, 0.6); err == nil {
+		t.Fatal("未知作物应报错")
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ppstory/server/internal/domain"
 	"github.com/ppstory/server/internal/game"
@@ -19,16 +20,111 @@ type Config struct {
 	Storage Storage `json:"storage"`
 	Redis   Redis   `json:"redis"`
 	Orders  Orders  `json:"orders"`
+	Social  Social  `json:"social"`
 	Game    Game    `json:"game"`
 }
 
-// Orders 订单生命周期配置（策划 0.5.1 口径）。
-// 过期不立即补单，只在刷新点统一补满；到期前 ExpiringSoonSeconds 内下发倒计时。
+// Orders 订单生命周期与生成配置（策划 0.5.2 定稿）。
+// 刷新按 Asia/Shanghai 的绝对时刻（默认 0/6/12/18 点）补齐空槽；TTL 与刷新是两套独立计时。
 type Orders struct {
-	TTLSeconds            int `json:"ttlSeconds"`
-	RefillIntervalSeconds int `json:"refillIntervalSeconds"`
-	ExpiringSoonSeconds   int `json:"expiringSoonSeconds"`
+	SlotCount              int                   `json:"slotCount"`
+	RefreshMode            string                `json:"refreshMode"`
+	RefreshAtHours         []int                 `json:"refreshAtHours"`
+	RefreshTimezone        string                `json:"refreshTimezone"`
+	RefillIntervalSeconds  int                   `json:"refillIntervalSeconds"`
+	RefillIntervalUsage    string                `json:"refillIntervalUsage"`
+	MissedRefreshPolicy    string                `json:"missedRefreshPolicy"`
+	TTLSeconds             int                   `json:"ttlSeconds"`
+	ExpiryWarningSeconds   int                   `json:"expiryWarningSeconds"`
+	ExpireRule             string                `json:"expireRule"`
+	CoinMultiplier         float64               `json:"coinMultiplier"`
+	XPMultiplier           float64               `json:"xpMultiplier"`
+	MaxOrdersPerCrop       int                   `json:"maxOrdersPerCrop"`
+	QuantityMode           string                `json:"quantityMode"`
+	PoolRule               string                `json:"poolRule"`
+	QuantityGrowthPerLevel float64               `json:"quantityGrowthPerLevel"`
+	BaseQuantity           []domain.OrderBaseQty `json:"baseQuantity"`
+	FirstOrder             OrderFirst            `json:"firstOrder"`
 }
+
+// OrderFirst 新手首单：固定占 0 号槽位，不参与 TTL 与刷新替换，新手链第 N 步完成后移除。
+type OrderFirst struct {
+	CropID                      string `json:"cropId"`
+	Qty                         int    `json:"qty"`
+	RewardCoins                 int64  `json:"rewardCoins"`
+	RewardXp                    int64  `json:"rewardXp"`
+	FixedSlotIndex              int    `json:"fixedSlotIndex"`
+	PersistentUntilTutorialStep int    `json:"persistentUntilTutorialStep"`
+	Expires                     bool   `json:"expires"`
+	ExemptFromRefresh           bool   `json:"exemptFromRefresh"`
+}
+
+// Social 社交玩法配置。
+type Social struct {
+	Neighbors Neighbors `json:"neighbors"`
+}
+
+// Neighbors 邻居推荐（策划 0.5.2 version 2）：四因子加权 + 硬过滤 + fallback 逐级放宽。
+type Neighbors struct {
+	Version                 int                `json:"version"`
+	CandidateFilter         NeighborFilter     `json:"candidateFilter"`
+	Weights                 NeighborWeights    `json:"weights"`
+	ValueBasis              string             `json:"valueBasis"`
+	ValueNormalizeCoins     float64            `json:"valueNormalizeCoins"`
+	LevelGapNormalizeLevels float64            `json:"levelGapNormalizeLevels"`
+	ActivityBasis           string             `json:"activityBasis"`
+	ActivityScore           NeighborActivity   `json:"activityScore"`
+	FreshBasis              string             `json:"freshBasis"`
+	FreshWindowSeconds      int                `json:"freshWindowSeconds"`
+	FreshScore              NeighborFresh      `json:"freshScore"`
+	UnripeOnlyPenalty       float64            `json:"unripeOnlyPenalty"`
+	ScoreFormula            string             `json:"scoreFormula"`
+	TieBreaker              []string           `json:"tieBreaker"`
+	ResultCount             int                `json:"resultCount"`
+	ResetHour               int                `json:"resetHour"`
+	ManualRefreshPerDay     int                `json:"manualRefreshPerDay"`
+	FallbackTiers           []NeighborFallback `json:"fallbackTiers"`
+}
+
+// NeighborFilter 候选硬过滤。excludeSameTribe=false 时完全不查部落数据（阶段 1 无部落）。
+type NeighborFilter struct {
+	MinAccountAgeSeconds             int64 `json:"minAccountAgeSeconds"`
+	LastLoginWithinSeconds           int64 `json:"lastLoginWithinSeconds"`
+	ExcludeSameTribe                 bool  `json:"excludeSameTribe"`
+	ExcludeSameTribeAppliesFromStage int   `json:"excludeSameTribeAppliesFromStage"`
+	ExcludeDailyStolenMax            bool  `json:"excludeDailyStolenMax"`
+	DailyStolenMax                   int   `json:"dailyStolenMax"`
+	ExcludeTruce                     bool  `json:"excludeTruce"`
+}
+
+// NeighborWeights 四因子权重，合计为 1。
+type NeighborWeights struct {
+	Value    float64 `json:"value"`
+	LevelGap float64 `json:"levelGap"`
+	Activity float64 `json:"activity"`
+	Fresh    float64 `json:"fresh"`
+}
+
+// NeighborActivity 活跃度分段（按 last_login_at 距今时长）。
+type NeighborActivity struct {
+	Within24h float64 `json:"within24h"`
+	Within72h float64 `json:"within72h"`
+	Within7d float64 `json:"within7d"`
+	Else     float64 `json:"else"`
+}
+
+// NeighborFresh 新鲜度分段（按我上次偷他的时间）。
+type NeighborFresh struct {
+	NotStolenIn7d float64 `json:"notStolenIn7d"`
+	Else          float64 `json:"else"`
+}
+
+// NeighborFallback 候选不足时的逐级放宽。新手保护与休战账号任何一级都不放开。
+type NeighborFallback struct {
+	Tier   int    `json:"tier"`
+	Relax  string `json:"relax"`
+}
+
 
 // Redis 缓存配置。addr 为空时退回进程内缓存，仅限单实例开发。
 type Redis struct {
@@ -71,14 +167,6 @@ type Game struct {
 	InitialInventory     []domain.ItemQty       `json:"initial_inventory"`
 	StealCooldownSeconds int                    `json:"steal_cooldown_seconds"`
 	StealPerVisit        int                    `json:"steal_per_visit"`
-	OpenOrderCount       int                    `json:"open_order_count"`
-	OrderQuantityMode    string                 `json:"order_quantity_mode"`    // level_scaled：下单量按等级现算
-	OrderLevelScaling    float64                `json:"order_level_scaling"`    // 每级增量系数
-	OrderRewardCoinRate  float64                `json:"order_reward_coin_rate"` // 订单金币倍率（相对产物售价）
-	OrderRewardExpRate   float64                `json:"order_reward_exp_rate"`  // 订单经验倍率（相对单次收获经验）
-	OrderPoolRules       string                 `json:"order_pool_rules"`       // unlocked_crops_only：订单只出已解锁作物
-	OrderFirstItemID     string                 `json:"order_first_item_id"`    // 新手首单固定产物
-	OrderFirstLockedQty  int                    `json:"order_first_locked_qty"` // 新手首单固定数量
 	Tutorial             Tutorial               `json:"tutorial"`
 	SessionTTLHours      int                    `json:"session_ttl_hours"`
 	PlotUnlocks          []domain.PlotUnlockDef `json:"plot_unlocks"`
@@ -188,38 +276,69 @@ func (c *Config) applyDefaults() {
 	if c.Game.StealCooldownSeconds <= 0 {
 		c.Game.StealCooldownSeconds = 5
 	}
-	if c.Game.OpenOrderCount <= 0 {
-		c.Game.OpenOrderCount = 3
+	if c.Orders.SlotCount <= 0 {
+		c.Orders.SlotCount = 3
+	}
+	if c.Orders.RefreshMode == "" {
+		c.Orders.RefreshMode = "absolute_hour"
+	}
+	if len(c.Orders.RefreshAtHours) == 0 {
+		c.Orders.RefreshAtHours = []int{0, 6, 12, 18}
+	}
+	if c.Orders.RefreshTimezone == "" {
+		c.Orders.RefreshTimezone = "Asia/Shanghai"
+	}
+	if c.Orders.RefillIntervalSeconds <= 0 {
+		c.Orders.RefillIntervalSeconds = 21600
+	}
+	if c.Orders.RefillIntervalUsage == "" {
+		c.Orders.RefillIntervalUsage = "client_countdown_only"
+	}
+	if c.Orders.MissedRefreshPolicy == "" {
+		c.Orders.MissedRefreshPolicy = "single_refill"
 	}
 	if c.Orders.TTLSeconds <= 0 {
 		c.Orders.TTLSeconds = 86400
 	}
-	if c.Orders.RefillIntervalSeconds <= 0 {
-		c.Orders.RefillIntervalSeconds = 14400
+	if c.Orders.ExpiryWarningSeconds <= 0 {
+		c.Orders.ExpiryWarningSeconds = 10800
 	}
-	if c.Orders.ExpiringSoonSeconds <= 0 {
-		c.Orders.ExpiringSoonSeconds = 10800
+	if c.Orders.CoinMultiplier <= 0 {
+		c.Orders.CoinMultiplier = 1.6
 	}
-	if c.Game.OrderQuantityMode == "" {
-		c.Game.OrderQuantityMode = "level_scaled"
+	if c.Orders.XPMultiplier <= 0 {
+		c.Orders.XPMultiplier = 0.6
 	}
-	if c.Game.OrderLevelScaling <= 0 {
-		c.Game.OrderLevelScaling = 0.12
+	if c.Orders.MaxOrdersPerCrop <= 0 {
+		c.Orders.MaxOrdersPerCrop = 1
 	}
-	if c.Game.OrderRewardCoinRate <= 0 {
-		c.Game.OrderRewardCoinRate = 1.6
+	if c.Orders.QuantityMode == "" {
+		c.Orders.QuantityMode = "level_scaled"
 	}
-	if c.Game.OrderRewardExpRate <= 0 {
-		c.Game.OrderRewardExpRate = 0.6
+	if c.Orders.PoolRule == "" {
+		c.Orders.PoolRule = "unlocked_crops_only"
 	}
-	if c.Game.OrderPoolRules == "" {
-		c.Game.OrderPoolRules = "unlocked_crops_only"
+	if c.Orders.QuantityGrowthPerLevel <= 0 {
+		c.Orders.QuantityGrowthPerLevel = 0.12
 	}
-	if c.Game.OrderFirstLockedQty <= 0 {
-		c.Game.OrderFirstLockedQty = 12
+	if c.Orders.FirstOrder.CropID == "" {
+		c.Orders.FirstOrder = OrderFirst{
+			CropID: "wheat", Qty: 12, RewardCoins: 58, RewardXp: 7,
+			FixedSlotIndex: 0, PersistentUntilTutorialStep: 4,
+			Expires: false, ExemptFromRefresh: true,
+		}
 	}
-	if c.Game.OrderFirstItemID == "" {
-		c.Game.OrderFirstItemID = "wheat"
+	if c.Social.Neighbors.Version <= 0 {
+		c.Social.Neighbors.Version = 2
+	}
+	if c.Social.Neighbors.ResultCount <= 0 {
+		c.Social.Neighbors.ResultCount = 20
+	}
+	if c.Social.Neighbors.ResetHour <= 0 {
+		c.Social.Neighbors.ResetHour = 4
+	}
+	if c.Social.Neighbors.CandidateFilter.DailyStolenMax <= 0 {
+		c.Social.Neighbors.CandidateFilter.DailyStolenMax = 3
 	}
 	if len(c.Game.Tutorial.Steps) == 0 {
 		c.Game.Tutorial = defaultTutorial()
@@ -269,24 +388,11 @@ func (c *Config) Validate() error {
 	default:
 		return fmt.Errorf("不支持的 storage.driver: %s", c.Storage.Driver)
 	}
-	if c.Orders.TTLSeconds <= 0 {
-		return errors.New("orders.ttlSeconds 必须大于 0")
+	if err := c.validateOrders(); err != nil {
+		return err
 	}
-	if c.Orders.RefillIntervalSeconds <= 0 {
-		return errors.New("orders.refillIntervalSeconds 必须大于 0")
-	}
-	if c.Orders.ExpiringSoonSeconds <= 0 || c.Orders.ExpiringSoonSeconds >= c.Orders.TTLSeconds {
-		return fmt.Errorf("orders.expiringSoonSeconds 必须在 (0, ttlSeconds) 区间内，实际 ttl=%d soon=%d",
-			c.Orders.TTLSeconds, c.Orders.ExpiringSoonSeconds)
-	}
-	if c.Game.OrderQuantityMode != game.OrderQtyModeLevelScaled {
-		return fmt.Errorf("game.order_quantity_mode 目前仅支持 %s，实际 %s", game.OrderQtyModeLevelScaled, c.Game.OrderQuantityMode)
-	}
-	if c.Game.OrderLevelScaling <= 0 || c.Game.OrderRewardCoinRate <= 0 || c.Game.OrderRewardExpRate <= 0 {
-		return errors.New("订单等级系数与奖励倍率必须大于 0")
-	}
-	if c.Game.OrderPoolRules != "unlocked_crops_only" {
-		return fmt.Errorf("game.order_pool_rules 目前仅支持 unlocked_crops_only，实际 %s", c.Game.OrderPoolRules)
+	if err := c.validateNeighbors(); err != nil {
+		return err
 	}
 	if err := validateTutorial(c.Game.Tutorial, c.Game.Crops, c.Game.Levels); err != nil {
 		return err
@@ -315,9 +421,6 @@ func (c *Config) Validate() error {
 		if crop.SeedItemID == "" || crop.YieldItemID == "" {
 			return fmt.Errorf("作物 %s 缺少种子或产物 item_id", crop.ID)
 		}
-		if crop.OrderQtyMin <= 0 || crop.OrderQtyMax < crop.OrderQtyMin {
-			return fmt.Errorf("作物 %s 的 order_qty_min/order_qty_max 非法", crop.ID)
-		}
 	}
 	if c.Game.InitialPlots > c.Game.MaxPlots {
 		return errors.New("game.initial_plots 不能大于 game.max_plots")
@@ -332,15 +435,169 @@ func (c *Config) Validate() error {
 		if crop.UnlockLevel < 1 || crop.UnlockLevel > len(c.Game.Levels) {
 			return fmt.Errorf("作物 %s 的 unlock_level 必须在 1..%d", crop.ID, len(c.Game.Levels))
 		}
-		// order_qty_min/max 是下单量区间的下界与上界：解锁等级时等于下界，满级时等于上界。
-		if got := game.OrderQty(crop, crop.UnlockLevel, c.Game.OrderLevelScaling); got != crop.OrderQtyMin {
-			return fmt.Errorf("作物 %s 在解锁等级 %d 的下单量应为 order_qty_min(%d)，按公式算得 %d",
-				crop.ID, crop.UnlockLevel, crop.OrderQtyMin, got)
+	}
+	return nil
+}
+
+// validateOrders 校验订单口径。下单量公式与策划 baseQuantity 表必须在解锁等级与满级都对上，
+// 避免配置漂移导致订单量突变。
+func (c *Config) validateOrders() error {
+	o := c.Orders
+	if o.SlotCount <= 0 {
+		return errors.New("orders.slotCount 必须大于 0")
+	}
+	if o.RefreshMode != "absolute_hour" {
+		return fmt.Errorf("orders.refreshMode 目前仅支持 absolute_hour，实际 %s", o.RefreshMode)
+	}
+	if len(o.RefreshAtHours) == 0 {
+		return errors.New("orders.refreshAtHours 不能为空")
+	}
+	for i, h := range o.RefreshAtHours {
+		if h < 0 || h > 23 {
+			return fmt.Errorf("orders.refreshAtHours 必须在 0..23，实际 %d", h)
 		}
-		maxLevel := len(c.Game.Levels)
-		if got := game.OrderQty(crop, maxLevel, c.Game.OrderLevelScaling); got != crop.OrderQtyMax {
-			return fmt.Errorf("作物 %s 在满级 %d 的下单量应为 order_qty_max(%d)，按公式算得 %d",
-				crop.ID, maxLevel, crop.OrderQtyMax, got)
+		if i > 0 && h <= o.RefreshAtHours[i-1] {
+			return errors.New("orders.refreshAtHours 必须严格递增且不重复")
+		}
+	}
+	if _, err := time.LoadLocation(o.RefreshTimezone); err != nil {
+		return fmt.Errorf("orders.refreshTimezone 无法加载: %w", err)
+	}
+	if o.TTLSeconds <= 0 {
+		return errors.New("orders.ttlSeconds 必须大于 0")
+	}
+	if o.ExpiryWarningSeconds <= 0 || o.ExpiryWarningSeconds >= o.TTLSeconds {
+		return fmt.Errorf("orders.expiryWarningSeconds 必须在 (0, ttlSeconds) 区间内，实际 ttl=%d warning=%d",
+			o.TTLSeconds, o.ExpiryWarningSeconds)
+	}
+	if o.RefillIntervalSeconds <= 0 {
+		return errors.New("orders.refillIntervalSeconds 必须大于 0")
+	}
+	if o.CoinMultiplier <= 0 || o.XPMultiplier <= 0 {
+		return errors.New("orders.coinMultiplier/xpMultiplier 必须大于 0")
+	}
+	if o.MaxOrdersPerCrop < 1 {
+		return errors.New("orders.maxOrdersPerCrop 必须大于等于 1")
+	}
+	if o.QuantityMode != game.OrderQtyModeLevelScaled {
+		return fmt.Errorf("orders.quantityMode 目前仅支持 %s，实际 %s", game.OrderQtyModeLevelScaled, o.QuantityMode)
+	}
+	if o.PoolRule != "unlocked_crops_only" {
+		return fmt.Errorf("orders.poolRule 目前仅支持 unlocked_crops_only，实际 %s", o.PoolRule)
+	}
+	if o.QuantityGrowthPerLevel <= 0 {
+		return errors.New("orders.quantityGrowthPerLevel 必须大于 0")
+	}
+	if len(o.BaseQuantity) == 0 {
+		return errors.New("orders.baseQuantity 不能为空")
+	}
+	cropByID := make(map[string]domain.CropDef, len(c.Game.Crops))
+	for _, crop := range c.Game.Crops {
+		cropByID[crop.ID] = crop
+	}
+	seen := make(map[string]struct{}, len(o.BaseQuantity))
+	maxLevel := len(c.Game.Levels)
+	for _, base := range o.BaseQuantity {
+		crop, ok := cropByID[base.CropID]
+		if !ok {
+			return fmt.Errorf("orders.baseQuantity 引用了不存在的作物: %s", base.CropID)
+		}
+		if _, dup := seen[base.CropID]; dup {
+			return fmt.Errorf("orders.baseQuantity 作物重复: %s", base.CropID)
+		}
+		seen[base.CropID] = struct{}{}
+		if base.Qty <= 0 || base.OrderQtyMin <= 0 || base.OrderQtyMax < base.OrderQtyMin {
+			return fmt.Errorf("作物 %s 的 baseQuantity 数量区间非法", base.CropID)
+		}
+		if got := game.OrderQtyAt(base, crop.UnlockLevel, o.QuantityGrowthPerLevel); got != base.OrderQtyMin {
+			return fmt.Errorf("作物 %s 在解锁等级 %d 的下单量应为 %d，按公式算得 %d",
+				base.CropID, crop.UnlockLevel, base.OrderQtyMin, got)
+		}
+		if got := game.OrderQtyAt(base, maxLevel, o.QuantityGrowthPerLevel); got != base.OrderQtyMax {
+			return fmt.Errorf("作物 %s 在满级 %d 的下单量应为 %d，按公式算得 %d",
+				base.CropID, maxLevel, base.OrderQtyMax, got)
+		}
+	}
+	for _, crop := range c.Game.Crops {
+		if _, ok := seen[crop.ID]; !ok {
+			return fmt.Errorf("作物 %s 缺少 orders.baseQuantity 配置", crop.ID)
+		}
+	}
+	first := o.FirstOrder
+	if first.CropID != "" {
+		if _, ok := cropByID[first.CropID]; !ok {
+			return fmt.Errorf("orders.firstOrder.cropId 不存在: %s", first.CropID)
+		}
+		if first.Qty <= 0 {
+			return errors.New("orders.firstOrder.qty 必须大于 0")
+		}
+		if first.RewardCoins < 0 || first.RewardXp < 0 {
+			return errors.New("orders.firstOrder 奖励不能为负")
+		}
+		if first.FixedSlotIndex < 0 || first.FixedSlotIndex >= o.SlotCount {
+			return fmt.Errorf("orders.firstOrder.fixedSlotIndex 必须在 0..%d", o.SlotCount-1)
+		}
+		if first.PersistentUntilTutorialStep < 0 || first.PersistentUntilTutorialStep > len(c.Game.Tutorial.Steps) {
+			return fmt.Errorf("orders.firstOrder.persistentUntilTutorialStep 必须在 0..%d", len(c.Game.Tutorial.Steps))
+		}
+	}
+	return nil
+}
+
+// validateNeighbors 校验邻居推荐口径。权重必须合计为 1，否则排序会被悄悄放大或缩小。
+func (c *Config) validateNeighbors() error {
+	n := c.Social.Neighbors
+	if n.Version < 2 {
+		return fmt.Errorf("social.neighbors.version 必须大于等于 2，实际 %d", n.Version)
+	}
+	sum := n.Weights.Value + n.Weights.LevelGap + n.Weights.Activity + n.Weights.Fresh
+	if sum < 0.999 || sum > 1.001 {
+		return fmt.Errorf("social.neighbors.weights 合计必须为 1，实际 %.4f", sum)
+	}
+	for name, w := range map[string]float64{
+		"value": n.Weights.Value, "levelGap": n.Weights.LevelGap,
+		"activity": n.Weights.Activity, "fresh": n.Weights.Fresh,
+	} {
+		if w < 0 {
+			return fmt.Errorf("social.neighbors.weights.%s 不能为负", name)
+		}
+	}
+	if n.ValueNormalizeCoins <= 0 {
+		return errors.New("social.neighbors.valueNormalizeCoins 必须大于 0")
+	}
+	if n.LevelGapNormalizeLevels <= 0 {
+		return errors.New("social.neighbors.levelGapNormalizeLevels 必须大于 0")
+	}
+	if n.FreshWindowSeconds <= 0 {
+		return errors.New("social.neighbors.freshWindowSeconds 必须大于 0")
+	}
+	if n.UnripeOnlyPenalty < 0 || n.UnripeOnlyPenalty >= 1 {
+		return fmt.Errorf("social.neighbors.unripeOnlyPenalty 必须在 [0,1)，实际 %.2f", n.UnripeOnlyPenalty)
+	}
+	if n.ResultCount <= 0 || n.ResultCount > 200 {
+		return fmt.Errorf("social.neighbors.resultCount 必须在 1..200，实际 %d", n.ResultCount)
+	}
+	if n.ResetHour < 0 || n.ResetHour > 23 {
+		return fmt.Errorf("social.neighbors.resetHour 必须在 0..23，实际 %d", n.ResetHour)
+	}
+	if n.ManualRefreshPerDay < 0 {
+		return errors.New("social.neighbors.manualRefreshPerDay 不能为负")
+	}
+	if n.CandidateFilter.MinAccountAgeSeconds < 0 || n.CandidateFilter.LastLoginWithinSeconds <= 0 {
+		return errors.New("social.neighbors.candidateFilter 的新手保护/登录窗口配置非法")
+	}
+	if n.CandidateFilter.DailyStolenMax <= 0 {
+		return errors.New("social.neighbors.candidateFilter.dailyStolenMax 必须大于 0")
+	}
+	if len(n.FallbackTiers) == 0 {
+		return errors.New("social.neighbors.fallbackTiers 不能为空")
+	}
+	for i, tier := range n.FallbackTiers {
+		if tier.Tier != i+1 {
+			return fmt.Errorf("social.neighbors.fallbackTiers 第 %d 级的 tier 应为 %d，实际 %d", i+1, i+1, tier.Tier)
+		}
+		if tier.Relax == "" {
+			return fmt.Errorf("social.neighbors.fallbackTiers 第 %d 级缺少 relax 说明", tier.Tier)
 		}
 	}
 	return nil

@@ -27,18 +27,27 @@ type api struct {
 
 // gameRules catalog 接口下发的规则参数。
 type gameRules struct {
-	StealCooldownSeconds int                    `json:"steal_cooldown_seconds"`
-	StealPerVisit        int                    `json:"steal_per_visit"`
-	InitialPlots         int                    `json:"initial_plots"`
-	MaxPlots             int                    `json:"max_plots"`
-	OrderTTLSeconds      int                    `json:"order_ttl_seconds"`
-	OrderRefillSeconds   int                    `json:"order_refill_interval_seconds"`
-	OrderExpiringSoonSec int                    `json:"order_expiring_soon_seconds"`
-	OpenOrderCount       int                    `json:"open_order_count"`
+	StealCooldownSeconds int   `json:"steal_cooldown_seconds"`
+	StealPerVisit        int   `json:"steal_per_visit"`
+	InitialPlots         int   `json:"initial_plots"`
+	MaxPlots             int   `json:"max_plots"`
+	OrderTTLSeconds      int   `json:"order_ttl_seconds"`
+	OrderRefillSeconds   int   `json:"order_refill_interval_seconds"`
+	OrderExpiringSoonSec int   `json:"order_expiring_soon_seconds"`
+	OpenOrderCount       int   `json:"open_order_count"`
+	OrderRefreshMode     string `json:"order_refresh_mode"`
+	// OrderRefreshAtHours 刷新点（时区的整点），客户端据此算下一个刷新倒计时。
+	OrderRefreshAtHours  []int                  `json:"order_refresh_at_hours"`
+	OrderRefreshTimezone string                 `json:"order_refresh_timezone"`
+	OrderMaxPerCrop      int                    `json:"order_max_orders_per_crop"`
+	OrderCoinMultiplier  float64                `json:"order_coin_multiplier"`
+	OrderXPMultiplier    float64                `json:"order_xp_multiplier"`
+	NeighborResultCount  int                    `json:"neighbor_result_count"`
+	NeighborResetHour    int                    `json:"neighbor_reset_hour"`
+	NeighborRefreshDaily int                    `json:"neighbor_manual_refresh_per_day"`
 	PlotUnlocks          []domain.PlotUnlockDef `json:"plot_unlocks"`
 	MaxLevel             int                    `json:"max_level"`
 	Levels               []domain.LevelDef      `json:"levels"`
-	OrderPoolRules       string                 `json:"order_pool_rules"`
 	TutorialSteps        []domain.QuestStepDef  `json:"tutorial"`
 	StarterXP            int64                  `json:"starter_xp"`
 }

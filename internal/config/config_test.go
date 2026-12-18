@@ -40,9 +40,23 @@ func TestConfigAssertionsRejectBadData(t *testing.T) {
 	}
 
 	cfg, _ = Load(filepath.Join("..", "..", "config", "config.json"))
-	cfg.Orders.ExpiringSoonSeconds = cfg.Orders.TTLSeconds
+	cfg.Orders.ExpiryWarningSeconds = cfg.Orders.TTLSeconds
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("订单倒计时窗口不小于 TTL 时应断言失败")
+	}
+
+	// 0.5.2：下单量基线缺失时拒绝启动，避免订单池漏掉某种作物。
+	cfg, _ = Load(filepath.Join("..", "..", "config", "config.json"))
+	cfg.Orders.BaseQuantity = cfg.Orders.BaseQuantity[1:]
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("baseQuantity 缺少作物时应断言失败")
+	}
+
+	// 邻居权重合计不为 1 时拒绝启动，避免排序被悄悄放大。
+	cfg, _ = Load(filepath.Join("..", "..", "config", "config.json"))
+	cfg.Social.Neighbors.Weights.Value = 0.9
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("邻居权重合计不为 1 时应断言失败")
 	}
 }
 

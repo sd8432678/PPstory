@@ -42,8 +42,7 @@ type PlotUnlockDef struct {
 
 // CropDef 作物配置。由配置中心/配置文件下发，不入库。
 // YieldMin == YieldMax 表示确定产量（策划定稿的 6 种作物都是确定产量），不做随机。
-// OrderQtyMin/OrderQtyMax 是该作物订单量的下界/上界：下界为解锁等级时的量，上界为满级时的量，
-// 实际下单量由服务端按等级现算，不是随机区间。
+// 订单量不在这里配置：策划 0.5.2 把每种作物的下单量基线放到 orders.baseQuantity。
 type CropDef struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
@@ -56,8 +55,15 @@ type CropDef struct {
 	SellPrice   int64  `json:"sell_price"` // 产物售价（金币/个）
 	Exp         int64  `json:"exp"`        // 单次收获经验
 	UnlockLevel int    `json:"unlock_level"`
-	OrderQtyMin int    `json:"order_qty_min"`
-	OrderQtyMax int    `json:"order_qty_max"`
+}
+
+// OrderBaseQty 订单下单量基线（orders.baseQuantity）。
+// 下单量 = qty × (1 + growth×(Lv−1)) 四舍五入后夹到 [OrderQtyMin, OrderQtyMax]。
+type OrderBaseQty struct {
+	CropID      string `json:"cropId"`
+	Qty         int    `json:"qty"`
+	OrderQtyMin int    `json:"orderQtyMin"`
+	OrderQtyMax int    `json:"orderQtyMax"`
 }
 
 // QuestStepDef 新手链单步配置。步骤按顺序推进，前一步未完成不会推进下一步。
@@ -148,10 +154,13 @@ type Account struct {
 	QuestCounters map[string]int64
 	// Flags 账号标记位，用于一次性奖励等幂等控制。
 	Flags uint64
-	// LastRefillAt 最近一次订单刷新点的毫秒时间戳，用于“过期不立即补单，刷新点统一补满”。
-	LastRefillAt int64
-	CreatedAt    int64
-	UpdatedAt    int64
+	// LastRefillPoint 最近一次订单刷新点的毫秒时间戳，用于“过期不立即补单，刷新点统一补满”。
+	// 持久化在 order_slot_state.last_refill_point（accounts.last_refill_at 保留给回滚用）。
+	LastRefillPoint int64
+	// LastLoginAt 最近登录时间（epoch 秒），邻居推荐的活跃度依据，服务端权威。
+	LastLoginAt int64
+	CreatedAt   int64
+	UpdatedAt   int64
 }
 
 // StealRecord 偷菜流水。thief_id + cycle_key 唯一，保证同一地块同一茬只能偷一次。
@@ -174,6 +183,36 @@ type PlayerSummary struct {
 	Nickname  string `json:"nickname"`
 	Level     int    `json:"level"`
 	PlotCount int    `json:"plot_count"`
+}
+
+// NeighborFilter 邻居候选的硬过滤条件（阶段 1 没有部落数据，tribe/truce 不参与）。
+type NeighborFilter struct {
+	// MinAccountAgeSeconds 新手保护：账号创建至今不足该秒数不进入候选。
+	MinAccountAgeSeconds int64
+	// LastLoginWithinSeconds 最近登录窗口，fallback 时逐级放宽。
+	LastLoginWithinSeconds int64
+	// ExcludeDailyStolenMax 是否排除“当日已被偷满”的账号。
+	ExcludeDailyStolenMax bool
+	// DailyStolenMax 当日被偷次数上限，达到即排除。
+	DailyStolenMax int
+	// DayStartMs 当日重置点（每日 resetHour）的毫秒时间戳。
+	DayStartMs int64
+	// NowMs 当前时间毫秒。
+	NowMs int64
+}
+
+// NeighborCandidate 邻居候选：只带推荐打分需要的字段。
+// StealableQty 为“田里已成熟且未被偷满”的地块按作物汇总的数量，与偷菜结算同源。
+type NeighborCandidate struct {
+	ID           string
+	Nickname     string
+	Level        int
+	PlotCount    int
+	CreatedAt    int64
+	LastLoginAt  int64 // epoch 秒
+	LastStolenAt int64 // 我上次偷他的毫秒时间戳，0 表示从未偷过
+	StolenToday  int   // 他今天被偷的次数
+	StealableQty map[string]int
 }
 
 // CloneAccount 深拷贝账号聚合，保证仓储内外的数据隔离。

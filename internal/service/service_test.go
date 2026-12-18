@@ -37,11 +37,11 @@ func newTestEnvWithQuest(t *testing.T, steps []domain.QuestStepDef) *testEnv {
 		[]domain.CropDef{{
 			ID: "wheat", Name: "小麦", SeedItemID: "wheat_seed", YieldItemID: "wheat",
 			GrowSeconds: 10, YieldMin: 4, YieldMax: 4, SeedPrice: 6, SellPrice: 3, Exp: 1,
-			UnlockLevel: 1, OrderQtyMin: 4, OrderQtyMax: 11,
+			UnlockLevel: 1,
 		}, {
 			ID: "carrot", Name: "胡萝卜", SeedItemID: "carrot_seed", YieldItemID: "carrot",
 			GrowSeconds: 10, YieldMin: 4, YieldMax: 4, SeedPrice: 24, SellPrice: 12, Exp: 5,
-			UnlockLevel: 2, OrderQtyMin: 3, OrderQtyMax: 8,
+			UnlockLevel: 2,
 		}},
 		[]domain.ItemDef{
 			{ID: "wheat_seed", Name: "小麦种子", Type: "seed"},
@@ -68,13 +68,18 @@ func newTestEnvWithQuest(t *testing.T, steps []domain.QuestStepDef) *testEnv {
 	mc.SetClock(now)
 
 	env.orders = NewOrderService(st, catalog, bus, OrderOptions{
-		OpenCount: 3, TTL: time.Hour,
-		QuantityMode: game.OrderQtyModeLevelScaled, LevelScaling: 0.12, CoinRate: 1.6, ExpRate: 0.6,
+		SlotCount: 3, RefreshHours: []int{0, 6, 12, 18}, Location: time.UTC,
+		TTL: time.Hour, ExpiringSoon: 30 * time.Minute,
+		Growth: 0.12, CoinRate: 1.6, ExpRate: 0.6, MaxOrdersPerCrop: 1,
+		BaseQty: []domain.OrderBaseQty{
+			{CropID: "wheat", Qty: 4, OrderQtyMin: 4, OrderQtyMax: 11},
+			{CropID: "carrot", Qty: 3, OrderQtyMin: 3, OrderQtyMax: 8},
+		},
+		FirstOrder: OrderFirstOptions{Enabled: true, CropID: "wheat", Qty: 12, PersistentUntilStep: 4},
 		Levels: testLevels, QuestSteps: steps,
-		FirstItemID: "wheat", FirstQty: 12,
 	})
 	if steps == nil {
-		env.orders.opts.FirstItemID = ""
+		env.orders.opts.FirstOrder.Enabled = false
 	}
 	env.orders.now = now
 	env.auth = NewAuthService(st, AccountDefaults{
@@ -861,17 +866,16 @@ func inventoryQty(items []InventoryItem, itemID string) int64 {
 	return 0
 }
 
-// 订单过期（策划 0.5.1）：到期槽位移除、不立即补单、只在下个刷新点统一补满；
-// 到期前进入倒计时窗口；过期不扣金币/经验/仓库（已交付部分不处罚）。
+// 订单过期（策划 0.5.2）：TTL 与绝对刷新点相互独立。
+// 到期即移除槽位、不立即补单，只在下个刷新点（UTC 0/6/12/18）统一补满；过期不处罚已交付部分。
 func TestOrderExpiryRefillsOnlyAtRefreshPoint(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
-	// 测试时钟从 2026-01-01 00:00 UTC 起，按 4 小时刷新点对齐，时间点可精确断言。
 	env.orders.opts.TTL = 2 * time.Hour
-	env.orders.opts.RefillInterval = 4 * time.Hour
 	env.orders.opts.ExpiringSoon = time.Hour
-	env.orders.opts.FirstItemID = "wheat"
-	env.orders.opts.FirstQty = 12
+	env.orders.opts.FirstOrder = OrderFirstOptions{
+		Enabled: true, CropID: "wheat", Qty: 12, PersistentUntilStep: 4,
+	}
 
 	alice, _, _, _, _, err := env.auth.Login(ctx, "device-order-ttl", "过期测试")
 	if err != nil {
@@ -913,7 +917,7 @@ func TestOrderExpiryRefillsOnlyAtRefreshPoint(t *testing.T) {
 		t.Fatalf("读取账号失败: %v", err)
 	}
 
-	// 02:30：两张普通单过期，槽位移除且不立即补单。
+	// 02:30：两张普通单过期，槽位移除且不立即补单（最近刷新点是 00:00）。
 	env.advance(time.Hour)
 	orders, err = env.orders.List(ctx, alice.ID)
 	if err != nil {
@@ -923,8 +927,8 @@ func TestOrderExpiryRefillsOnlyAtRefreshPoint(t *testing.T) {
 		t.Fatalf("过期后应只剩首单，实际 open=%d", got)
 	}
 	for _, o := range orders {
-		if o.ExpiresAt > 0 && o.Status != domain.OrderStatusExpired {
-			t.Fatalf("到期订单状态应为 expired，实际 %s", o.Status)
+		if o.ExpiresAt > 0 {
+			t.Fatalf("过期订单应从槽位移除，实际仍有 expires_at=%d", o.ExpiresAt)
 		}
 	}
 
@@ -942,8 +946,8 @@ func TestOrderExpiryRefillsOnlyAtRefreshPoint(t *testing.T) {
 		}
 	}
 
-	// 03:59：仍不到刷新点，不补单。
-	env.advance(89 * time.Minute)
+	// 05:59：仍不到刷新点，不补单。
+	env.advance(3*time.Hour + 29*time.Minute)
 	orders, err = env.orders.List(ctx, alice.ID)
 	if err != nil {
 		t.Fatalf("订单列表失败: %v", err)
@@ -952,7 +956,7 @@ func TestOrderExpiryRefillsOnlyAtRefreshPoint(t *testing.T) {
 		t.Fatalf("刷新点前不应补单，实际 open=%d", got)
 	}
 
-	// 04:00:30：到刷新点，统一补满到 3 张。
+	// 06:00:30：到刷新点，统一补满到 3 张。
 	env.advance(90 * time.Second)
 	orders, err = env.orders.List(ctx, alice.ID)
 	if err != nil {
@@ -961,7 +965,7 @@ func TestOrderExpiryRefillsOnlyAtRefreshPoint(t *testing.T) {
 	if got := countOpenOrders(orders); got != 3 {
 		t.Fatalf("刷新点应补满到 3 张，实际 open=%d", got)
 	}
-	// 重复读取不重复补单。
+	// 重复读取不重复补单（刷新幂等，不累加时间）。
 	if orders, err = env.orders.List(ctx, alice.ID); err != nil {
 		t.Fatalf("订单列表失败: %v", err)
 	}
@@ -972,9 +976,69 @@ func TestOrderExpiryRefillsOnlyAtRefreshPoint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("读取账号失败: %v", err)
 	}
-	wantTick := time.Date(2026, 1, 1, 4, 0, 0, 0, time.UTC).UnixMilli()
-	if stored.LastRefillAt != wantTick {
-		t.Fatalf("刷新点应落库为 %d，实际 %d", wantTick, stored.LastRefillAt)
+	wantTick := time.Date(2026, 1, 1, 6, 0, 0, 0, time.UTC).UnixMilli()
+	if stored.LastRefillPoint != wantTick {
+		t.Fatalf("刷新点应落库为 %d，实际 %d", wantTick, stored.LastRefillPoint)
+	}
+}
+
+// 新手首单：不参与刷新替换，新手链第 4 步完成后从槽位移除。
+func TestFirstOrderRemovedAfterTutorialStep(t *testing.T) {
+	steps := []domain.QuestStepDef{
+		{ID: "q1", Type: domain.QuestTypeHarvest, Target: 1, XP: 40},
+		{ID: "q2", Type: domain.QuestTypePlant, Target: 1, XP: 40},
+		{ID: "q3", Type: domain.QuestTypeSell, Target: 1, XP: 40},
+		{ID: "q4", Type: domain.QuestTypeOrder, Target: 1, XP: 60},
+	}
+	env := newTestEnvWithQuest(t, steps)
+	ctx := context.Background()
+	alice, _, _, _, _, err := env.auth.Login(ctx, "device-first-order", "首单")
+	if err != nil {
+		t.Fatalf("登录失败: %v", err)
+	}
+	orders, err := env.orders.List(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("订单列表失败: %v", err)
+	}
+	if len(orders) != 3 {
+		t.Fatalf("首单应占 0 号槽位、总计 3 张，实际 %d", len(orders))
+	}
+	firstID := ""
+	for _, o := range orders {
+		if o.ExpiresAt == 0 {
+			firstID = o.ID
+			if len(o.Requirements) != 1 || o.Requirements[0].Qty != 12 || o.RewardCoins != 58 {
+				t.Fatalf("首单内容应为小麦 ×12 / 58 币，实际 %+v", o)
+			}
+		}
+	}
+	if firstID == "" {
+		t.Fatal("应存在不刷新的新手首单")
+	}
+
+	// 直接推进到第 4 步（模拟完成前 4 步），下一次读取即移除首单。
+	if err := env.store.Update(ctx, func(tx store.Tx) error {
+		a, err := tx.Account(ctx, alice.ID)
+		if err != nil {
+			return err
+		}
+		a.QuestStep = 4
+		return nil
+	}); err != nil {
+		t.Fatalf("推进新手链失败: %v", err)
+	}
+	orders, err = env.orders.List(ctx, alice.ID)
+	if err != nil {
+		t.Fatalf("订单列表失败: %v", err)
+	}
+	for _, o := range orders {
+		if o.ID == firstID {
+			t.Fatal("新手链第 4 步完成后首单应被移除")
+		}
+	}
+	// 交付补单逻辑保持 3 张可接单：首单移除后由刷新点/交付补齐，这里只断言不会超过槽位数。
+	if got := countOpenOrders(orders); got > 3 {
+		t.Fatalf("可接单数量不应超过 3，实际 %d", got)
 	}
 }
 

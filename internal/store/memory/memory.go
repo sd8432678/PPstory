@@ -15,19 +15,21 @@ import (
 
 // Store 内存仓储。
 type Store struct {
-	mu         sync.RWMutex
-	accounts   map[string]*domain.Account
-	byDevice   map[string]string
-	steals     []domain.StealRecord
-	stealIndex map[string]struct{} // thiefID + "|" + cycleKey
+	mu          sync.RWMutex
+	accounts    map[string]*domain.Account
+	byDevice    map[string]string
+	steals      []domain.StealRecord
+	stealIndex  map[string]struct{} // thiefID + "|" + cycleKey
+	neighborRel map[string]int64    // thiefID + "|" + victimID → last_stolen_at
 }
 
 // New 创建内存仓储。
 func New() *Store {
 	return &Store{
-		accounts:   make(map[string]*domain.Account),
-		byDevice:   make(map[string]string),
-		stealIndex: make(map[string]struct{}),
+		accounts:    make(map[string]*domain.Account),
+		byDevice:    make(map[string]string),
+		stealIndex:  make(map[string]struct{}),
+		neighborRel: make(map[string]int64),
 	}
 }
 
@@ -67,26 +69,63 @@ func (s *Store) GetAccount(ctx context.Context, id string) (*domain.Account, err
 	return domain.CloneAccount(acct), nil
 }
 
-// ListAccounts 按注册时间倒序返回账号摘要。
-func (s *Store) ListAccounts(ctx context.Context, excludeID string, limit int) ([]domain.PlayerSummary, error) {
+// ListNeighborCandidates 返回通过硬过滤的邻居候选，语义与 MySQL 实现保持一致。
+func (s *Store) ListNeighborCandidates(ctx context.Context, viewerID string, f domain.NeighborFilter, limit int) ([]domain.NeighborCandidate, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	list := make([]*domain.Account, 0, len(s.accounts))
+	out := make([]domain.NeighborCandidate, 0, len(s.accounts))
 	for _, a := range s.accounts {
-		if a.ID == excludeID {
+		if a.ID == viewerID {
 			continue
 		}
-		list = append(list, a)
+		if a.CreatedAt > f.NowMs-f.MinAccountAgeSeconds*1000 {
+			continue
+		}
+		if a.LastLoginAt*1000 < f.NowMs-f.LastLoginWithinSeconds*1000 {
+			continue
+		}
+		stolenToday := 0
+		for _, r := range s.steals {
+			if r.VictimID == a.ID && r.CreatedAt >= f.DayStartMs {
+				stolenToday++
+			}
+		}
+		if f.ExcludeDailyStolenMax && stolenToday >= f.DailyStolenMax {
+			continue
+		}
+		c := domain.NeighborCandidate{
+			ID: a.ID, Nickname: a.Nickname, Level: a.Level, PlotCount: a.PlotCount,
+			CreatedAt: a.CreatedAt, LastLoginAt: a.LastLoginAt,
+			LastStolenAt: s.neighborRel[neighborKey(viewerID, a.ID)], StolenToday: stolenToday,
+			StealableQty: make(map[string]int),
+		}
+		for _, p := range a.Plots {
+			if !p.Unlocked || p.CropID == "" || p.RipeAt <= 0 || p.RipeAt > f.NowMs {
+				continue
+			}
+			if remain := p.YieldTotal - p.StolenQty; remain > 0 {
+				c.StealableQty[p.CropID] += remain
+			}
+		}
+		out = append(out, c)
 	}
-	sort.Slice(list, func(i, j int) bool { return list[i].CreatedAt > list[j].CreatedAt })
-	if limit > 0 && len(list) > limit {
-		list = list[:limit]
-	}
-	out := make([]domain.PlayerSummary, 0, len(list))
-	for _, a := range list {
-		out = append(out, domain.PlayerSummary{ID: a.ID, Nickname: a.Nickname, Level: a.Level, PlotCount: a.PlotCount})
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].LastLoginAt != out[j].LastLoginAt {
+			return out[i].LastLoginAt > out[j].LastLoginAt
+		}
+		return out[i].ID < out[j].ID
+	})
+	if len(out) > limit {
+		out = out[:limit]
 	}
 	return out, nil
+}
+
+func neighborKey(playerID, targetID string) string {
+	return playerID + "|" + targetID
 }
 
 // Update 在全局锁内执行事务函数，成功才写回。
@@ -107,6 +146,9 @@ func (s *Store) Update(ctx context.Context, fn func(tx store.Tx) error) error {
 		r := rec
 		s.steals = append(s.steals, r)
 		s.stealIndex[stealKey(r.ThiefID, r.CycleKey)] = struct{}{}
+	}
+	for _, p := range tx.pairs {
+		s.neighborRel[neighborKey(p.playerID, p.targetID)] = p.at
 	}
 	return nil
 }
@@ -145,6 +187,13 @@ type txn struct {
 	accounts map[string]*domain.Account
 	order    []string
 	records  []domain.StealRecord
+	pairs    []pairTouch
+}
+
+type pairTouch struct {
+	playerID string
+	targetID string
+	at       int64
 }
 
 func (t *txn) Account(ctx context.Context, id string) (*domain.Account, error) {
@@ -180,6 +229,11 @@ func (t *txn) AddStealRecord(ctx context.Context, rec *domain.StealRecord) error
 		}
 	}
 	t.records = append(t.records, *rec)
+	return nil
+}
+
+func (t *txn) TouchNeighborPair(ctx context.Context, playerID, targetID string, at int64) error {
+	t.pairs = append(t.pairs, pairTouch{playerID: playerID, targetID: targetID, at: at})
 	return nil
 }
 

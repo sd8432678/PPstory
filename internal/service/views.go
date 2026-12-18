@@ -17,6 +17,20 @@ type PlayerView struct {
 	PlotCount int    `json:"plot_count"`
 }
 
+// NeighborView 邻居推荐结果。score 由服务端四因子加权算出，客户端只排序展示。
+type NeighborView struct {
+	ID                  string  `json:"id"`
+	Nickname            string  `json:"nickname"`
+	Level               int     `json:"level"`
+	PlotCount           int     `json:"plot_count"`
+	StealableValueCoins int64   `json:"stealable_value_coins"`
+	LevelGap            int     `json:"level_gap"`
+	Score               float64 `json:"score"`
+	// Tier 本次结果使用的 fallback 级别，0 表示基础过滤。
+	Tier        int   `json:"tier"`
+	LastLoginAt int64 `json:"last_login_at"`
+}
+
 // InventoryItem 仓库条目，带展示名，客户端无需再查表。
 type InventoryItem struct {
 	ItemID string `json:"item_id"`

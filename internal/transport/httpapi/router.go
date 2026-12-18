@@ -20,6 +20,7 @@ type Deps struct {
 	Catalog          *game.Catalog
 	Game             config.Game
 	OrderCfg         config.Orders
+	SocialCfg        config.Social
 	Logger           *slog.Logger
 	Version          string
 	AllowedOrigins   []string
@@ -43,12 +44,20 @@ func NewRouter(d Deps) http.Handler {
 			MaxPlots:             d.Game.MaxPlots,
 			OrderTTLSeconds:      d.OrderCfg.TTLSeconds,
 			OrderRefillSeconds:   d.OrderCfg.RefillIntervalSeconds,
-			OrderExpiringSoonSec: d.OrderCfg.ExpiringSoonSeconds,
-			OpenOrderCount:       d.Game.OpenOrderCount,
+			OrderExpiringSoonSec: d.OrderCfg.ExpiryWarningSeconds,
+			OpenOrderCount:       d.OrderCfg.SlotCount,
+			OrderRefreshMode:     d.OrderCfg.RefreshMode,
+			OrderRefreshAtHours:  d.OrderCfg.RefreshAtHours,
+			OrderRefreshTimezone: d.OrderCfg.RefreshTimezone,
+			OrderMaxPerCrop:      d.OrderCfg.MaxOrdersPerCrop,
+			OrderCoinMultiplier:  d.OrderCfg.CoinMultiplier,
+			OrderXPMultiplier:    d.OrderCfg.XPMultiplier,
+			NeighborResultCount:  d.SocialCfg.Neighbors.ResultCount,
+			NeighborResetHour:    d.SocialCfg.Neighbors.ResetHour,
+			NeighborRefreshDaily: d.SocialCfg.Neighbors.ManualRefreshPerDay,
 			PlotUnlocks:          d.Game.PlotUnlocks,
 			MaxLevel:             len(d.Game.Levels),
 			Levels:               d.Game.Levels,
-			OrderPoolRules:       d.Game.OrderPoolRules,
 			TutorialSteps:        d.Game.Tutorial.Steps,
 			StarterXP:            d.Game.Tutorial.StarterXP,
 		},
@@ -76,6 +85,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("GET /api/v1/inventory", auth(a.inventory))
 	mux.Handle("POST /api/v1/warehouse/sell", idemAuth(a.sell))
 	mux.Handle("GET /api/v1/players", auth(a.players))
+	mux.Handle("POST /api/v1/players/refresh", idemAuth(a.refreshPlayers))
 	mux.Handle("GET /api/v1/farms/{account_id}", auth(a.visitFarm))
 	mux.Handle("GET /api/v1/steals", auth(a.stealRecords))
 	mux.Handle("GET /api/v1/orders", auth(a.ordersHandler))

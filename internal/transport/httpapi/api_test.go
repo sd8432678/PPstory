@@ -33,7 +33,7 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 		[]domain.CropDef{{
 			ID: "wheat", Name: "小麦", SeedItemID: "wheat_seed", YieldItemID: "wheat",
 			GrowSeconds: 1, YieldMin: 4, YieldMax: 4, SeedPrice: 6, SellPrice: 3, Exp: 1,
-			UnlockLevel: 1, OrderQtyMin: 4, OrderQtyMax: 11,
+			UnlockLevel: 1,
 		}},
 		[]domain.ItemDef{
 			{ID: "wheat_seed", Name: "小麦种子", Type: "seed"},
@@ -47,9 +47,11 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 	mc := cachememory.New()
 	bus := events.NewBus()
 	orderSvc := service.NewOrderService(st, catalog, bus, service.OrderOptions{
-		OpenCount: 3, TTL: time.Hour,
-		QuantityMode: game.OrderQtyModeLevelScaled, LevelScaling: 0.12, CoinRate: 1.6, ExpRate: 0.6,
-		Levels: testLevels,
+		SlotCount: 3, RefreshHours: []int{0, 6, 12, 18}, Location: time.UTC,
+		TTL: time.Hour, ExpiringSoon: 30 * time.Minute,
+		Growth: 0.12, CoinRate: 1.6, ExpRate: 0.6, MaxOrdersPerCrop: 1,
+		BaseQty: []domain.OrderBaseQty{{CropID: "wheat", Qty: 4, OrderQtyMin: 4, OrderQtyMax: 11}},
+		Levels:  testLevels,
 	})
 	authSvc := service.NewAuthService(st, service.AccountDefaults{
 		Coins: 100, InitialPlots: 6, MaxPlots: 24,
@@ -59,6 +61,16 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 	farmSvc := service.NewFarmService(st, catalog, bus, service.FarmOptions{
 		StealCooldown: 5 * time.Second, StealPerVisit: 1,
 		Levels: testLevels, PlotUnlocks: testUnlocks,
+		Neighbors: service.NeighborOptions{
+			Location: time.UTC, MinAccountAgeSeconds: 0, LastLoginWithinSeconds: 7 * 24 * 3600,
+			DailyStolenMax: 3, ExcludeDailyStolenMax: true,
+			ValueWeight: 0.4, LevelGapWeight: 0.3, ActivityWeight: 0.2, FreshWeight: 0.1,
+			ValueNormalizeCoins: 4000, LevelGapNormalizeLevel: 10,
+			Activity24h: 1, Activity72h: 0.6, Activity7d: 0.2,
+			FreshWindowSeconds: 7 * 24 * 3600, FreshNotStolen: 1,
+			UnripeOnlyPenalty: 0.5, ResultCount: 20, ResetHour: 4, ManualRefreshPerDay: 1,
+			FallbackTiers: []service.NeighborFallbackTier{{Tier: 1}, {Tier: 2}, {Tier: 3}, {Tier: 4}},
+		},
 	}, mc)
 
 	router := NewRouter(Deps{
@@ -66,11 +78,16 @@ func newTestAPI(t *testing.T) (*httptest.Server, *memory.Store) {
 		Shop: service.NewShopService(st, catalog, bus, testLevels),
 		Game: config.Game{
 			StealCooldownSeconds: 5, StealPerVisit: 1, InitialPlots: 6, MaxPlots: 24,
-			OpenOrderCount: 3,
-			PlotUnlocks:    testUnlocks, Levels: testLevels,
+			PlotUnlocks: testUnlocks, Levels: testLevels,
 		},
-		OrderCfg:       config.Orders{TTLSeconds: 3600, RefillIntervalSeconds: 600, ExpiringSoonSeconds: 300},
-		Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+		OrderCfg: config.Orders{
+			SlotCount: 3, TTLSeconds: 3600, ExpiryWarningSeconds: 300, RefillIntervalSeconds: 600,
+			RefreshMode: "absolute_hour", RefreshAtHours: []int{0, 6, 12, 18},
+			RefreshTimezone: "Asia/Shanghai", MaxOrdersPerCrop: 1,
+			CoinMultiplier: 1.6, XPMultiplier: 0.6,
+		},
+		SocialCfg: config.Social{Neighbors: config.Neighbors{ResultCount: 20, ResetHour: 4, ManualRefreshPerDay: 1}},
+		Logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Version:        "test",
 		AllowedOrigins: []string{"*"},
 		MaxBodyBytes:   1 << 20,

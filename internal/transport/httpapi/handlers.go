@@ -98,8 +98,19 @@ func (a *api) sell(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, result)
 }
 
+// players 返回四因子加权后的邻居推荐（策划 0.5.2）。客户端只按服务端顺序展示。
 func (a *api) players(w http.ResponseWriter, r *http.Request) {
-	items, err := a.farm.Peers(r.Context(), accountIDFrom(r.Context()), queryInt(r, "limit", 20))
+	items, err := a.farm.Neighbors(r.Context(), accountIDFrom(r.Context()))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writePage(w, items, len(items))
+}
+
+// refreshPlayers 手动刷新邻居列表：消耗当日配额（每日 4:00 重置），按当前田地状态重算。
+func (a *api) refreshPlayers(w http.ResponseWriter, r *http.Request) {
+	items, err := a.farm.RefreshNeighbors(r.Context(), accountIDFrom(r.Context()))
 	if err != nil {
 		writeError(w, a.logger, err)
 		return

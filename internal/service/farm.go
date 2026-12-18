@@ -21,6 +21,7 @@ type FarmOptions struct {
 	Levels        []domain.LevelDef
 	PlotUnlocks   []domain.PlotUnlockDef
 	QuestSteps    []domain.QuestStepDef
+	Neighbors     NeighborOptions
 }
 
 // FarmService 农场核心逻辑：种植、收获、拜访、偷菜。
@@ -41,6 +42,7 @@ func NewFarmService(st store.Store, catalog *game.Catalog, bus *events.Bus, opts
 	if opts.StealPerVisit <= 0 {
 		opts.StealPerVisit = 1
 	}
+	opts.Neighbors = opts.Neighbors.withDefaults()
 	return &FarmService{
 		store:    st,
 		catalog:  catalog,
@@ -86,14 +88,6 @@ func (s *FarmService) Player(ctx context.Context, accountID string) (PlayerView,
 		return PlayerView{}, mapStoreErr(err)
 	}
 	return toPlayerView(acct), nil
-}
-
-// Peers 返回可拜访的邻居列表。MVP 未做好友关系，先返回最近注册的其他玩家。
-func (s *FarmService) Peers(ctx context.Context, accountID string, limit int) ([]domain.PlayerSummary, error) {
-	if limit <= 0 || limit > 50 {
-		limit = 20
-	}
-	return s.store.ListAccounts(ctx, accountID, limit)
 }
 
 // Plant 播种：校验地块/等级/种子，消耗种子并在服务端封盘产量。
@@ -434,6 +428,10 @@ func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotI
 			if errors.Is(err, store.ErrConflict) {
 				return Conflict("这块地你已经偷过了")
 			}
+			return err
+		}
+		// 记录“我偷他的时间”，供邻居推荐的新鲜度因子使用（7 天内偷过为 0 分）。
+		if err := tx.TouchNeighborPair(ctx, thiefID, victimID, nowMs); err != nil {
 			return err
 		}
 		thiefFarm = *s.buildFarm(thief, nowMs)

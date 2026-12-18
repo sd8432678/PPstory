@@ -112,18 +112,6 @@ func SealedYield(seed string, def domain.CropDef) int {
 	return def.YieldMin + r.IntN(def.YieldMax-def.YieldMin+1)
 }
 
-// OrderOptions 订单生成口径。
-type OrderOptions struct {
-	// QuantityMode 下单量算法，当前仅支持 level_scaled。
-	QuantityMode string
-	// LevelScaling 每级增量系数，默认 0.12。
-	LevelScaling float64
-	// CoinRate 订单金币倍率（相对产物售价），默认 1.6。
-	CoinRate float64
-	// ExpRate 订单经验倍率（相对单次收获经验），默认 0.6。
-	ExpRate float64
-}
-
 // OrderQtyModeLevelScaled 按等级现算下单量。
 const OrderQtyModeLevelScaled = "level_scaled"
 
@@ -140,59 +128,33 @@ func roundPercent(value int64, rate float64) int64 {
 	return (2*value*pct + 100) / 200
 }
 
-// OrderQty 按等级现算某作物的下单量：
+// OrderQtyAt 按等级现算某作物的下单量（策划 0.5.2）：
 //
-//	Q = round(qty_base × (1 + scaling × (Lv−1)))，再夹到 [order_qty_min, order_qty_max]
+//	Q = round(qty × (1 + growth × (Lv−1)))，再夹到 [orderQtyMin, orderQtyMax]
 //
-// qty_base 由 order_qty_min 反解（保证解锁等级时正好等于下界）：
-//
-//	qty_base = order_qty_min / (1 + scaling × (unlock_level−1))
-//
+// qty 是 1 级的基线产量，growth 是每级增量系数（0.12）。
 // 取整用百分比整数运算，避免浮点尾差导致 7.5 被算成 7。
-func OrderQty(def domain.CropDef, level int, scaling float64) int {
-	if def.OrderQtyMin <= 0 {
+func OrderQtyAt(base domain.OrderBaseQty, level int, growth float64) int {
+	if base.Qty <= 0 {
 		return 0
 	}
-	if level < def.UnlockLevel {
-		level = def.UnlockLevel
+	if level < 1 {
+		level = 1
 	}
-	if scaling <= 0 {
-		scaling = DefaultOrderLevelScaling
+	if growth <= 0 {
+		growth = DefaultOrderLevelScaling
 	}
-	step := int64(math.Round(scaling * 100))
+	step := int64(math.Round(growth * 100))
 	cur := 100 + step*int64(level-1)
-	base := 100 + step*int64(def.UnlockLevel-1)
-	// (2·min·cur + base) / (2·base)：四舍五入的整数写法。
-	qty := int((2*int64(def.OrderQtyMin)*cur + base) / (2 * base))
-	if qty < def.OrderQtyMin {
-		qty = def.OrderQtyMin
+	// (2·qty·cur + 100) / 200：四舍五入的整数写法。
+	qty := int((2*int64(base.Qty)*cur + 100) / 200)
+	if qty < base.OrderQtyMin {
+		qty = base.OrderQtyMin
 	}
-	if def.OrderQtyMax > 0 && qty > def.OrderQtyMax {
-		qty = def.OrderQtyMax
+	if base.OrderQtyMax > 0 && qty > base.OrderQtyMax {
+		qty = base.OrderQtyMax
 	}
 	return qty
-}
-
-// BuildFixedOrder 生成固定产物与数量的订单（新手首单：小麦 ×12）。
-func (c *Catalog) BuildFixedOrder(itemID string, qty int, opts OrderOptions) (OrderDraft, error) {
-	def, ok := c.products[itemID]
-	if !ok {
-		return OrderDraft{}, fmt.Errorf("catalog: 未知产物 %s", itemID)
-	}
-	if qty <= 0 {
-		return OrderDraft{}, fmt.Errorf("catalog: 固定订单数量必须大于 0")
-	}
-	if opts.CoinRate <= 0 {
-		opts.CoinRate = DefaultOrderCoinRate
-	}
-	if opts.ExpRate <= 0 {
-		opts.ExpRate = DefaultOrderExpRate
-	}
-	return OrderDraft{
-		Requirements: []domain.ItemQty{{ItemID: def.YieldItemID, Qty: int64(qty)}},
-		RewardCoins:  roundPercent(int64(qty)*def.SellPrice, opts.CoinRate),
-		RewardExp:    roundPercent(int64(qty)*def.Exp, opts.ExpRate),
-	}, nil
 }
 
 // OrderDraft 订单草稿：需求、金币与经验都在这里一次性算好。
@@ -202,51 +164,31 @@ type OrderDraft struct {
 	RewardExp    int64
 }
 
-// BuildOrder 按玩家等级生成一个订单：随机挑 1~2 种当前等级已解锁的作物，
-// 下单量按 OrderQty 现算，奖励按产物售价与作物经验封盘。
-func (c *Catalog) BuildOrder(level int, opts OrderOptions) (OrderDraft, error) {
-	if opts.QuantityMode == "" {
-		opts.QuantityMode = OrderQtyModeLevelScaled
+// OrderReward 按产物售价与作物经验封盘订单奖励（策划倍率：金币 1.6、经验 0.6）。
+func OrderReward(def domain.CropDef, qty int, coinRate, expRate float64) (int64, int64) {
+	if coinRate <= 0 {
+		coinRate = DefaultOrderCoinRate
 	}
-	if opts.QuantityMode != OrderQtyModeLevelScaled {
-		return OrderDraft{}, fmt.Errorf("catalog: 不支持的订单数量模式: %s", opts.QuantityMode)
+	if expRate <= 0 {
+		expRate = DefaultOrderExpRate
 	}
-	if opts.LevelScaling <= 0 {
-		opts.LevelScaling = DefaultOrderLevelScaling
-	}
-	if opts.CoinRate <= 0 {
-		opts.CoinRate = DefaultOrderCoinRate
-	}
-	if opts.ExpRate <= 0 {
-		opts.ExpRate = DefaultOrderExpRate
-	}
-	available := make([]domain.CropDef, 0, len(c.cropList))
-	for _, def := range c.cropList {
-		if def.UnlockLevel <= level && def.OrderQtyMin > 0 {
-			available = append(available, def)
-		}
-	}
-	if len(available) == 0 {
-		return OrderDraft{}, fmt.Errorf("catalog: 等级 %d 没有可下单的作物", level)
-	}
-	n := 1 + rand.IntN(2)
-	if n > len(available) {
-		n = len(available)
-	}
-	perm := rand.Perm(len(available))
-	draft := OrderDraft{Requirements: make([]domain.ItemQty, 0, n)}
-	for _, idx := range perm[:n] {
-		def := available[idx]
-		qty := OrderQty(def, level, opts.LevelScaling)
-		if qty <= 0 {
-			continue
-		}
-		draft.Requirements = append(draft.Requirements, domain.ItemQty{ItemID: def.YieldItemID, Qty: int64(qty)})
-		draft.RewardCoins += roundPercent(int64(qty)*def.SellPrice, opts.CoinRate)
-		draft.RewardExp += roundPercent(int64(qty)*def.Exp, opts.ExpRate)
-	}
-	if len(draft.Requirements) == 0 {
-		return OrderDraft{}, fmt.Errorf("catalog: 等级 %d 生成订单失败", level)
-	}
-	return draft, nil
+	return roundPercent(int64(qty)*def.SellPrice, coinRate), roundPercent(int64(qty)*def.Exp, expRate)
 }
+
+// BuildOrder 生成单作物订单：一条需求 + 按数量封盘的奖励。
+func (c *Catalog) BuildOrder(cropID string, qty int, coinRate, expRate float64) (OrderDraft, error) {
+	def, ok := c.crops[cropID]
+	if !ok {
+		return OrderDraft{}, fmt.Errorf("catalog: 未知作物 %s", cropID)
+	}
+	if qty <= 0 {
+		return OrderDraft{}, fmt.Errorf("catalog: 订单数量必须大于 0")
+	}
+	coins, exp := OrderReward(def, qty, coinRate, expRate)
+	return OrderDraft{
+		Requirements: []domain.ItemQty{{ItemID: def.YieldItemID, Qty: int64(qty)}},
+		RewardCoins:  coins,
+		RewardExp:    exp,
+	}, nil
+}
+

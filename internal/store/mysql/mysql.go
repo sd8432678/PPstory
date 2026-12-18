@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	mysqldriver "github.com/go-sql-driver/mysql"
@@ -79,25 +80,77 @@ func (s *Store) GetAccount(ctx context.Context, id string) (*domain.Account, err
 	return acct, nil
 }
 
-// ListAccounts 按注册时间倒序返回账号摘要。
-func (s *Store) ListAccounts(ctx context.Context, excludeID string, limit int) ([]domain.PlayerSummary, error) {
-	if limit <= 0 || limit > 100 {
-		limit = 20
+// ListNeighborCandidates 返回通过硬过滤的邻居候选。
+// 可偷价值只统计“田里已成熟且未被偷满”的地块，与偷菜结算同源（封盘产量 − 已被偷数量）。
+func (s *Store) ListNeighborCandidates(ctx context.Context, viewerID string, f domain.NeighborFilter, limit int) ([]domain.NeighborCandidate, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
 	}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, nickname, level, plot_count FROM accounts
-		 WHERE id <> ? ORDER BY created_at DESC LIMIT ?`, excludeID, limit)
+	args := []any{viewerID, f.DayStartMs, viewerID, f.NowMs - f.MinAccountAgeSeconds*1000, (f.NowMs / 1000) - f.LastLoginWithinSeconds}
+	query := `SELECT a.id, a.nickname, a.level, a.plot_count, a.created_at, a.last_login_at,
+	                 COALESCE(np.last_stolen_at, 0), COALESCE(s.cnt, 0)
+	          FROM accounts a
+	          LEFT JOIN neighbor_pair np ON np.player_id = ? AND np.target_id = a.id
+	          LEFT JOIN (
+	              SELECT victim_id, COUNT(*) AS cnt FROM steal_records
+	              WHERE created_at >= ? GROUP BY victim_id
+	          ) s ON s.victim_id = a.id
+	          WHERE a.id <> ? AND a.created_at <= ? AND a.last_login_at >= ?`
+	if f.ExcludeDailyStolenMax {
+		query += ` AND COALESCE(s.cnt, 0) < ?`
+		args = append(args, f.DailyStolenMax)
+	}
+	query += ` ORDER BY a.last_login_at DESC, a.id ASC LIMIT ?`
+	args = append(args, limit)
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("mysql: 查询账号列表失败: %w", err)
+		return nil, fmt.Errorf("mysql: 查询邻居候选失败: %w", err)
 	}
 	defer rows.Close()
-	out := make([]domain.PlayerSummary, 0, limit)
+	out := make([]domain.NeighborCandidate, 0, limit)
 	for rows.Next() {
-		var p domain.PlayerSummary
-		if err := rows.Scan(&p.ID, &p.Nickname, &p.Level, &p.PlotCount); err != nil {
-			return nil, fmt.Errorf("mysql: 读取账号列表失败: %w", err)
+		c := domain.NeighborCandidate{StealableQty: make(map[string]int)}
+		if err := rows.Scan(&c.ID, &c.Nickname, &c.Level, &c.PlotCount, &c.CreatedAt, &c.LastLoginAt,
+			&c.LastStolenAt, &c.StolenToday); err != nil {
+			return nil, fmt.Errorf("mysql: 读取邻居候选失败: %w", err)
 		}
-		out = append(out, p)
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("mysql: 读取邻居候选失败: %w", err)
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+
+	index := make(map[string]int, len(out))
+	ids := make([]any, 0, len(out)+1)
+	for i := range out {
+		index[out[i].ID] = i
+		ids = append(ids, out[i].ID)
+	}
+	ids = append(ids, f.NowMs)
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(out)), ",")
+	rows, err = s.db.QueryContext(ctx,
+		`SELECT account_id, crop_id, SUM(yield_total - stolen_qty) AS qty
+		 FROM plots
+		 WHERE account_id IN (`+placeholders+`) AND crop_id <> '' AND unlocked = 1
+		   AND yield_total > stolen_qty AND ripe_at > 0 AND ripe_at <= ?
+		 GROUP BY account_id, crop_id`, ids...)
+	if err != nil {
+		return nil, fmt.Errorf("mysql: 查询邻居可偷价值失败: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var accountID, cropID string
+		var qty int
+		if err := rows.Scan(&accountID, &cropID, &qty); err != nil {
+			return nil, fmt.Errorf("mysql: 读取邻居可偷价值失败: %w", err)
+		}
+		if i, ok := index[accountID]; ok {
+			out[i].StealableQty[cropID] = qty
+		}
 	}
 	return out, rows.Err()
 }
@@ -250,10 +303,25 @@ func (s *Store) runTx(ctx context.Context, fn func(tx store.Tx) error) error {
 			return fmt.Errorf("mysql: 写入偷菜流水失败: %w", err)
 		}
 	}
+	for _, pair := range t.pairs {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO neighbor_pair (player_id, target_id, last_stolen_at) VALUES (?, ?, ?)
+			 ON DUPLICATE KEY UPDATE last_stolen_at = VALUES(last_stolen_at)`,
+			pair.playerID, pair.targetID, pair.at); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("mysql: 写入邻居新鲜度失败: %w", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("mysql: 提交事务失败: %w", err)
 	}
 	return nil
+}
+
+type neighborPair struct {
+	playerID string
+	targetID string
+	at       int64
 }
 
 type txn struct {
@@ -262,6 +330,7 @@ type txn struct {
 	accounts map[string]*domain.Account
 	order    []string
 	records  []domain.StealRecord
+	pairs    []neighborPair
 }
 
 func (t *txn) Account(ctx context.Context, id string) (*domain.Account, error) {
@@ -306,10 +375,19 @@ func (t *txn) AddStealRecord(ctx context.Context, rec *domain.StealRecord) error
 	return nil
 }
 
-const accountColumns = `id, device_id, nickname, level, coins, exp, plot_count, quest_step, quest_counters, flags, last_refill_at, created_at, updated_at`
+func (t *txn) TouchNeighborPair(ctx context.Context, playerID, targetID string, at int64) error {
+	t.pairs = append(t.pairs, neighborPair{playerID: playerID, targetID: targetID, at: at})
+	return nil
+}
+
+const accountColumns = `a.id, a.device_id, a.nickname, a.level, a.coins, a.exp, a.plot_count,
+	a.quest_step, a.quest_counters, a.flags,
+	COALESCE(s.last_refill_point, a.last_refill_at) AS last_refill_point,
+	a.last_login_at, a.created_at, a.updated_at`
 
 func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*domain.Account, error) {
-	query := `SELECT ` + accountColumns + ` FROM accounts WHERE id = ?`
+	query := `SELECT ` + accountColumns + ` FROM accounts a
+		LEFT JOIN order_slot_state s ON s.player_id = a.id WHERE a.id = ?`
 	if forUpdate {
 		query += ` FOR UPDATE`
 	}
@@ -317,7 +395,7 @@ func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*d
 	var counters []byte
 	err := tx.QueryRowContext(ctx, query, id).Scan(
 		&a.ID, &a.DeviceID, &a.Nickname, &a.Level, &a.Coins, &a.Exp, &a.PlotCount,
-		&a.QuestStep, &counters, &a.Flags, &a.LastRefillAt, &a.CreatedAt, &a.UpdatedAt)
+		&a.QuestStep, &counters, &a.Flags, &a.LastRefillPoint, &a.LastLoginAt, &a.CreatedAt, &a.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, store.ErrNotFound
 	}
@@ -440,17 +518,20 @@ func saveAccount(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
 	}
 	_, err := tx.ExecContext(ctx,
 		`INSERT INTO accounts (id, device_id, nickname, level, coins, exp, plot_count, quest_step, quest_counters,
-		                       flags, last_refill_at, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		                       flags, last_refill_at, last_login_at, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON DUPLICATE KEY UPDATE nickname = VALUES(nickname), level = VALUES(level), coins = VALUES(coins),
 		   exp = VALUES(exp), plot_count = VALUES(plot_count), quest_step = VALUES(quest_step),
 		   quest_counters = VALUES(quest_counters), flags = VALUES(flags),
-		   last_refill_at = VALUES(last_refill_at),
+		   last_refill_at = VALUES(last_refill_at), last_login_at = VALUES(last_login_at),
 		   updated_at = VALUES(updated_at)`,
 		a.ID, a.DeviceID, a.Nickname, a.Level, a.Coins, a.Exp, a.PlotCount, a.QuestStep, counters,
-		a.Flags, a.LastRefillAt, a.CreatedAt, a.UpdatedAt)
+		a.Flags, a.LastRefillPoint, a.LastLoginAt, a.CreatedAt, a.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("mysql: 保存账号失败: %w", err)
+	}
+	if err := saveOrderSlotState(ctx, tx, a); err != nil {
+		return err
 	}
 
 	for _, p := range a.Plots {
@@ -511,6 +592,49 @@ func saveAccount(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
 				return fmt.Errorf("mysql: 保存订单奖励失败: %w", err)
 			}
 		}
+	}
+	return deleteMissingOrders(ctx, tx, a)
+}
+
+// deleteMissingOrders 删除聚合里已经不存在的订单行。
+// 过期槽位与新手首单是“从聚合里移除”，不做全量覆盖会留下幽灵订单。
+func deleteMissingOrders(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
+	if len(a.Orders) == 0 {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM orders WHERE account_id = ?`, a.ID); err != nil {
+			return fmt.Errorf("mysql: 清理订单失败: %w", err)
+		}
+		return nil
+	}
+	args := make([]any, 0, len(a.Orders)+1)
+	args = append(args, a.ID)
+	for _, o := range a.Orders {
+		args = append(args, o.ID)
+	}
+	query := `DELETE FROM orders WHERE account_id = ? AND id NOT IN (` +
+		strings.TrimSuffix(strings.Repeat("?,", len(a.Orders)), ",") + `)`
+	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		return fmt.Errorf("mysql: 清理过期订单失败: %w", err)
+	}
+	return nil
+}
+
+// saveOrderSlotState 落库订单刷新状态。slots 是当前订单 ID 的快照，用于排查“哪个槽位空着”。
+func saveOrderSlotState(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
+	slots := make([]string, 0, len(a.Orders))
+	for _, o := range a.Orders {
+		slots = append(slots, o.ID)
+	}
+	raw, err := json.Marshal(slots)
+	if err != nil {
+		return fmt.Errorf("mysql: 序列化订单槽位失败: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO order_slot_state (player_id, last_refill_point, slots, updated_at)
+		 VALUES (?, ?, ?, ?)
+		 ON DUPLICATE KEY UPDATE last_refill_point = VALUES(last_refill_point),
+		   slots = VALUES(slots), updated_at = VALUES(updated_at)`,
+		a.ID, a.LastRefillPoint, raw, a.UpdatedAt); err != nil {
+		return fmt.Errorf("mysql: 保存订单刷新状态失败: %w", err)
 	}
 	return nil
 }

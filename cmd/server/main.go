@@ -26,6 +26,9 @@ import (
 	mysqlstore "github.com/ppstory/server/internal/store/mysql"
 	"github.com/ppstory/server/internal/transport/httpapi"
 	"github.com/ppstory/server/internal/transport/ws"
+
+	// 内嵌时区数据：刷新点按 Asia/Shanghai 解释，宿主机缺少 tzdata 时也不能退化。
+	_ "time/tzdata"
 )
 
 // version 由构建脚本通过 -ldflags 注入，默认开发版本。
@@ -96,19 +99,31 @@ func run(configPath string, logger *slog.Logger) error {
 	}
 	defer closeCache()
 
+	refreshLoc, err := time.LoadLocation(cfg.Orders.RefreshTimezone)
+	if err != nil {
+		return fmt.Errorf("加载订单刷新时区失败: %w", err)
+	}
 	orderSvc := service.NewOrderService(st, catalog, bus, service.OrderOptions{
-		OpenCount:      cfg.Game.OpenOrderCount,
-		TTL:            time.Duration(cfg.Orders.TTLSeconds) * time.Second,
-		RefillInterval: time.Duration(cfg.Orders.RefillIntervalSeconds) * time.Second,
-		ExpiringSoon:   time.Duration(cfg.Orders.ExpiringSoonSeconds) * time.Second,
-		QuantityMode:   cfg.Game.OrderQuantityMode,
-		LevelScaling:   cfg.Game.OrderLevelScaling,
-		CoinRate:       cfg.Game.OrderRewardCoinRate,
-		ExpRate:        cfg.Game.OrderRewardExpRate,
-		Levels:         cfg.Game.Levels,
-		QuestSteps:     cfg.Game.Tutorial.Steps,
-		FirstItemID:    cfg.Game.OrderFirstItemID,
-		FirstQty:       cfg.Game.OrderFirstLockedQty,
+		SlotCount:        cfg.Orders.SlotCount,
+		RefreshHours:     cfg.Orders.RefreshAtHours,
+		Location:         refreshLoc,
+		TTL:              time.Duration(cfg.Orders.TTLSeconds) * time.Second,
+		ExpiringSoon:     time.Duration(cfg.Orders.ExpiryWarningSeconds) * time.Second,
+		Growth:           cfg.Orders.QuantityGrowthPerLevel,
+		CoinRate:         cfg.Orders.CoinMultiplier,
+		ExpRate:          cfg.Orders.XPMultiplier,
+		MaxOrdersPerCrop: cfg.Orders.MaxOrdersPerCrop,
+		BaseQty:          cfg.Orders.BaseQuantity,
+		FirstOrder: service.OrderFirstOptions{
+			Enabled:             cfg.Orders.FirstOrder.CropID != "",
+			CropID:              cfg.Orders.FirstOrder.CropID,
+			Qty:                 cfg.Orders.FirstOrder.Qty,
+			RewardCoins:         cfg.Orders.FirstOrder.RewardCoins,
+			RewardExp:           cfg.Orders.FirstOrder.RewardXp,
+			PersistentUntilStep: cfg.Orders.FirstOrder.PersistentUntilTutorialStep,
+		},
+		Levels:     cfg.Game.Levels,
+		QuestSteps: cfg.Game.Tutorial.Steps,
 	})
 	authSvc := service.NewAuthService(st, service.AccountDefaults{
 		Coins:            cfg.Game.InitialCoins,
@@ -124,6 +139,7 @@ func run(configPath string, logger *slog.Logger) error {
 		Levels:        cfg.Game.Levels,
 		PlotUnlocks:   cfg.Game.PlotUnlocks,
 		QuestSteps:    cfg.Game.Tutorial.Steps,
+		Neighbors:     neighborOptions(cfg.Social.Neighbors, refreshLoc),
 	}, cooldown)
 
 	hub := ws.NewHub(logger, cfg.HTTP.WebSocketPushQueueSize, cfg.HTTP.AllowedOrigins, presence, instanceID)
@@ -135,6 +151,7 @@ func run(configPath string, logger *slog.Logger) error {
 		Catalog:          catalog,
 		Game:             cfg.Game,
 		OrderCfg:         cfg.Orders,
+		SocialCfg:        cfg.Social,
 		Logger:           logger,
 		Version:          version,
 		AllowedOrigins:   cfg.HTTP.AllowedOrigins,
@@ -179,8 +196,40 @@ func run(configPath string, logger *slog.Logger) error {
 	return nil
 }
 
-func openStore(ctx context.Context, cfg *config.Config) (store.Store, error) {
-	switch cfg.Storage.Driver {
+// neighborOptions 把配置映射为服务层参数（服务层不直接依赖 config 包）。
+func neighborOptions(n config.Neighbors, loc *time.Location) service.NeighborOptions {
+	tiers := make([]service.NeighborFallbackTier, 0, len(n.FallbackTiers))
+	for _, tier := range n.FallbackTiers {
+		tiers = append(tiers, service.NeighborFallbackTier{Tier: tier.Tier, Relax: tier.Relax})
+	}
+	return service.NeighborOptions{
+		Location:               loc,
+		MinAccountAgeSeconds:   n.CandidateFilter.MinAccountAgeSeconds,
+		LastLoginWithinSeconds: n.CandidateFilter.LastLoginWithinSeconds,
+		DailyStolenMax:         n.CandidateFilter.DailyStolenMax,
+		ExcludeDailyStolenMax:  n.CandidateFilter.ExcludeDailyStolenMax,
+		ValueWeight:            n.Weights.Value,
+		LevelGapWeight:         n.Weights.LevelGap,
+		ActivityWeight:         n.Weights.Activity,
+		FreshWeight:            n.Weights.Fresh,
+		ValueNormalizeCoins:    n.ValueNormalizeCoins,
+		LevelGapNormalizeLevel: n.LevelGapNormalizeLevels,
+		Activity24h:            n.ActivityScore.Within24h,
+		Activity72h:            n.ActivityScore.Within72h,
+		Activity7d:             n.ActivityScore.Within7d,
+		ActivityElse:           n.ActivityScore.Else,
+		FreshWindowSeconds:     int64(n.FreshWindowSeconds),
+		FreshNotStolen:         n.FreshScore.NotStolenIn7d,
+		FreshElse:              n.FreshScore.Else,
+		UnripeOnlyPenalty:      n.UnripeOnlyPenalty,
+		ResultCount:            n.ResultCount,
+		ResetHour:              n.ResetHour,
+		ManualRefreshPerDay:    n.ManualRefreshPerDay,
+		FallbackTiers:          tiers,
+	}
+}
+
+func openStore(ctx context.Context, cfg *config.Config) (store.Store, error) {	switch cfg.Storage.Driver {
 	case "mysql":
 		db, err := mysqlstore.Open(ctx, mysqlstore.Options{
 			DSN:             cfg.Storage.MySQLDSN,
