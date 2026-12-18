@@ -602,7 +602,7 @@ func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotI
 		s.releaseStealSlot(ctx, thiefID)
 		if errors.Is(err, errStealDailyExhausted) {
 			e := RateLimited("今日偷菜次数已用完（每日 %d 次），明天再来", s.opts.DailyAttempts)
-			e.Data = s.stealAttemptsView(s.opts.DailyAttempts, now)
+			e.Data = StealAttemptsErrorData{StealAttempts: s.stealAttemptsView(s.opts.DailyAttempts, now)}
 			return nil, e
 		}
 		return nil, err

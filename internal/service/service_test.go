@@ -650,8 +650,8 @@ func TestStealDailyAttemptsAndReset(t *testing.T) {
 	if !ok {
 		t.Fatalf("次数用完应返回业务错误，实际 %T", err)
 	}
-	attempts, ok := e.Data.(*StealAttemptsView)
-	if !ok || attempts.Remaining != 0 || attempts.Used != 1 {
+	attempts, ok := e.Data.(StealAttemptsErrorData)
+	if !ok || attempts.StealAttempts == nil || attempts.StealAttempts.Remaining != 0 || attempts.StealAttempts.Used != 1 {
 		t.Fatalf("次数用完响应数据错误: %+v", e.Data)
 	}
 

@@ -80,6 +80,11 @@ type StealAttemptsView struct {
 	ResetsAt  int64 `json:"resets_at"`
 }
 
+// StealAttemptsErrorData 次数用尽（1007）时的错误响应体，字段位置与成功响应一致。
+type StealAttemptsErrorData struct {
+	StealAttempts *StealAttemptsView `json:"steal_attempts"`
+}
+
 // FarmView 自己农场。
 type FarmView struct {
 	Player        PlayerView         `json:"player"`
