@@ -1,0 +1,28 @@
+{
+  "suite": "stage2 tribe panel UI smoke",
+  "client_branch": "trae/stage2-client",
+  "client_commit": "66d52ffc44d1c3b4d085fd8c91922a2511881df5",
+  "godot": "4.5.1.stable.official.f62fdbde1",
+  "server": {
+    "base": "http://150.158.110.58:8082",
+    "version": "0.6.0-stage2b",
+    "revision": "0c8d33c"
+  },
+  "command": "PPSTORY_API_BASE_URL=http://<staging>:8082 tools/ui_smoke_stage2.sh",
+  "result": {
+    "pass": 31,
+    "fail": 0
+  },
+  "coverage": [
+    "真实服务端未加入态：大厅/互助/成员/仓库/订单空态",
+    "入口无红点",
+    "Mock 已加入：Lv3 TP/权益、成员、互助次数+倒计时、订单状态+3人门槛、仓库 35/200+禁存",
+    "C1 红点显示与打开面板清除"
+  ],
+  "notes": [
+    "真实服务端只用于未加入态；已加入态用 Stage2Mock 固定数据，避免依赖 staging 部落存量",
+    "staging revision 在联调期间由 ff736ce 更新到 0c8d33c，接口行为一致"
+  ],
+  "shots": "s2_01_farm_entry.png ... s2_14_lobby_none.png（均 1280x720）",
+  "finished_at": "2026-12-18T18:00:40.013338"
+}
