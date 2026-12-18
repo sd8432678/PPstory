@@ -28,14 +28,14 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _newbie_step: Label = %NewbieStep
 @onready var _newbie_progress: Label = %NewbieProgress
 @onready var _newbie_bar: ProgressBar = %NewbieBar
-@onready var _neighbor_panel: PanelContainer = %NeighborPanel
+@onready var _neighbor_panel: Control = %NeighborPanel
 @onready var _neighbor_list: VBoxContainer = %NeighborList
 @onready var _neighbor_status: Label = %NeighborStatus
 @onready var _plant_button: Button = %PlantBtn
 @onready var _harvest_button: Button = %HarvestBtn
 @onready var _steal_button: Button = %StealBtn
 @onready var _back_button: Button = %BackBtn
-@onready var _unlock_panel: PanelContainer = %UnlockPanel
+@onready var _unlock_panel: Control = %UnlockPanel
 @onready var _unlock_info: Label = %UnlockInfo
 @onready var _unlock_wallet: Label = %UnlockWallet
 @onready var _unlock_confirm: Button = %UnlockConfirmBtn

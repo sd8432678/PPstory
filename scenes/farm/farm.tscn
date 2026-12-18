@@ -10,7 +10,7 @@
 [ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_guide.png" id="8_guide"]
 [ext_resource type="Theme" path="res://ui/theme/panel_skin.tres" id="9_panel_skin"]
 [ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_modal.png" id="10_modal"]
-[ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_close@2x.png" id="11_close"]
+[ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_close.png" id="11_close"]
 
 [sub_resource type="StyleBoxTexture" id="SB_bar"]
 texture = ExtResource("7_bar")
@@ -233,7 +233,7 @@ text = ""
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="NeighborPanel" type="PanelContainer" parent="HUD/Root"]
+[node name="NeighborPanel" type="Panel" parent="HUD/Root"]
 unique_name_in_owner = true
 visible = false
 z_index = 2
@@ -253,11 +253,16 @@ theme = ExtResource("9_panel_skin")
 theme_override_styles/panel = SubResource("SB_modal")
 
 [node name="Margin" type="MarginContainer" parent="HUD/Root/NeighborPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 8
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 112
+theme_override_constants/margin_top = 116
+theme_override_constants/margin_right = 112
+theme_override_constants/margin_bottom = 112
 
 [node name="VBox" type="VBoxContainer" parent="HUD/Root/NeighborPanel/Margin"]
 layout_mode = 2
@@ -298,7 +303,7 @@ custom_minimum_size = Vector2(88, 60)
 layout_mode = 2
 text = "换一批"
 
-[node name="UnlockPanel" type="PanelContainer" parent="HUD/Root"]
+[node name="UnlockPanel" type="Panel" parent="HUD/Root"]
 unique_name_in_owner = true
 visible = false
 z_index = 2
@@ -318,11 +323,16 @@ theme = ExtResource("9_panel_skin")
 theme_override_styles/panel = SubResource("SB_modal")
 
 [node name="Margin" type="MarginContainer" parent="HUD/Root/UnlockPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 8
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 112
+theme_override_constants/margin_top = 116
+theme_override_constants/margin_right = 112
+theme_override_constants/margin_bottom = 112
 
 [node name="VBox" type="VBoxContainer" parent="HUD/Root/UnlockPanel/Margin"]
 layout_mode = 2
@@ -366,7 +376,6 @@ offset_right = 576.0
 offset_bottom = 96.0
 flat = true
 icon = ExtResource("11_close")
-expand_icon = true
 
 [node name="UnlockCloseBtn" type="Button" parent="HUD/Root/UnlockPanel"]
 unique_name_in_owner = true
@@ -377,7 +386,6 @@ offset_right = 536.0
 offset_bottom = 96.0
 flat = true
 icon = ExtResource("11_close")
-expand_icon = true
 
 [node name="StatusBar" type="PanelContainer" parent="HUD/Root"]
 layout_mode = 1
