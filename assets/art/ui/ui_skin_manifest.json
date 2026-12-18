@@ -462,5 +462,56 @@
  "stage1_scope": {
   "characters": "excluded",
   "note": "阶段1 无角色；4 张 char_farmer_*.png 不入阶段1包，打包需排除；行走动画与多角色移到阶段3兵种"
+ },
+ "concepts": {
+  "stage3": {
+   "dir": "concepts/stage3/",
+   "doc": "concepts/stage3/stage3_concept.md",
+   "status": "concept-only，不可直接进工程",
+   "naming": {
+    "unit": "soldier_<unit>_g1..g4",
+    "mature": "g4 + 金色成熟环",
+    "barracks": "building_barracks_lv1..3"
+   },
+   "config_dependency": "stage3_config.json 0.1.0 当前缺失，兵种专用形态表待补",
+   "items": [
+    {
+     "file": "st3_growth_template.png",
+     "size": [
+      2094,
+      666
+     ],
+     "use": "生长形态模板：g1 萌芽 / g2 幼苗 / g3 成形 / g4 成熟(金环)，通用占位形态，待按兵种替换",
+     "type": "concept"
+    },
+    {
+     "file": "st3_mature_vs_crop.png",
+     "size": [
+      1977,
+      838
+     ],
+     "use": "成熟兵 vs 普通作物：左小麦无环、右兵有金环+采集篮标记",
+     "type": "concept"
+    },
+    {
+     "file": "st3_barracks_tiers.png",
+     "size": [
+      1803,
+      732
+     ],
+     "use": "兵营三级外观：Lv1 哨亭 / Lv2 营房+武器架 / Lv3 石木+塔",
+     "type": "concept"
+    },
+    {
+     "file": "st3_barracks_ui_panel.png",
+     "size": [
+      1720,
+      1703
+     ],
+     "use": "兵营入口面板底（无文字，供合成与后续切图）",
+     "type": "concept"
+    }
+   ]
+  }
  }
 }
