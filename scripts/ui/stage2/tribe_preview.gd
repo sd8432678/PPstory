@@ -8,6 +8,8 @@ const THEME_PATH := "res://ui/theme/panel_skin.tres"
 @onready var _panel: Control = %TribePanel
 
 func _ready() -> void:
+	# 预览场景固定走 Mock，不影响游戏内真实 HTTP 数据
+	Stage2.set_mock_scenario("joined")
 	_build_scenario_bar()
 	_panel.visible = true
 	await _panel.open()

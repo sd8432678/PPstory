@@ -55,7 +55,7 @@ func refresh() -> void:
 	head_row.add_child(Stage2Ui.badge("部落 Lv.%d" % int(tribe.get("level", 1)), Stage2Ui.MUTED_BG, Stage2Ui.DARK))
 	header_box.add_child(head_row)
 	header_box.add_child(Stage2Ui.wrapped_label(
-		"成员达到 3 人互助才激活；不足 3 人时互助入口停用，已发放次数不回收。",
+		"成员达到 3 人互助才激活；不足 3 人时互助入口停用，已发放次数不回收。在线状态为「最近 5 分钟内登录」的近似口径，不是实时在线。",
 		&"RowNote", 12, Stage2Ui.MUTED
 	))
 	header.add_child(header_box)
@@ -64,7 +64,7 @@ func refresh() -> void:
 	for member_any in members:
 		var member: Dictionary = member_any
 		_body.add_child(_make_member_row(member, my_role))
-	_status.text = "Mock 数据 · 共 %d 位成员" % members.size()
+	_status.text = "共 %d 位成员 · 在线按最近 5 分钟内登录近似" % members.size()
 
 func _make_member_row(member: Dictionary, my_role: String) -> PanelContainer:
 	var card := Stage2Ui.card()
@@ -81,9 +81,13 @@ func _make_member_row(member: Dictionary, my_role: String) -> PanelContainer:
 		row.add_child(Stage2Ui.badge("成员", Stage2Ui.MUTED_BG, Stage2Ui.DARK))
 	row.add_child(Stage2Ui.label("Lv.%d" % int(member.get("level", 1)), &"RowNote", 13, Stage2Ui.MUTED))
 	if bool(member.get("online", false)):
-		row.add_child(Stage2Ui.badge("在线", Stage2Ui.GREEN, Stage2Ui.CREAM))
+		var online_badge := Stage2Ui.badge("5 分钟内登录", Stage2Ui.GREEN, Stage2Ui.CREAM)
+		online_badge.tooltip_text = "最近 5 分钟内登录（近似在线，非实时）"
+		row.add_child(online_badge)
 	else:
-		row.add_child(Stage2Ui.badge("离线", Stage2Ui.MUTED_BG, Stage2Ui.DARK))
+		var offline_badge := Stage2Ui.badge("近期未登录", Stage2Ui.MUTED_BG, Stage2Ui.DARK)
+		offline_badge.tooltip_text = "最近 5 分钟内没有登录记录（近似离线，非实时）"
+		row.add_child(offline_badge)
 	var joined := Stage2.format_timestamp(int(member.get("joined_at", 0)))
 	var joined_day := joined.substr(0, 5) if joined.length() >= 5 else joined
 	row.add_child(Stage2Ui.label("加入于 %s" % joined_day, &"RowNote", 12, Stage2Ui.MUTED))

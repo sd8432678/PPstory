@@ -40,6 +40,11 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _unlock_info: Label = %UnlockInfo
 @onready var _unlock_wallet: Label = %UnlockWallet
 @onready var _unlock_confirm: Button = %UnlockConfirmBtn
+@onready var _tribe_btn: Button = %TribeBtn
+@onready var _tribe_dot: Label = %TribeDot
+@onready var _tribe_panel: Control = %TribePanel
+@onready var _guard_buff_label: Label = %GuardBuffLabel
+@onready var _aid_buff_label: Label = %AidBuffLabel
 
 var _mode: Mode = Mode.MY_FARM
 var _neighbor_id: String = ""
@@ -63,6 +68,7 @@ var _order_watch_left: float = 60.0  # 订单 TTL 盯梢（面板没开也要能
 var _barn_place_pending: bool = false
 var _order_watch_busy: bool = false
 var _expiring_notified: Dictionary = {}  # 已提示过的订单 id
+var _aid_records_busy: bool = false       # C6 被帮助记录请求中
 
 func _ready() -> void:
 	Net.unauthorized.connect(_on_unauthorized)
@@ -75,6 +81,8 @@ func _ready() -> void:
 	%ShopBtn.pressed.connect(_on_shop_pressed)
 	%InventoryBtn.pressed.connect(_on_inventory_pressed)
 	%NeighborBtn.pressed.connect(_on_neighbor_pressed)
+	_tribe_btn.pressed.connect(_on_tribe_pressed)
+	_tribe_panel.connect("closed", _on_tribe_panel_closed)
 	%LogoutBtn.pressed.connect(_on_logout_pressed)
 	%NeighborRefreshBtn.pressed.connect(_refresh_neighbors)
 	%NeighborCloseBtn.pressed.connect(func() -> void: _neighbor_panel.visible = false)
@@ -92,6 +100,10 @@ func _ready() -> void:
 	_toast_box.visible = false
 	_neighbor_panel.visible = false
 	_unlock_panel.visible = false
+	_tribe_dot.visible = false
+	_guard_buff_label.text = ""
+	_guard_buff_label.visible = false
+	_aid_buff_label.text = ""
 	_ws_label.text = Ws.status_text()
 	_ws_label.visible = not Ws.is_open()
 	_update_action_bar()
@@ -120,6 +132,7 @@ func _process(delta: float) -> void:
 		else:
 			_grid.refresh_crops()
 		_update_action_bar()
+		_update_farm_buffs()
 
 	if _refresh_pending and not _busy:
 		_refresh_pending = false
@@ -171,6 +184,7 @@ func _enter_my_farm() -> void:
 	await _ensure_catalog()
 	await _load_farm("")
 	await _refresh_newbie()
+	_refresh_tribe_dot()
 
 func _load_farm(target_id: String) -> void:
 	_refresh_pending = false
@@ -212,6 +226,12 @@ func _apply_farm(farm: Dictionary) -> void:
 	_grid.render_farm(farm)
 	_update_progress_ui()
 	_update_action_bar()
+	_update_farm_buffs()
+	if _mode == Mode.MY_FARM:
+		_refresh_aid_records()
+	else:
+		_aid_buff_label.text = ""
+		_aid_buff_label.tooltip_text = ""
 
 ## /catalog 只需拉一次：等级表、物品类型、产物单价（展示用）
 func _ensure_catalog() -> void:
@@ -605,6 +625,13 @@ func _on_steal_pressed() -> void:
 		return
 	_set_busy(true)
 	var result: Dictionary = await Net.steal(_neighbor_id, int(plot.get("index", 0)))
+	var data: Dictionary = result.get("data", {}) if typeof(result.get("data", {})) == TYPE_DICTIONARY else {}
+	# 阶段 2 S9：守夜拦截是成功响应（code=0, blocked=true, loot=null），不是错误
+	if bool(result.get("ok", false)) and bool(data.get("blocked", false)):
+		_set_busy(false)
+		await _load_farm(_neighbor_id)
+		_toast("偷菜被守夜拦截：对方农场处于守夜保护中（每次偷窃 50% 概率拦截）")
+		return
 	await _handle_write_result(result, "偷菜成功%s" % _gained_text(result))
 
 func _handle_write_result(result: Dictionary, success_message: String) -> void:
@@ -776,3 +803,127 @@ func _toast(message: String) -> void:
 	_toast_label.text = message
 	_toast_box.visible = true
 	_toast_left = TOAST_SECONDS
+
+# ---------------------------------------------------------------- C1 部落入口 / C6 农场 buff
+
+func _on_tribe_pressed() -> void:
+	_tribe_dot.visible = false
+	await _tribe_panel.open()
+
+func _on_tribe_panel_closed() -> void:
+	# 面板内加入/退出部落或交付订单后刷新入口红点
+	_refresh_tribe_dot()
+
+## 红点：已加入部落且有可交付的部落订单时显示；打开面板后清除
+func _refresh_tribe_dot() -> void:
+	if not Net.is_logged_in():
+		_tribe_dot.visible = false
+		return
+	var overview: Dictionary = await Stage2.fetch_tribe()
+	if not bool(overview.get("ok", false)):
+		_tribe_dot.visible = false
+		return
+	var overview_data: Dictionary = overview.get("data", {}) if typeof(overview.get("data", {})) == TYPE_DICTIONARY else {}
+	if not bool(overview_data.get("in_tribe", false)):
+		_tribe_dot.visible = false
+		return
+	var orders_result: Dictionary = await Stage2.fetch_orders()
+	if not bool(orders_result.get("ok", false)):
+		_tribe_dot.visible = false
+		return
+	var data: Dictionary = orders_result.get("data", {}) if typeof(orders_result.get("data", {})) == TYPE_DICTIONARY else {}
+	var can := false
+	var orders_any: Variant = data.get("orders", [])
+	if typeof(orders_any) == TYPE_ARRAY:
+		for order_any in orders_any:
+			if typeof(order_any) == TYPE_DICTIONARY and bool(order_any.get("can_deliver", false)):
+				can = true
+				break
+	_tribe_dot.visible = can
+
+## C6：守夜 buff 角标与倒计时（我的农场 / 邻居农场），倒计时以 server_time 校准
+func _update_farm_buffs() -> void:
+	var guard: Dictionary = _farm.get("guard", {}) if typeof(_farm.get("guard", {})) == TYPE_DICTIONARY else {}
+	var active := bool(guard.get("active", false))
+	var expires_at := int(guard.get("expires_at", 0))
+	var left_ms := expires_at - Net.server_now_ms() if expires_at > 0 else int(guard.get("remaining_seconds", 0)) * 1000
+	if active and expires_at > 0 and left_ms <= 0:
+		active = false
+	if active:
+		var chance := int(round(float(guard.get("steal_block_chance", 0.5)) * 100.0))
+		if _mode == Mode.NEIGHBOR:
+			_guard_buff_label.text = "对方守夜中 %s · %d%%拦截" % [_format_hms(left_ms), chance]
+			_guard_buff_label.tooltip_text = "对方农场守夜保护中：每次偷窃独立 %d%% 概率拦截" % chance
+		else:
+			_guard_buff_label.text = "守夜中 %s · %d%%拦截" % [_format_hms(left_ms), chance]
+			_guard_buff_label.tooltip_text = "守夜保护中：每次被偷独立 %d%% 概率拦截" % chance
+		_guard_buff_label.add_theme_color_override("font_color", Stage2Ui.GREEN)
+		_guard_buff_label.visible = true
+	elif _mode == Mode.NEIGHBOR:
+		_guard_buff_label.text = "对方未守夜"
+		_guard_buff_label.tooltip_text = ""
+		_guard_buff_label.add_theme_color_override("font_color", Stage2Ui.MUTED)
+		_guard_buff_label.visible = true
+	else:
+		_guard_buff_label.text = ""
+		_guard_buff_label.tooltip_text = ""
+		_guard_buff_label.visible = false
+
+func _format_hms(ms: int) -> String:
+	var total := maxi(0, int(ceil(float(ms) / 1000.0)))
+	var hours := total / 3600
+	var minutes := (total % 3600) / 60
+	var secs := total % 60
+	return "%02d:%02d:%02d" % [hours, minutes, secs]
+
+## C6：被帮收 / 帮浇记录（我的农场）；接口未上线时隐藏，不影响阶段 1 流程
+func _refresh_aid_records() -> void:
+	if _aid_records_busy or _mode != Mode.MY_FARM:
+		return
+	_aid_records_busy = true
+	var result: Dictionary = await Net.fetch_aid_records(20)
+	_aid_records_busy = false
+	if _mode != Mode.MY_FARM or not is_inside_tree():
+		return
+	if not bool(result.get("ok", false)):
+		_aid_buff_label.text = ""
+		_aid_buff_label.tooltip_text = ""
+		return
+	var data: Dictionary = result.get("data", {}) if typeof(result.get("data", {})) == TYPE_DICTIONARY else {}
+	var items_any: Variant = data.get("items", [])
+	var items: Array = items_any if typeof(items_any) == TYPE_ARRAY else []
+	if items.is_empty():
+		_aid_buff_label.text = "被帮助 暂无"
+		_aid_buff_label.tooltip_text = "暂无被帮收/帮浇记录"
+		return
+	var harvest_count := 0
+	var water_count := 0
+	var lines := PackedStringArray()
+	for item_any in items:
+		if typeof(item_any) != TYPE_DICTIONARY:
+			continue
+		var item: Dictionary = item_any
+		var action := str(item.get("action", ""))
+		if action == "harvest":
+			harvest_count += 1
+		elif action == "water":
+			water_count += 1
+		var helper := str(item.get("helper_name", "成员"))
+		var crop := str(item.get("crop_name", item.get("crop_id", "作物")))
+		var plot_no := int(item.get("plot_index", 0)) + 1
+		var line := ""
+		if action == "harvest":
+			line = "帮收 地块 #%d %s ×%d（%s）" % [plot_no, crop, int(item.get("qty", 0)), helper]
+		elif action == "water":
+			var reduction := int(item.get("time_reduction_seconds", 0))
+			var suffix := " 缩短 %d 秒" % reduction if reduction > 0 else ""
+			line = "帮浇 地块 #%d %s%s（%s）" % [plot_no, crop, suffix, helper]
+		else:
+			line = "%s 地块 #%d（%s）" % [action, plot_no, helper]
+		var ts := Stage2.format_timestamp(int(item.get("created_at", 0)))
+		lines.append("%s · %s" % [ts, line])
+	if harvest_count + water_count > 0:
+		_aid_buff_label.text = "被帮助 收%d/浇%d" % [harvest_count, water_count]
+	else:
+		_aid_buff_label.text = "被帮助 %d 条" % items.size()
+	_aid_buff_label.tooltip_text = "\n".join(lines.slice(0, mini(lines.size(), 8)))

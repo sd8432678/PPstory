@@ -3,7 +3,7 @@ extends RefCounted
 ## 阶段 2 客户端 A 批 · 纯本地 Mock 数据源（不接真服务端）
 ## 所有返回值按 docs/stage2-api-contract.md 的「服务端信封 + data」组织，
 ## 页面只依赖 Stage2 服务门面，后续切真实 HTTP 时无需重写页面。
-## 数值口径来自 config/stage2_config.json 0.2.0（只读）。
+## 数值口径来自 config/stage2_config.json 0.2.1（只读）。
 
 const MAX_MEMBERS := 10
 const MIN_MEMBERS_ACTIVE := 3

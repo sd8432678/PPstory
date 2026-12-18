@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## 互助面板（C3）：帮收 / 帮浇 / 守夜，次数余额、服务端倒计时与结果提示
-## A 批用 Mock 数据；B 批接真实结算时页面保持「只展示服务端返回值」的约束。
+## 页面只展示 Stage2 门面返回值（B 批走真实 HTTP，Mock 仅预览）。
 
 var _badges: HFlowContainer
 var _info: Label
@@ -84,7 +84,7 @@ func refresh() -> void:
 			var target: Dictionary = target_any
 			_content.add_child(_make_target_card(target, daily, active))
 	_update_countdowns()
-	_set_status("Mock 数据 · 帮收按服务端下发的可得数量结算、主人不减产；帮浇缩短 10% 剩余时间；守夜 2 小时内每次被偷 50% 概率拦截", false)
+	_set_status("帮收按服务端下发的可得数量结算、主人不减产；帮浇缩短 10% 剩余时间；守夜 2 小时内每次被偷 50% 概率拦截", false)
 
 func _render_badges(daily: Dictionary) -> void:
 	var harvest: Dictionary = daily.get("harvest", {})

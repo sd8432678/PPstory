@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## 部落大厅（C2）：未加入（创建 / 加入列表）与已加入（TP、等级、权益、成员数）
-## A 批仅使用 Stage2Mock 数据；所有数值展示均来自接口返回，不在本地推导结算。
+## 所有数值展示均来自 Stage2 门面返回，不在本地推导结算。
 
 signal tribe_changed
 
@@ -147,7 +147,7 @@ func _render_joined(data: Dictionary) -> void:
 		"退出 / 解散后 24 小时内不能创建或加入部落；成员不足 3 人时互助停用，已发放次数不回收。",
 		&"RowNote", 12, Stage2Ui.MUTED
 	))
-	_status.text = "Mock 数据 · 已加入部落"
+	_status.text = "已加入部落"
 
 # ---------------------------------------------------------------- 未加入
 
@@ -252,7 +252,7 @@ func _render_unjoined(data: Dictionary) -> void:
 			join_box.add_child(row)
 	join_card.add_child(join_box)
 	_body.add_child(join_card)
-	_status.text = "Mock 数据 · 未加入部落"
+	_status.text = ""
 
 func _blockers_text(blockers: Array, is_create: bool) -> String:
 	var parts := PackedStringArray()

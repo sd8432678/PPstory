@@ -1,6 +1,8 @@
 extends Control
 ## 阶段 2 部落面板外壳：5 个页签（部落大厅 / 互助面板 / 成员列表 / 部落仓库 / 部落订单）
-## A 批使用 Stage2Mock 数据；B 批接入主界面入口时作为弹窗复用。
+## B 批由主界面「部落」入口打开，数据走 Stage2 真实 HTTP 门面（预览场景可切 Mock）。
+
+signal closed
 
 const PAGE_TITLES := ["部落大厅", "互助面板", "成员列表", "部落仓库", "部落订单"]
 const PAGE_SCENES := [
@@ -70,6 +72,7 @@ func _on_close() -> void:
 	_opened = false
 	visible = false
 	set_process(false)
+	closed.emit()
 
 func _on_tab_pressed(index: int) -> void:
 	await _select_tab(index)
@@ -85,14 +88,17 @@ func _select_tab(index: int) -> void:
 		await current_page.call("refresh")
 
 func _refresh_header() -> void:
+	_subtitle.text = "加载中…"
 	var result: Dictionary = await Stage2.fetch_tribe()
 	if not bool(result.get("ok", false)):
-		_subtitle.text = "Mock 数据 · 加载失败"
+		_subtitle.text = "加载失败：" + Stage2.error_text(int(result.get("code", 0)), str(result.get("msg", "")))
 		return
+	var prefix := "Mock 预览 · " if Stage2.is_mock() else ""
 	var data: Dictionary = result.get("data", {})
 	if bool(data.get("in_tribe", false)):
 		var tribe: Dictionary = data.get("tribe", {})
-		_subtitle.text = "Mock 数据 · %s [%s] · Lv.%d · %d/%d 人" % [
+		_subtitle.text = "%s%s [%s] · Lv.%d · %d/%d 人" % [
+			prefix,
 			str(tribe.get("name", "")),
 			str(tribe.get("tag", "")),
 			int(tribe.get("level", 1)),
@@ -100,7 +106,7 @@ func _refresh_header() -> void:
 			int(tribe.get("max_members", 10)),
 		]
 	else:
-		_subtitle.text = "Mock 数据 · 尚未加入部落"
+		_subtitle.text = "%s尚未加入部落" % prefix
 
 func _on_tribe_changed() -> void:
 	await _refresh_header()

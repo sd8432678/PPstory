@@ -1,7 +1,7 @@
 class_name Stage2Codes
 extends RefCounted
 ## 阶段 2「部落互助」业务错误码与文案（与 docs/stage2-api-contract.md v2 定稿一致）
-## 21xx 为阶段 2 新增域错误码，已按 docs/阶段2-契约裁决.md（19b14bb / config 0.2.0）同步；1xxx 沿用阶段 1 通用码。
+## 21xx 为阶段 2 新增域错误码，已按 docs/阶段2-契约裁决.md（19b14bb / 945d16a / config 0.2.1）同步；1xxx 沿用阶段 1 通用码。
 
 const OK := 0
 

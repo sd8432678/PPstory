@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## 部落订单（C4）：本周订单、交付进度、3 人门槛提示、奖励预览与结算分配
-## A 批仅用 Mock 数据；结算规则以服务端返回为准，客户端不本地判定发奖。
+## 结算规则以服务端返回为准，客户端不本地判定发奖。
 
 var _body: VBoxContainer
 var _status: Label
@@ -63,12 +63,12 @@ func refresh() -> void:
 
 	if orders.is_empty():
 		_body.add_child(Stage2Ui.empty_state("本周暂无部落订单\n每周一 04:00 会刷新新一批部落订单"))
-		_set_status("Mock 数据 · 本周无订单", false)
+		_set_status("本周无订单", false)
 		return
 	for order_any in orders:
 		var order: Dictionary = order_any
 		_body.add_child(_make_order_card(order, min_contributors))
-	_set_status("Mock 数据 · 单次按达标下限试算交付；3 人计入且需求交满后由服务端结算；个人累计超 60% 返回 2120；成员退出/被踢导致周结算不足 3 人时作废并原路退回", false)
+	_set_status("单次按达标下限试算交付；3 人计入且需求交满后由服务端结算；个人累计超 60% 返回 2120；成员退出/被踢导致周结算不足 3 人时作废并原路退回", false)
 
 func _make_order_card(order: Dictionary, min_contributors: int) -> PanelContainer:
 	var card := Stage2Ui.card()
@@ -143,7 +143,7 @@ func _make_order_card(order: Dictionary, min_contributors: int) -> PanelContaine
 		box.add_child(Stage2Ui.label("我的交付：尚未参与", &"RowNote", 13, Stage2Ui.MUTED))
 
 	box.add_child(Stage2Ui.wrapped_label(
-		"奖励预览：+%d 金币 · +%d 经验 · +%d 部落贡献（相对个人订单 ×2.2；按实际交付比例分配，合计不超过总额）" % [
+		"奖励预览：+%d 金币 · +%d 经验 · +%d 部落贡献（由服务端按配置生成；按达标成员累计交付占比分配，合计不超过总额）" % [
 			int(preview.get("total_coins", 0)),
 			int(preview.get("total_xp", 0)),
 			int(preview.get("tp_on_settlement", 0)),

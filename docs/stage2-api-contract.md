@@ -1,9 +1,9 @@
 # 阶段 2「部落互助」客户端 / 服务端接口契约（定稿）
 
-> 状态：**定稿 v2**（已按 `trae/design-stage3` @ `19b14bb` 的 `docs/阶段2-契约裁决.md` v2 与 `config/stage2_config.json` **0.2.0** 同步；客户端 A 批按本契约 Mock 开发，不改阶段 1 服务端与客户端实现）
-> 依据：`trae/design-stage3` 的 `config/stage2_config.json` **0.2.0**、`docs/阶段2-开发任务拆分.md`、`docs/阶段2-契约裁决.md`（`19b14bb`）
-> 客户端分支：`trae/stage2-client`（A 批页面骨架 + Mock + 本契约）
-> 数值与权益一律以 `stage2_config.json` 0.2.0 为准；客户端只展示服务端下发值，不在本地判定结算/发奖。
+> 状态：**定稿 v2 + 0.2.1 补充**（已按 `trae/design-stage3` @ `945d16a` 的 `docs/阶段2-契约裁决.md` v3 补充与 `config/stage2_config.json` **0.2.1** 同步；客户端 B 批已切真实 HTTP 并接入 C1/C6）
+> 依据：`trae/design-stage3` 的 `config/stage2_config.json` **0.2.1**、`docs/阶段2-开发任务拆分.md`、`docs/阶段2-契约裁决.md`（`19b14bb` + `945d16a`）
+> 客户端分支：`trae/stage2-client`（A 批页面骨架 + Mock，B 批 C1/C6 + 真实 HTTP）
+> 数值与权益一律以 `stage2_config.json` 0.2.1 为准；客户端只展示服务端下发值，不在本地判定结算/发奖。
 
 ## 0. 范围与批次
 
@@ -11,10 +11,11 @@
 |---|---|---|
 | A 批 | 部落大厅、互助面板、成员列表、部落仓库、部落订单 5 个页面骨架（Mock 数据）+ 通用组件 C7 | 本契约 §3 全部接口按 Mock 形状冻结 |
 | A 批 | 无真实 HTTP 接入；`Stage2` 服务门面统一走 `Stage2Mock` | §3 为服务端实现依据 |
-| B 批 | 帮收 / 帮浇 / 守夜结算、同部落偷菜拒绝、邻居过滤、主界面入口、农场页 buff 与帮助记录 | §4 **只冻结接口与错误码**，阶段 1 实现与客户端农场页本轮均不改动 |
+| B 批（客户端已完成） | `Stage2` 门面切真实 HTTP（信封/幂等键/错误透传）；C1 主界面部落入口 + 红点；C6 农场页守夜 buff / 帮浇与被帮助记录；偷菜 `blocked` 拦截提示 | §4 接口按冻结结构与错误码对接；服务端未上线的 B 批接口（守夜/帮收/帮浇写入、aid-records）客户端按缺省/错误兜底 |
 
 - 阶段 1（`mvp_config.json` 0.5.2）已有接口、字段与错误码保持不变；本阶段只做**加法**（新增 `/tribe/*`、`/tribes/*`、可选字段、21xx 错误码）。
-- 本文档中标注 **【B 批冻结】** 的接口只约定请求/响应/错误码，客户端 A 批没有调用，服务端 B 批再落地。
+- 本文档中标注 **【B 批冻结】** 的接口约定请求/响应/错误码；客户端 B 批已按此对接，服务端未上线时页面按错误/缺省字段优雅降级。
+- 真实 HTTP 联调约定：`Stage2` 复用 `Net`（`Authorization: Bearer`、写接口自动 `Idempotency-Key`、失败重试同一幂等键、`server_time` 校时）；对服务端当前字段做兼容归一化（如 `player.nickname → name`、`daily.xp.limit → cap`、订单 `week_no` / `share_threshold_qty` / `max_member_qty` / `me.qualified` 缺省时由客户端按 0.2.1 口径补齐展示字段，最终结算仍以服务端返回为准）。
 
 ## 1. 通用约定
 
@@ -49,7 +50,8 @@
 | `aid.guard.durationSeconds / stealBlockChance` | `7200` 秒 / `steal_block_chance=0.50`（替代原 `stolenLossReduction`，语义改为**每次偷窃独立 50% 概率拦截**）；同目标不叠加，只刷新到期时间 |
 | `aid.dailyXpCap` | `xp_daily_cap = 30`；超上限仍给 TP，XP 为 0，不报错 |
 | `tribeOrders.perWeek/minContributors/minShareForContributor/maxSharePerMember/weekKey` | `per_week / min_contributors=3 / min_share_for_contributor=0.20`（**计入贡献人数的累计门槛，不是奖励分配比例**）/ `max_share_per_member=0.60`（个人累计交付上限）/ `week_start_at`（周次幂等与查询键；`week_no` 仅展示），规则见 §6.2；`minSharePerMember` 自 0.2.0 起废弃 |
-| `rewardMultiplierVsPersonal / xpMultiplierVsPersonal` | 客户端只展示 `reward_preview.total_coins / total_xp`，倍率由服务端计算 |
+| `tribeOrders.rewardRateVsPrice / xpRateVsBase`（0.2.1 替代已删除的 `rewardMultiplierVsPersonal / xpMultiplierVsPersonal`） | 0.2.1 定稿：金币奖励 `数量 × 售价 × 2.2`，XP 奖励 `数量 × 作物XP × 1.32`；客户端只展示 `reward_preview.total_coins / total_xp`，不本地计算倍率 |
+| `tribeOrders.requirement`（0.2.1） | `hash(tribe_id, week_start_at, slot)` 从当前已解锁作物按售价前 3 种选 1 种；数量 `clamp(round_to_5(3000 / 售价), 15, 80)`；单作物；退款按 `items[]` 逐项原路退回（见 §6.5） |
 | `warehouse.unlockTribeLevel / slotsPerTribeLevel / logRetentionSeconds / forbiddenItems` | `unlock_tribe_level=2 / capacity 为该等级总容量（Lv.2=100、Lv.3=200…，非逐级增量）/ log_retention_seconds=604800 / forbidden_items=["troops"]` |
 | `integration.steal.sameTribeStealable / neighborsExcludeSameTribe` | 同部落偷菜返回 `2124`；`/api/v1/players` 按配置过滤同部落（接口形状不变，但实现需查询+索引+缓存失效，见 §4.3） |
 
@@ -95,6 +97,7 @@
 - `contribution_points` 为部落累计 TP（只增不减，成员退出不扣）；`next_level_points` / `next_benefits` 满级时为 `null`。
 - `active = member_count >= min_members_to_activate`（3）；`my_role ∈ {"leader","member"}`。
 - `max_members` 当前固定 10（配置 `pending` 未定）。
+- 成员 `online` 为**最近一次登录在 5 分钟内的近似在线**（不是实时在线）；客户端成员页展示为「5 分钟内登录」并注明近似口径，不宣称实时。
 
 ### 2.2 成员 `Member`
 
@@ -695,11 +698,13 @@
 }
 ```
 
-- 用途：C6 在农场页显示「守夜中」角标 + 剩余时间（倒计时以 `server_time` 校准），以及被帮收/帮浇记录。客户端 B 批实现时再接入，本批不改 `farm_scene.gd` / `farm.tscn`。
+- 用途：C6 在农场页显示「守夜中」角标 + 剩余时间（倒计时以 `server_time` 校准），以及被帮收/帮浇记录。
+- **B 批客户端实现**：`Protocol.farm` 透传 `guard`（缺省视为未守夜）；农场顶栏展示「守夜中 · 剩余时间 · 每次被偷/偷窃 50% 概率拦截」，邻居农场同样显示对方守夜状态；我的农场加载时请求 `GET /farms/me/aid-records?limit=20`，展示被帮收/帮浇次数与最近记录（接口不可用时隐藏，不影响阶段 1）。偷菜响应 `blocked=true` 时提示「偷菜被守夜拦截」且不按成功偷菜文案展示。
 
 ### 4.5 主界面入口（C1）
 
-- 纯客户端 B 批任务（农场主界面按钮 + 红点），无新增接口；本批不修改阶段 1 主界面，A 批页面通过独立 Mock 预览场景 `scenes/stage2/tribe_preview.tscn` 验证。
+- 纯客户端 B 批任务（农场主界面按钮 + 红点），无新增接口。
+- **B 批客户端实现**：主界面顶栏新增「部落」按钮，点击打开 `ui/stage2/tribe_panel.tscn`（5 页签）；有可交付部落订单时按钮显示红点，打开部落面板后清除；不改变阶段 1 既有按钮/布局与冒烟检查。A 批的独立 Mock 预览场景 `scenes/stage2/tribe_preview.tscn` 保留用于离线自测。
 
 ## 5. 错误码表
 
@@ -751,7 +756,7 @@
 
 ## 6. 定稿口径（v2 · 8 条冲突裁决）
 
-> 依据：`trae/design-stage3` @ `19b14bb` 的 `docs/阶段2-契约裁决.md`（v2）与 `config/stage2_config.json` **0.2.0**；阶段 1 `mvp_config.json` 0.5.2 未改动。Mock 与本契约已同步；无待确认项。
+> 依据：`trae/design-stage3` @ `19b14bb` / `945d16a` 的 `docs/阶段2-契约裁决.md`（v2 + v3 补充）与 `config/stage2_config.json` **0.2.1**；阶段 1 `mvp_config.json` 0.5.2 未改动。Mock、真实 HTTP 适配与本契约已同步；无待确认项。
 
 ### 6.1 八条冲突最终口径
 
@@ -784,14 +789,28 @@
 - 新增 `POST /api/v1/tribe/transfer`；族长不能直接退出（`2109`）；唯一成员退出 = 自动解散（`dissolved=true`）。
 - 退出与解散共用 24h 冷却，`cooldown.scope` 固定 `leave`；`GET /tribe` 未加入返回 `code=0 + in_tribe=false`（`2107` 仅用于已加入但数据缺失）。
 - 帮浇 `max(1, floor(remain_seconds × 0.10))` 且至少保留 1 秒；帮收 10% 向下取整、主人不减产；互助 XP 日上限 30，超限仍给 TP。
-- 仓库容量为等级总容量（Lv.2=100/Lv.3=200…）；订单 2.2 倍奖励、3 人门槛、批量 `items[]` 原子交付；通知接口与 WS 事件形状保留、B 批排期；`stage2_config.json` 0.2.0 与 `mvp_config.json` 0.5.2。
+- 仓库容量为等级总容量（Lv.2=100/Lv.3=200…）；订单 2.2 倍奖励、3 人门槛、批量 `items[]` 原子交付；通知接口与 WS 事件形状保留、B 批排期；`stage2_config.json` 0.2.1 与 `mvp_config.json` 0.5.2。
+
+
+### 6.5 v3 补充：部落订单需求生成与退款（0.2.1）
+
+- 需求生成：`hash(tribe_id, week_start_at, slot)` 从当前已解锁作物按售价取前 3 种中选 1 种；数量 `clamp(round_to_5(3000 / 售价), 15, 80)`；一单只要求一种作物（`items[]` 仍为批量接口形状）。
+- 奖励：金币 `数量 × 售价 × 2.2`；XP `数量 × 作物XP × 1.32`。配置删除 `rewardMultiplierVsPersonal` / `xpMultiplierVsPersonal`，改用 `rewardRateVsPrice=2.2`、`xpRateVsBase=1.32`。
+- 退款：成员退出/被踢导致周结算达标人数跌破 3 人时订单 `voided`，按 `items[]` 逐项原路退回已交付物品（实现必须遍历 `items[]`，不能写死取第一项）。
+- 上线前验证：同一 `(tribe_id, week_start_at)` 重放生成任务，订单集合完全一致；单物品订单作废退款数量与交付记录一致，需求改为两项时退款仍正确。
 
 ## 7. 客户端本批实现与自测对照
 
 - 页面与 Mock 入口：
   - 弹窗外壳：`ui/stage2/tribe_panel.tscn`（5 页签：部落大厅 / 互助面板 / 成员列表 / 部落仓库 / 部落订单）
   - 预览场景（不接真服务端、不改阶段 1 农场）：`scenes/stage2/tribe_preview.tscn`，左上角可切换「已加入示例 / 未加入示例 / 重置 Mock」
-  - 服务门面：`Stage2`（`scripts/stage2/stage2_service.gd`）→ 当前全部转发 `Stage2Mock`（`scripts/stage2/stage2_mock.gd`）；B 批切真实 HTTP 时只改门面。
+  - 服务门面：`Stage2`（`scripts/stage2/stage2_service.gd`）默认走真实 HTTP（复用 `Net.api_request`：Bearer 认证、写接口幂等键与重试、信封/错误透传，并对服务端字段做归一化）；`Stage2Mock`（`scripts/stage2/stage2_mock.gd`）保留为离线/预览自测后端（`set_mock_scenario` 开启）。
+  - HTTP 接口映射：`GET /tribe`、`GET /tribes`、`POST /tribe/create`、`POST /tribes/{id}/join`、`POST /tribe/leave`、`POST /tribe/disband`、`POST /tribe/transfer`、`GET /tribe/members`（外层 `tribe`/`members`，成员 `online` 5 分钟近似）、`GET /tribe/aid`、`POST /tribe/aid/{harvest,water,guard}`、`GET /tribe/orders`、`POST /tribe/orders/{id}/deliver`、`GET /tribe/warehouse`、`POST /tribe/warehouse/{deposit,withdraw}`、`GET /tribe/warehouse/logs`；C6 额外使用 `GET /farms/me/aid-records` 与农场响应 `guard`。
+  - C1：农场顶栏「部落」按钮打开部落面板；有可交付订单时显示红点，打开后清除。
+  - C6：农场顶栏展示守夜倒计时与拦截概率（我的农场/邻居农场），我的农场展示被帮收/帮浇记录；偷菜 `blocked=true` 展示「被守夜拦截」。
   - 通用组件 C7：`scripts/stage2/stage2_ui.gd`（次数徽章、进度条、卡片、空态、错误文案、页签样式）；错误码文案 `scripts/stage2/stage2_codes.gd` 与本契约 §5 一致。
   - 跨日刷新：弹窗每 5 秒检查 04:00（UTC+8）日界，跨日后自动重新拉取当前页余额与订单。
 - v2 同步自测（`docs/阶段2-契约裁决.md` v2 @ `19b14bb` / config 0.2.0）：73 项 Mock 断言全部通过，覆盖 `items[]` 批量交付与原子校验（低于下限 2116、超额 2117、个人 60% 上限 2120、参数/物品 1001、不存在 1004、已结算/作废 2121、背包不足 1006）、5 人贡献上限 2119、3 人达标结算、帮收产量过低 2114 不扣次数、不下发 `yield_total` 只下发 `reward_preview_qty`、帮浇至少保留 1 秒、部落 `tag` 不唯一（重复可用）与 4 位字符集校验、转让族长、唯一成员退出自动解散、共享冷却 `scope="leave"`、仓库未解锁 2125/容量 2126/禁存 2127、金币不足 1008、`week_start_at` 历史查询空数组、守夜响应 `blocked` 与 `steal_block_chance`、未加入 `GET /tribe` 返回 `in_tribe=false`。另在 1280×720 下切换 5 个页签与未加入态无脚本错误；阶段 1 UI 冒烟回归（staging）仍为 `pass=17 fail=0`。
+- B 批真实 HTTP 联调（staging 18102，服务端未加入账号）：`Stage2.fetch_tribe/list_tribes` 成功，`fetch_members/aid/orders/warehouse/logs` 未加入返回 2107 并正确透传文案，`create_tribe` 低等级返回 2104；未加入态 5 页签渲染正常，17 项断言通过。
+- B 批本地契约桩（服务端真实字段形状：外层 `tribe`/`members` + `online`、`daily.xp.limit`、订单缺省阈值字段、`guard`、aid-records、`blocked=true` 偷菜）：37 项 UI/门面断言全部通过（C1 入口/红点/面板、C6 守夜倒计时与帮收帮浇记录、成员 5 分钟近似标注、订单派生阈值 24/72、写接口 Bearer + Idempotency-Key + `items[]` 请求体）。
+- 阶段 1 UI 冒烟回归（staging 18102 与线上 18100）：均 `pass=17 fail=0`。

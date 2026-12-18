@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## 部落仓库（C5）：容量条、存取、日志；Lv.2 解锁，Lv.3 容量 200
-## A 批仅用 Mock 数据；容量/禁存等校验以服务端错误码为准。
+## 容量/禁存等校验以服务端错误码为准。
 
 var _body: VBoxContainer
 var _status: Label
@@ -44,7 +44,7 @@ func refresh() -> void:
 		))
 		locked.add_child(locked_box)
 		_body.add_child(locked)
-		_set_status("Mock 数据 · 仓库未解锁", false)
+		_set_status("", false)
 		return
 
 	var logs: Array = []
@@ -144,7 +144,7 @@ func refresh() -> void:
 			logs_box.add_child(Stage2Ui.label(line, &"RowNote", 13, Stage2Ui.GREEN if action == "deposit" else Stage2Ui.DARK))
 	logs_card.add_child(logs_box)
 	_body.add_child(logs_card)
-	_set_status("Mock 数据 · 存取后容量与日志立即刷新", false)
+	_set_status("存取后容量与日志立即刷新", false)
 
 func _set_status(message: String, is_error: bool) -> void:
 	_status.text = message
