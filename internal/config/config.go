@@ -258,7 +258,7 @@ func (c *Config) applyDefaults() {
 		c.Storage.Driver = "memory"
 	}
 	if c.Storage.MySQLMaxOpenConns <= 0 {
-		c.Storage.MySQLMaxOpenConns = 20
+		c.Storage.MySQLMaxOpenConns = 50
 	}
 	if c.Storage.MySQLMaxIdleConns <= 0 {
 		c.Storage.MySQLMaxIdleConns = 10

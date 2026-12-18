@@ -20,6 +20,7 @@ type Cache struct {
 	cooldown map[string]time.Time
 	idem     map[string]idemEntry
 	presence map[string]time.Time
+	kv       map[string]kvEntry
 	now      func() time.Time
 }
 
@@ -29,6 +30,11 @@ type idemEntry struct {
 	expires time.Time
 }
 
+type kvEntry struct {
+	val       []byte
+	expiresAt time.Time
+}
+
 // New 创建内存缓存。
 func New() *Cache {
 	return &Cache{
@@ -36,6 +42,7 @@ func New() *Cache {
 		cooldown: make(map[string]time.Time),
 		idem:     make(map[string]idemEntry),
 		presence: make(map[string]time.Time),
+		kv:       make(map[string]kvEntry),
 		now:      time.Now,
 	}
 }
@@ -72,6 +79,33 @@ func (c *Cache) Delete(ctx context.Context, token string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.sessions, token)
+	return nil
+}
+
+// --- 通用 KV ---
+
+func (c *Cache) GetValue(ctx context.Context, key string) ([]byte, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.kv[key]
+	if !ok || c.now().After(e.expiresAt) {
+		delete(c.kv, key)
+		return nil, cache.ErrNotFound
+	}
+	return e.val, nil
+}
+
+func (c *Cache) SetValue(ctx context.Context, key string, val []byte, ttl time.Duration) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.kv[key] = kvEntry{val: val, expiresAt: c.now().Add(ttl)}
+	return nil
+}
+
+func (c *Cache) DeleteValue(ctx context.Context, key string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.kv, key)
 	return nil
 }
 

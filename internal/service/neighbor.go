@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -9,6 +10,9 @@ import (
 
 	"github.com/ppstory/server/internal/domain"
 )
+
+// neighborCacheKey 邻居推荐结果缓存键前缀；按账号缓存，随每日重置与手动刷新失效。
+const neighborCacheKey = "neighbors:list:"
 
 // NeighborFallbackTier 候选不足时的逐级放宽（与 social.neighbors.fallbackTiers 对应）。
 type NeighborFallbackTier struct {
@@ -75,10 +79,46 @@ func (o NeighborOptions) withDefaults() NeighborOptions {
 	return o
 }
 
-// Neighbors 返回四因子加权后的邻居推荐。
+// Neighbors 返回四因子加权后的邻居推荐（带缓存）。
+// 缓存有效期到下一个每日重置点（resetHour）；手动刷新会覆盖缓存。
+func (s *FarmService) Neighbors(ctx context.Context, accountID string) ([]NeighborView, error) {
+	if s.kv != nil {
+		if raw, err := s.kv.GetValue(ctx, neighborCacheKey+accountID); err == nil {
+			var cached []NeighborView
+			if json.Unmarshal(raw, &cached) == nil {
+				return cached, nil
+			}
+		}
+	}
+	views, err := s.neighborsUncached(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	s.cacheNeighbors(ctx, accountID, views)
+	return views, nil
+}
+
+// cacheNeighbors 写入邻居推荐结果，TTL 对齐下一个每日重置点。
+func (s *FarmService) cacheNeighbors(ctx context.Context, accountID string, views []NeighborView) {
+	if s.kv == nil {
+		return
+	}
+	now := s.now()
+	ttl := s.nextNeighborReset(now).Sub(now)
+	if ttl <= 0 {
+		ttl = time.Second
+	}
+	raw, err := json.Marshal(views)
+	if err != nil {
+		return
+	}
+	_ = s.kv.SetValue(ctx, neighborCacheKey+accountID, raw, ttl)
+}
+
+// neighborsUncached 实时计算推荐结果。
 // 候选不足 ResultCount 时按 fallbackTiers 逐级放宽；仍不足则返回实际数量，不填假数据。
 // 新手保护与休战账号在任何一级都不放开。
-func (s *FarmService) Neighbors(ctx context.Context, accountID string) ([]NeighborView, error) {
+func (s *FarmService) neighborsUncached(ctx context.Context, accountID string) ([]NeighborView, error) {
 	viewer, err := s.store.GetAccount(ctx, accountID)
 	if err != nil {
 		return nil, mapStoreErr(err)
@@ -138,13 +178,15 @@ func (s *FarmService) RefreshNeighbors(ctx context.Context, accountID string) ([
 			return nil, RateLimited("今日手动刷新次数已用完，%s 重置", reset.Format("2006-01-02 15:04"))
 		}
 	}
-	views, err := s.Neighbors(ctx, accountID)
+	views, err := s.neighborsUncached(ctx, accountID)
 	if err != nil {
 		if acquired > 0 && s.cooldown != nil {
 			_ = s.cooldown.ReleaseCooldown(ctx, fmt.Sprintf("neighbors:refresh:%s:%d", accountID, acquired))
 		}
 		return nil, err
 	}
+	// 手动刷新结果覆盖缓存，其他实例随后读到的是新列表。
+	s.cacheNeighbors(ctx, accountID, views)
 	return views, nil
 }
 

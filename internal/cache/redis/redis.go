@@ -93,6 +93,27 @@ func (c *Cache) Delete(ctx context.Context, token string) error {
 	return c.client.Del(ctx, c.key("session", token)).Err()
 }
 
+// --- 通用 KV（邻居推荐结果缓存）---
+
+func (c *Cache) GetValue(ctx context.Context, key string) ([]byte, error) {
+	val, err := c.client.Get(ctx, c.key("kv", key)).Bytes()
+	if errors.Is(err, goredis.Nil) {
+		return nil, cache.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return val, nil
+}
+
+func (c *Cache) SetValue(ctx context.Context, key string, val []byte, ttl time.Duration) error {
+	return c.client.Set(ctx, c.key("kv", key), val, ttl).Err()
+}
+
+func (c *Cache) DeleteValue(ctx context.Context, key string) error {
+	return c.client.Del(ctx, c.key("kv", key)).Err()
+}
+
 // --- 冷却 ---
 
 func (c *Cache) Acquire(ctx context.Context, key string, ttl time.Duration) (bool, error) {

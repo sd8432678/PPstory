@@ -32,9 +32,11 @@ type FarmService struct {
 	bus      *events.Bus
 	opts     FarmOptions
 	cooldown cache.CooldownStore
-	unlocks  map[int]domain.PlotUnlockDef
-	quest    *QuestTracker
-	now      func() time.Time
+	// kv 邻居推荐结果缓存；nil 表示每次实时计算（单测/本地）。
+	kv      cache.KVStore
+	unlocks map[int]domain.PlotUnlockDef
+	quest   *QuestTracker
+	now     func() time.Time
 }
 
 // NewFarmService 创建农场服务。cooldown 生产环境传入 Redis 实现。
@@ -54,6 +56,9 @@ func NewFarmService(st store.Store, catalog *game.Catalog, bus *events.Bus, opts
 		now:      time.Now,
 	}
 }
+
+// SetNeighborCache 注入邻居推荐结果缓存（生产为 Redis，多实例共享）。nil 表示关闭缓存。
+func (s *FarmService) SetNeighborCache(kv cache.KVStore) { s.kv = kv }
 
 func makePlotUnlockMap(defs []domain.PlotUnlockDef) map[int]domain.PlotUnlockDef {
 	out := make(map[int]domain.PlotUnlockDef, len(defs))

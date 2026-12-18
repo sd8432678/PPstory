@@ -451,3 +451,28 @@ journal: reason=respawn x3
 ```
 
 清理：`e2e_npc_*` 账号已在两个库删除，NPC 农场保留。回滚：`/opt/ppstory/bin/ppstory-server-0.4.8`、`config*.json.0.4.8.bak`；`is_npc` 为加列，旧二进制不读，可直接回滚。
+
+## 15. 0.5.3 部署记录（2026-12-18 12:28）——压测优化项上线
+
+```text
+备份: /root/ppstory-deploy/backups/ppstory_pre053_20261218_122847.sql.gz（30,493 字节）
+保留: /opt/ppstory/bin/ppstory-server-0.5.2、/etc/ppstory/config.json.0.5.2.bak、config-b.json.0.5.2.bak
+配置: config.json / config-b.json 的 storage.mysql_max_open_conns 20 -> 50（双实例 100 < max_connections 200）
+迁移: 无（本轮只改代码与配置，表结构未变，二进制与配置成对发布）
+8080 重启: stop->healthz 0.5.3 用时 0.24 秒
+8081 重启: stop->healthz 0.5.3 用时 0.24 秒
+启动日志: addr 0.0.0.0:8080 / 0.0.0.0:8081，version 0.5.3，ERROR 0 条
+```
+
+发布自检（8080 登录、8081 写入）：
+
+```text
+POST /auth/guest（8080） -> token 64 字符
+POST /farm/plots/0/plant（8081，同 token） -> code 0
+GET /farm（8080） -> plot0 growing wheat，种子 30 -> 29
+GET /orders（8081） -> total 3 / open 3
+GET /players（8080） -> total 3 / npc 3
+自检账号 e2e_053_selfcheck 已删除
+```
+
+回滚（秒级）：`install -m 755 /opt/ppstory/bin/ppstory-server-0.5.2 /opt/ppstory/bin/ppstory-server && cp /etc/ppstory/config.json.0.5.2.bak /etc/ppstory/config.json && cp /etc/ppstory/config-b.json.0.5.2.bak /etc/ppstory/config-b.json && systemctl restart ppstory-server ppstory-server-b`，无需回退数据库。

@@ -15,7 +15,7 @@
   "storage": {
     "driver": "mysql",
     "mysql_dsn": "",
-    "mysql_max_open_conns": 20,
+    "mysql_max_open_conns": 50,
     "mysql_max_idle_conns": 10,
     "mysql_conn_max_lifetime_sec": 1800
   },

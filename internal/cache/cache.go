@@ -41,6 +41,14 @@ type IdempotencyStore interface {
 	Release(ctx context.Context, key string) error
 }
 
+// KVStore 通用键值缓存，用于邻居推荐结果等可重算的数据。
+// 键失效即回源计算，不参与任何结算，允许 Redis 丢数据。
+type KVStore interface {
+	GetValue(ctx context.Context, key string) ([]byte, error)
+	SetValue(ctx context.Context, key string, val []byte, ttl time.Duration) error
+	DeleteValue(ctx context.Context, key string) error
+}
+
 // PresenceStore 在线状态，按账号+实例维度记录并带过期时间。
 type PresenceStore interface {
 	Online(ctx context.Context, accountID, instanceID string, ttl time.Duration) error

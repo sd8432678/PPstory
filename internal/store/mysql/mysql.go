@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
+	"strconv"
 	"strings"
 	"time"
 
@@ -194,9 +196,26 @@ func (s *Store) GetOrCreateAccount(ctx context.Context, deviceID, nickname strin
 					return got, false, nil
 				}
 			}
+			// 并发建号会在订单/地块行上偶发死锁：退避后重开事务，避免直接冒泡成 500。
+			if isRetryable(err) {
+				select {
+				case <-ctx.Done():
+					return nil, false, ctx.Err()
+				case <-time.After(time.Duration(attempt+1) * 20 * time.Millisecond):
+				}
+				continue
+			}
 			return nil, false, err
 		}
 		if err := tx.Commit(); err != nil {
+			if isRetryable(err) {
+				select {
+				case <-ctx.Done():
+					return nil, false, ctx.Err()
+				case <-time.After(time.Duration(attempt+1) * 20 * time.Millisecond):
+				}
+				continue
+			}
 			return nil, false, fmt.Errorf("mysql: 提交创建账号失败: %w", err)
 		}
 		return domain.CloneAccount(acct), true, nil
@@ -518,7 +537,147 @@ func loadAccount(ctx context.Context, tx *sql.Tx, id string, forUpdate bool) (*d
 			return nil, fmt.Errorf("mysql: 读取订单条目失败: %w", err)
 		}
 	}
+	// 记录加载时签名：保存时据此跳过未变化的地块/订单，消除写放大。
+	a.PlotSig = plotsSig(a.Plots)
+	a.OrderSig = ordersSig(a.Orders)
 	return a, nil
+}
+
+// plotsSig 计算地块集合的内容签名，用于判断是否需要落库。
+func plotsSig(plots []domain.Plot) string {
+	h := fnv.New64a()
+	for _, p := range plots {
+		fmt.Fprintf(h, "%d|%t|%s|%s|%d|%d|%d|%d|%d;",
+			p.Index, p.Unlocked, p.State, p.CropID, p.PlantedAt, p.RipeAt, p.YieldTotal, p.StolenQty, p.StealCount)
+	}
+	return strconv.FormatUint(h.Sum64(), 16)
+}
+
+// ordersSig 计算订单集合的内容签名（含状态、封盘奖励与明细）。
+func ordersSig(orders []domain.Order) string {
+	h := fnv.New64a()
+	for _, o := range orders {
+		fmt.Fprintf(h, "%s|%s|%d|%d|%d|%d|%d;", o.ID, o.Status, o.RewardCoins, o.RewardExp, o.CreatedAt, o.ExpiresAt, o.CompletedAt)
+		for _, it := range o.Requirements {
+			fmt.Fprintf(h, "r:%s:%d;", it.ItemID, it.Qty)
+		}
+		for _, it := range o.RewardItems {
+			fmt.Fprintf(h, "w:%s:%d;", it.ItemID, it.Qty)
+		}
+	}
+	return strconv.FormatUint(h.Sum64(), 16)
+}
+
+// upsertPlots 把整个地块集合合并成一条多值 upsert。
+func upsertPlots(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
+	if len(a.Plots) == 0 {
+		return nil
+	}
+	var b strings.Builder
+	b.WriteString(`INSERT INTO plots (account_id, plot_index, unlocked, state, crop_id, planted_at, ripe_at,
+	                    yield_total, stolen_qty, steal_count) VALUES `)
+	args := make([]any, 0, len(a.Plots)*10)
+	for i, p := range a.Plots {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString("(?,?,?,?,?,?,?,?,?,?)")
+		args = append(args, a.ID, p.Index, p.Unlocked, p.State, p.CropID, p.PlantedAt, p.RipeAt,
+			p.YieldTotal, p.StolenQty, p.StealCount)
+	}
+	b.WriteString(` ON DUPLICATE KEY UPDATE unlocked = VALUES(unlocked), state = VALUES(state), crop_id = VALUES(crop_id),
+	   planted_at = VALUES(planted_at), ripe_at = VALUES(ripe_at), yield_total = VALUES(yield_total),
+	   stolen_qty = VALUES(stolen_qty), steal_count = VALUES(steal_count)`)
+	if _, err := tx.ExecContext(ctx, b.String(), args...); err != nil {
+		return fmt.Errorf("mysql: 保存地块失败: %w", err)
+	}
+	return nil
+}
+
+// saveInventory 全量覆盖仓库：一条删除 + 一条多值插入。
+func saveInventory(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM inventory_items WHERE account_id = ?`, a.ID); err != nil {
+		return fmt.Errorf("mysql: 清理仓库失败: %w", err)
+	}
+	var b strings.Builder
+	b.WriteString(`INSERT INTO inventory_items (account_id, item_id, qty, updated_at) VALUES `)
+	args := make([]any, 0, len(a.Inventory)*4)
+	n := 0
+	for itemID, qty := range a.Inventory {
+		if qty <= 0 {
+			continue
+		}
+		if n > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString("(?,?,?,?)")
+		args = append(args, a.ID, itemID, qty, a.UpdatedAt)
+		n++
+	}
+	if n == 0 {
+		return nil
+	}
+	b.WriteString(` ON DUPLICATE KEY UPDATE qty = VALUES(qty), updated_at = VALUES(updated_at)`)
+	if _, err := tx.ExecContext(ctx, b.String(), args...); err != nil {
+		return fmt.Errorf("mysql: 保存仓库失败: %w", err)
+	}
+	return nil
+}
+
+// saveOrders 写入订单集合：订单行多值 upsert，明细整体重写（1 删 + 1 多值插入）。
+func saveOrders(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
+	if len(a.Orders) == 0 {
+		return deleteMissingOrders(ctx, tx, a)
+	}
+	var b strings.Builder
+	b.WriteString(`INSERT INTO orders (id, account_id, status, reward_coins, reward_exp, created_at, expires_at, completed_at) VALUES `)
+	args := make([]any, 0, len(a.Orders)*8)
+	ids := make([]any, 0, len(a.Orders))
+	for i, o := range a.Orders {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString("(?,?,?,?,?,?,?,?)")
+		args = append(args, o.ID, a.ID, o.Status, o.RewardCoins, o.RewardExp, o.CreatedAt, o.ExpiresAt, o.CompletedAt)
+		ids = append(ids, o.ID)
+	}
+	b.WriteString(` ON DUPLICATE KEY UPDATE status = VALUES(status), completed_at = VALUES(completed_at)`)
+	if _, err := tx.ExecContext(ctx, b.String(), args...); err != nil {
+		return fmt.Errorf("mysql: 保存订单失败: %w", err)
+	}
+
+	del := `DELETE FROM order_items WHERE order_id IN (?` + strings.Repeat(",?", len(ids)-1) + `)`
+	if _, err := tx.ExecContext(ctx, del, ids...); err != nil {
+		return fmt.Errorf("mysql: 清理订单条目失败: %w", err)
+	}
+	var ib strings.Builder
+	ib.WriteString(`INSERT INTO order_items (order_id, direction, item_id, qty) VALUES `)
+	iargs := make([]any, 0, 16)
+	n := 0
+	for _, o := range a.Orders {
+		for _, item := range o.Requirements {
+			if n > 0 {
+				ib.WriteByte(',')
+			}
+			ib.WriteString("(?,?,?,?)")
+			iargs = append(iargs, o.ID, domain.OrderItemRequire, item.ItemID, item.Qty)
+			n++
+		}
+		for _, item := range o.RewardItems {
+			if n > 0 {
+				ib.WriteByte(',')
+			}
+			ib.WriteString("(?,?,?,?)")
+			iargs = append(iargs, o.ID, domain.OrderItemReward, item.ItemID, item.Qty)
+			n++
+		}
+	}
+	if n > 0 {
+		if _, err := tx.ExecContext(ctx, ib.String(), iargs...); err != nil {
+			return fmt.Errorf("mysql: 保存订单条目失败: %w", err)
+		}
+	}
+	return deleteMissingOrders(ctx, tx, a)
 }
 
 func saveAccount(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
@@ -549,66 +708,29 @@ func saveAccount(ctx context.Context, tx *sql.Tx, a *domain.Account) error {
 		return err
 	}
 
-	for _, p := range a.Plots {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO plots (account_id, plot_index, unlocked, state, crop_id, planted_at, ripe_at,
-			                    yield_total, stolen_qty, steal_count)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			 ON DUPLICATE KEY UPDATE unlocked = VALUES(unlocked), state = VALUES(state), crop_id = VALUES(crop_id),
-			   planted_at = VALUES(planted_at), ripe_at = VALUES(ripe_at), yield_total = VALUES(yield_total),
-			   stolen_qty = VALUES(stolen_qty), steal_count = VALUES(steal_count)`,
-			a.ID, p.Index, p.Unlocked, p.State, p.CropID, p.PlantedAt, p.RipeAt,
-			p.YieldTotal, p.StolenQty, p.StealCount); err != nil {
-			return fmt.Errorf("mysql: 保存地块失败: %w", err)
+	// 地块只在内容变化时写入；24 个地块合并成一条多值 upsert，避免 24 次往返。
+	if sig := plotsSig(a.Plots); sig != a.PlotSig {
+		if err := upsertPlots(ctx, tx, a); err != nil {
+			return err
 		}
+		a.PlotSig = sig
 	}
 
 	// 仓库按“全量覆盖”落库：先清空该账号的仓库行再写入当前快照。
 	// 只做 upsert 的话，出售把某个物品卖到 0 后内存里删了键，DB 里旧行仍在，
 	// 下次读取会把卖掉的产物“还原”回来（线上 P0）。
-	if _, err := tx.ExecContext(ctx, `DELETE FROM inventory_items WHERE account_id = ?`, a.ID); err != nil {
-		return fmt.Errorf("mysql: 清理仓库失败: %w", err)
-	}
-	for itemID, qty := range a.Inventory {
-		if qty <= 0 {
-			continue
-		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO inventory_items (account_id, item_id, qty, updated_at)
-			 VALUES (?, ?, ?, ?)
-			 ON DUPLICATE KEY UPDATE qty = VALUES(qty), updated_at = VALUES(updated_at)`,
-			a.ID, itemID, qty, a.UpdatedAt); err != nil {
-			return fmt.Errorf("mysql: 保存仓库失败: %w", err)
-		}
+	if err := saveInventory(ctx, tx, a); err != nil {
+		return err
 	}
 
-	for _, o := range a.Orders {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO orders (id, account_id, status, reward_coins, reward_exp, created_at, expires_at, completed_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-			 ON DUPLICATE KEY UPDATE status = VALUES(status), completed_at = VALUES(completed_at)`,
-			o.ID, a.ID, o.Status, o.RewardCoins, o.RewardExp, o.CreatedAt, o.ExpiresAt, o.CompletedAt); err != nil {
-			return fmt.Errorf("mysql: 保存订单失败: %w", err)
+	// 订单只在结构/状态变化时写入（出售、收获不改订单），避免每次结算重写全部订单明细。
+	if sig := ordersSig(a.Orders); sig != a.OrderSig {
+		if err := saveOrders(ctx, tx, a); err != nil {
+			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM order_items WHERE order_id = ?`, o.ID); err != nil {
-			return fmt.Errorf("mysql: 清理订单条目失败: %w", err)
-		}
-		for _, item := range o.Requirements {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO order_items (order_id, direction, item_id, qty) VALUES (?, ?, ?, ?)`,
-				o.ID, domain.OrderItemRequire, item.ItemID, item.Qty); err != nil {
-				return fmt.Errorf("mysql: 保存订单需求失败: %w", err)
-			}
-		}
-		for _, item := range o.RewardItems {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO order_items (order_id, direction, item_id, qty) VALUES (?, ?, ?, ?)`,
-				o.ID, domain.OrderItemReward, item.ItemID, item.Qty); err != nil {
-				return fmt.Errorf("mysql: 保存订单奖励失败: %w", err)
-			}
-		}
+		a.OrderSig = sig
 	}
-	return deleteMissingOrders(ctx, tx, a)
+	return nil
 }
 
 // deleteMissingOrders 删除聚合里已经不存在的订单行。

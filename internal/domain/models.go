@@ -160,7 +160,10 @@ type Account struct {
 	// LastLoginAt 最近登录时间（epoch 秒），邻居推荐的活跃度依据，服务端权威。
 	LastLoginAt int64
 	// IsNPC NPC 农场：配置驱动的固定账号，不走新手保护，周期恢复作物，推荐排序永远排在真实玩家之后。
-	IsNPC     bool
+	IsNPC bool
+	// PlotSig/OrderSig 是加载时的地块与订单签名，仅用于持久化时跳过未变更的行（不落库、不参与序列化）。
+	PlotSig   string `json:"-"`
+	OrderSig  string `json:"-"`
 	CreatedAt int64
 	UpdatedAt int64
 }

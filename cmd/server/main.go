@@ -74,6 +74,7 @@ func run(configPath string, logger *slog.Logger) error {
 		cooldown   cache.CooldownStore
 		idem       cache.IdempotencyStore
 		presence   cache.PresenceStore
+		kv         cache.KVStore
 		closeCache = func() {}
 	)
 	if cfg.Redis.Addr != "" {
@@ -88,13 +89,13 @@ func run(configPath string, logger *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		sessions, cooldown, idem, presence = rc, rc, rc, rc
+		sessions, cooldown, idem, presence, kv = rc, rc, rc, rc, rc
 		closeCache = func() { _ = rc.Close() }
 		bus.EnableRedis(ctx, rc.Client(), instanceID, cfg.Redis.EventChannel)
 		logger.Info("Redis 已接入", "addr", cfg.Redis.Addr, "db", cfg.Redis.DB, "instance_id", instanceID)
 	} else {
 		mc := cachememory.New()
-		sessions, cooldown, idem, presence = mc, mc, mc, mc
+		sessions, cooldown, idem, presence, kv = mc, mc, mc, mc, mc
 		logger.Warn("未配置 Redis，使用进程内缓存（仅限单实例开发）")
 	}
 	defer closeCache()
@@ -141,6 +142,7 @@ func run(configPath string, logger *slog.Logger) error {
 		QuestSteps:    cfg.Game.Tutorial.Steps,
 		Neighbors:     neighborOptions(cfg.Social.Neighbors, refreshLoc),
 	}, cooldown)
+	farmSvc.SetNeighborCache(kv)
 
 	// NPC 农场：低 DAU 时的可偷兜底。启动即对齐，运行期按配置周期恢复作物。
 	npcSvc := service.NewNPCService(st, catalog, service.NPCOptions{
