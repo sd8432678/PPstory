@@ -516,7 +516,12 @@ func _on_neighbor_chosen(neighbor: Dictionary) -> void:
 	%NewbiePanel.visible = false
 	_grid.clear_selection()
 	await _load_farm(target)
-	_toast("已进入 %s 的农场" % str(neighbor.get("name", "邻居")))
+	# NPC 名称可能自带「农场」后缀（如「老张的农场」），避免拼出「老张的农场 的农场」
+	var guest_name := str(neighbor.get("name", "邻居"))
+	if guest_name.ends_with("农场"):
+		_toast("已进入 %s" % guest_name)
+	else:
+		_toast("已进入 %s 的农场" % guest_name)
 
 func _on_back_pressed() -> void:
 	await _enter_my_farm()
