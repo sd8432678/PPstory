@@ -201,4 +201,6 @@ type TribeDeliverRequest struct {
 	MaxShare   float64
 	MinContrib int
 	TPPerOrder int64
+	// NowMs 结算时间（毫秒）；满额结算时写入 settled_at。
+	NowMs int64
 }

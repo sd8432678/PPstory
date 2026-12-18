@@ -24,6 +24,7 @@ type Deps struct {
 	SocialCfg        config.Social
 	Logger           *slog.Logger
 	Version          string
+	Revision         string
 	AllowedOrigins   []string
 	MaxBodyBytes     int64
 	Idempotency      cache.IdempotencyStore
@@ -63,9 +64,10 @@ func NewRouter(d Deps) http.Handler {
 			TutorialSteps:        d.Game.Tutorial.Steps,
 			StarterXP:            d.Game.Tutorial.StarterXP,
 		},
-		logger:  d.Logger,
-		maxBody: d.MaxBodyBytes,
-		version: d.Version,
+		logger:   d.Logger,
+		maxBody:  d.MaxBodyBytes,
+		version:  d.Version,
+		revision: d.Revision,
 	}
 	if a.maxBody <= 0 {
 		a.maxBody = 1 << 20

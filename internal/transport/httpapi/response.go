@@ -24,6 +24,7 @@ type api struct {
 	logger   *slog.Logger
 	maxBody  int64
 	version  string
+	revision string
 }
 
 // gameRules catalog 接口下发的规则参数。

@@ -9,6 +9,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/ppstory/server/internal/domain"
 	"github.com/ppstory/server/internal/store"
@@ -636,16 +637,15 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 		req.OrderID, req.AccountID, after, jsonItemQty(deliveredItems)); err != nil {
 		return nil, nil, fmt.Errorf("mysql: 写入交付累计失败: %w", err)
 	}
-	for i := range o.Requirements {
-		o.Requirements[i].Delivered = delivered[req.AccountID]
+	totalDelivered := make(map[string]int64, len(itemDelivered))
+	for itemID, qty := range itemDelivered {
+		totalDelivered[itemID] = qty
 	}
-	// 按物品重算展示进度（本项目订单为单物品，仍按 item 维度兼容）。
+	for _, it := range req.Items {
+		totalDelivered[it.ItemID] += it.Qty
+	}
 	for i := range o.Requirements {
-		if o.Requirements[i].ItemID == req.Items[0].ItemID {
-			o.Requirements[i].Delivered = after
-		} else {
-			o.Requirements[i].Delivered = 0
-		}
+		o.Requirements[i].Delivered = totalDelivered[o.Requirements[i].ItemID]
 	}
 	var settlements []domain.TribeOrderSettlement
 	if wouldFull {
@@ -669,9 +669,13 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 				return nil, nil, fmt.Errorf("mysql: 增加部落 TP 失败: %w", err)
 			}
 		}
+		settledAt := req.NowMs
+		if settledAt <= 0 {
+			settledAt = time.Now().UnixMilli()
+		}
 		o.Status = "settled"
-		o.SettledAt = 0
-		if _, err := tx.ExecContext(ctx, `UPDATE tribe_order SET status = 'settled', settled_at = ? WHERE id = ?`, 0, o.ID); err != nil {
+		o.SettledAt = settledAt
+		if _, err := tx.ExecContext(ctx, `UPDATE tribe_order SET status = 'settled', settled_at = ? WHERE id = ?`, settledAt, o.ID); err != nil {
 			return nil, nil, fmt.Errorf("mysql: 更新订单状态失败: %w", err)
 		}
 	}

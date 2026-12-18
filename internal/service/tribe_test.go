@@ -292,6 +292,73 @@ func TestTribeOrderShareCapAndContributors(t *testing.T) {
 	}
 }
 
+func TestTribeOrderSettledViewConsistent(t *testing.T) {
+	svc, st, _, accts := setupTribe(t, 3)
+	ctx := context.Background()
+	orders, err := svc.Orders(ctx, accts[0].ID)
+	if err != nil || len(orders.Orders) == 0 {
+		t.Fatalf("读取订单失败: %v", err)
+	}
+	order := orders.Orders[0]
+	itemID := order.Requirements[0].ItemID
+	total := order.Requirements[0].Qty
+	parts := []int64{total * 6 / 10, total / 5}
+	parts = append(parts, total-parts[0]-parts[1])
+	for i, a := range accts[:3] {
+		if err := st.Update(ctx, func(tx store.Tx) error {
+			cur, err := tx.Account(ctx, a.ID)
+			if err != nil {
+				return err
+			}
+			cur.Inventory[itemID] = parts[i]
+			return nil
+		}); err != nil {
+			t.Fatalf("准备背包失败: %v", err)
+		}
+		if _, err := svc.Deliver(ctx, a.ID, order.ID, []domain.ItemQty{{ItemID: itemID, Qty: parts[i]}}); err != nil {
+			t.Fatalf("第 %d 笔交付失败: %v", i+1, err)
+		}
+	}
+
+	got, err := svc.Orders(ctx, accts[0].ID)
+	if err != nil {
+		t.Fatalf("结算后读取订单失败: %v", err)
+	}
+	var view *TribeOrderView
+	for i := range got.Orders {
+		if got.Orders[i].ID == order.ID {
+			view = &got.Orders[i]
+			break
+		}
+	}
+	if view == nil {
+		t.Fatalf("结算后找不到订单 %s", order.ID)
+	}
+	if view.Status != "settled" {
+		t.Fatalf("订单应为 settled，实际 %s", view.Status)
+	}
+	if view.Requirements[0].Delivered != total || view.Progress.DeliveredQty != total ||
+		view.Progress.Percent != 100 || !view.Progress.Complete {
+		t.Fatalf("结算后进度应满额 %d，实际 req=%+v progress=%+v", total, view.Requirements[0], view.Progress)
+	}
+	if view.SettledAt <= 0 {
+		t.Fatalf("settled_at 应写入结算时间，实际 %d", view.SettledAt)
+	}
+	if len(view.Allocations) != 3 {
+		t.Fatalf("allocations 应有 3 人，实际 %d: %+v", len(view.Allocations), view.Allocations)
+	}
+	byAccount := map[string]domain.TribeOrderSettlement{}
+	for _, a := range view.Allocations {
+		byAccount[a.AccountID] = a
+	}
+	for i, a := range accts[:3] {
+		alloc, ok := byAccount[a.ID]
+		if !ok || alloc.DeliveredQty != parts[i] || alloc.RewardCoins <= 0 {
+			t.Fatalf("allocations 缺少/错误 %s: %+v", a.ID, alloc)
+		}
+	}
+}
+
 func TestTribeOrderDeliveryErrorCodes(t *testing.T) {
 	svc, st, catalog, accts := setupTribe(t, 3)
 	ctx := context.Background()

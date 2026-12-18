@@ -1266,6 +1266,25 @@ func (s *TribeService) orderView(o *domain.TribeOrder, accountID string, nameOf 
 			v.Me = TribeOrderMe{AccountID: d.AccountID, Contributed: d.DeliveredQty > 0, DeliveredQty: d.DeliveredQty, Share: ratio}
 		}
 	}
+	// 已结算订单的分配明细由交付记录 + 订单奖励复算，读取接口也保持一致。
+	if o.Status == "settled" {
+		for _, d := range o.Deliveries {
+			if float64(d.DeliveredQty) < s.cfg.TribeOrders.MinShareForContributor*float64(required)-1e-9 {
+				continue
+			}
+			ratio := 0.0
+			if required > 0 {
+				ratio = float64(d.DeliveredQty) / float64(required)
+			}
+			v.Allocations = append(v.Allocations, domain.TribeOrderSettlement{
+				AccountID: d.AccountID, Name: nameOf[d.AccountID], DeliveredQty: d.DeliveredQty,
+				Ratio:       math.Round(ratio*10000) / 10000,
+				RewardCoins: int64(math.Floor(float64(o.RewardCoins) * ratio)),
+				RewardXP:    int64(math.Floor(float64(o.RewardXP) * ratio)),
+			})
+		}
+		sort.Slice(v.Allocations, func(i, j int) bool { return v.Allocations[i].AccountID < v.Allocations[j].AccountID })
+	}
 	v.ContributorCount = len(v.Contributors)
 	v.CanDeliver = o.Status == "open" && !v.Progress.Complete
 	if v.Progress.Complete && v.ContributorCount < s.cfg.TribeOrders.MinContributors {
@@ -1295,6 +1314,7 @@ func (s *TribeService) Deliver(ctx context.Context, accountID, orderID string, i
 		OrderID: orderID, AccountID: accountID, Items: items,
 		MinShare: s.cfg.TribeOrders.MinShareForContributor, MaxShare: s.cfg.TribeOrders.MaxSharePerMember,
 		MinContrib: s.cfg.TribeOrders.MinContributors, TPPerOrder: s.cfg.TribeOrders.ContributionPoints,
+		NowMs: s.nowMs(),
 	}
 	updated, settlements, err := s.store.DeliverTribeOrder(ctx, req)
 	if err != nil {

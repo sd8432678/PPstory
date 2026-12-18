@@ -32,8 +32,11 @@ import (
 	_ "time/tzdata"
 )
 
-// version 由构建脚本通过 -ldflags 注入，默认开发版本。
-var version = "0.1.0-dev"
+// version/revision 由构建脚本通过 -ldflags 注入，默认开发版本。
+var (
+	version  = "0.1.0-dev"
+	revision = "unknown"
+)
 
 func main() {
 	configPath := flag.String("config", defaultConfigPath(), "配置文件路径")
@@ -183,6 +186,7 @@ func run(configPath string, logger *slog.Logger) error {
 		SocialCfg:        cfg.Social,
 		Logger:           logger,
 		Version:          version,
+		Revision:         revision,
 		AllowedOrigins:   cfg.HTTP.AllowedOrigins,
 		MaxBodyBytes:     cfg.HTTP.MaxBodyBytes,
 		Idempotency:      idem,

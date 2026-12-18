@@ -9,7 +9,7 @@ import (
 )
 
 func (a *api) health(w http.ResponseWriter, r *http.Request) {
-	writeOK(w, map[string]any{"status": "ok", "version": a.version})
+	writeOK(w, map[string]any{"status": "ok", "version": a.version, "revision": a.revision})
 }
 
 // catalogHandler 返回静态玩法数据与规则参数，客户端启动时拉取一次即可。
@@ -18,7 +18,7 @@ func (a *api) catalogHandler(w http.ResponseWriter, r *http.Request) {
 		"crops":  a.catalog.Crops(),
 		"items":  a.catalog.Items(),
 		"rules":  a.gameCfg,
-		"server": map[string]any{"version": a.version},
+		"server": map[string]any{"version": a.version, "revision": a.revision},
 	})
 }
 

@@ -6,6 +6,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/ppstory/server/internal/domain"
 	"github.com/ppstory/server/internal/store"
@@ -495,14 +496,25 @@ func (s *Store) DeliverTribeOrder(ctx context.Context, req domain.TribeDeliverRe
 	cur.DeliveredQty = after
 	cur.UpdatedAt = 0
 	for i := range o.Requirements {
-		o.Requirements[i].Delivered = 0
+		var sum int64
 		for _, d := range s.deliveries[req.OrderID] {
-			o.Requirements[i].Delivered += d.DeliveredQty
+			if len(d.Items) > 0 {
+				sum += d.Items[o.Requirements[i].ItemID]
+			} else if len(o.Requirements) == 1 {
+				// 历史交付没有分项数据，单物品订单退回总量。
+				sum += d.DeliveredQty
+			}
 		}
+		o.Requirements[i].Delivered = sum
 	}
 	var settlements []domain.TribeOrderSettlement
 	if wouldFull {
+		settledAt := req.NowMs
+		if settledAt <= 0 {
+			settledAt = time.Now().UnixMilli()
+		}
 		o.Status = "settled"
+		o.SettledAt = settledAt
 		for aid, d := range s.deliveries[req.OrderID] {
 			if float64(d.DeliveredQty) < req.MinShare*float64(total)-1e-9 {
 				continue
