@@ -213,7 +213,7 @@ func _run() -> void:
 		var wheat_qty := _qty_of(inv_res.get("data", {}), "wheat")
 		_check("UI 收获入仓", wheat_qty >= 3, "wheat=%d coins=%d→%d" % [wheat_qty, coins_before_harvest, int(farm.get("_player").get("coins", 0))])
 
-		farm.get_node("%InventoryBtn").pressed.emit()
+		farm.get_node("%WarehouseBtn").pressed.emit()
 		var inv_panel: Control = farm.get_node("%InventoryPanel")
 		var slots: Control = inv_panel.get_node("%SlotLayer")
 		await _wait_until(func() -> bool: return slots.get_child_count() > 0)

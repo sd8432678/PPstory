@@ -92,6 +92,9 @@ const MULTI_LINE := Color(0.62, 0.87, 0.45, 0.9)
 const NEXT_FILL := Color(1, 0.78, 0.35, 0.14)
 const NEXT_LINE := Color(1, 0.78, 0.35, 1.0)
 const NEXT_TEXT := Color(1, 0.87, 0.55, 1.0)
+## 生长事件：浇水=蓝、除虫=橙；服务端判定，客户端只展示状态与剩余窗口
+const EVENT_WATER_COLOR := Color(0.267, 0.569, 0.945, 1.0)
+const EVENT_PEST_COLOR := Color(0.898, 0.404, 0.184, 1.0)
 
 @export var columns: int = COLUMNS
 @export var rows: int = ROWS
@@ -105,6 +108,8 @@ const NEXT_TEXT := Color(1, 0.87, 0.55, 1.0)
 @onready var actors: Node2D = $Actors
 @onready var highlight: Node2D = $Highlight
 @onready var selection_layer: Node2D = $Selection
+## 生长事件标记（水滴/虫）画在最上层，不被作物挡住
+@onready var events_layer: Node2D = $Events
 ## 前景草带盖在作物之上
 @onready var fg_layer: Node2D = $FG
 
@@ -118,6 +123,9 @@ var _next_unlock := Vector2i(-1, -1)
 var _crop_nodes: Array = []
 var _crop_shadows: Array = []
 var _sign_nodes: Array = []
+## 事件标记：{label, expires_at, kind}；每秒只更新文案，不重建节点
+var _event_nodes: Array = []
+var _event_marks: Array = []
 ## 只有自己农场显示解锁木牌与「下一块」引导；邻居视角不能解锁
 var show_unlock_signs: bool = true
 
@@ -429,6 +437,7 @@ func render_farm(farm: Dictionary) -> void:
 	_rebuild_tiles()
 	_rebuild_locked()
 	_rebuild_crops()
+	_rebuild_events()
 	_stage_key = _crop_signature()
 	_sync_highlights()
 
@@ -439,6 +448,7 @@ func refresh_crops() -> void:
 	_stage_key = key
 	_rebuild_crops()
 	_rebuild_tiles()
+	_rebuild_events()
 
 func _clear_children(node: Node) -> void:
 	for child in node.get_children():
@@ -470,6 +480,7 @@ func _crop_signature() -> String:
 			continue
 		var plot: Dictionary = plot_any
 		parts.append("%d:%s" % [int(plot.get("index", 0)), _tile_state(plot)])
+	parts.append("ev:" + _event_signature())
 	return "|".join(parts)
 
 func selected_cell() -> Vector2i:
@@ -681,6 +692,122 @@ func _rebuild_crops() -> void:
 		actors.add_child(sprite)
 		_crop_nodes.append(sprite)
 		_crop_shadows.append(_add_shadow(feet, CROP_SHADOW_RADIUS * factor))
+
+# ---------------------------------------------------------------- 生长事件
+
+## 事件类型：needs_water / needs_pest，两者都没有返回空串
+func plot_event(plot: Dictionary) -> String:
+	var kind := str(plot.get("event_type", ""))
+	if kind != "":
+		return kind
+	if bool(plot.get("needs_water", false)):
+		return "water"
+	if bool(plot.get("needs_pest", false)):
+		return "pest"
+	return ""
+
+## 需要处理的格子：kind = water / pest；邻居视角用同一份数据
+func event_cells(kind: String) -> Array:
+	var cells: Array = []
+	for cell_any in _by_cell.keys():
+		var cell: Vector2i = cell_any
+		var plot: Dictionary = _by_cell[cell]
+		if not bool(plot.get("unlocked", true)):
+			continue
+		if plot_event(plot) != kind:
+			continue
+		cells.append(cell)
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return plot_index_for(a) < plot_index_for(b)
+	)
+	return cells
+
+## 事件标记：地块描边（水滴蓝 / 除虫橙）+ 顶部气泡「需浇水 · 剩 mm:ss」
+func _rebuild_events() -> void:
+	_clear_nodes(_event_nodes)
+	_event_marks.clear()
+	for cell_any in _by_cell.keys():
+		var cell: Vector2i = cell_any
+		var plot: Dictionary = _by_cell[cell]
+		if not bool(plot.get("unlocked", true)):
+			continue
+		var kind := plot_event(plot)
+		if kind == "":
+			continue
+		var tint := EVENT_WATER_COLOR if kind == "water" else EVENT_PEST_COLOR
+		var marker := FarmHighlight.new()
+		marker.configure_polygon(cell_polygon(cell), Color(tint.r, tint.g, tint.b, 0.14), tint, 3)
+		events_layer.add_child(marker)
+		_event_nodes.append(marker)
+
+		var bounds := cell_bounds(cell)
+		var bubble := Panel.new()
+		bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bubble.size = Vector2(132, 22)
+		bubble.position = Vector2(bounds.get_center().x - 66.0, bounds.position.y - 26.0)
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.09, 0.11, 0.08, 0.86)
+		style.border_color = tint
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(11)
+		bubble.add_theme_stylebox_override("panel", style)
+		var label := Label.new()
+		label.set_anchors_preset(Control.PRESET_FULL_RECT)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", 11)
+		label.add_theme_color_override("font_color", Color(1, 1, 1, 1))
+		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		label.add_theme_constant_override("outline_size", 2)
+		bubble.add_child(label)
+		events_layer.add_child(bubble)
+		_event_nodes.append(bubble)
+		_event_marks.append({
+			"label": label,
+			"kind": kind,
+			"expires_at": int(plot.get("event_expires_at", 0)),
+			"window": int(plot.get("event_window_seconds", 0)),
+		})
+	_refresh_event_text()
+
+## 只更新倒计时文案，不重建节点（每秒调用）
+func _refresh_event_text() -> void:
+	if _event_marks.is_empty():
+		return
+	var now := Net.server_now_ms()
+	for mark_any in _event_marks:
+		var mark: Dictionary = mark_any
+		var label: Label = mark.get("label")
+		if label == null or not is_instance_valid(label):
+			continue
+		var name := "需浇水" if str(mark.get("kind", "")) == "water" else "需除虫"
+		var glyph := "水" if str(mark.get("kind", "")) == "water" else "虫"
+		var expires_at := int(mark.get("expires_at", 0))
+		var text := "%s %s" % [glyph, name]
+		if expires_at > 0:
+			var left := maxi(int(ceil((expires_at - now) / 1000.0)), 0)
+			text += " · 剩 %02d:%02d" % [left / 60, left % 60]
+		label.text = text
+
+func refresh_events() -> void:
+	_refresh_event_text()
+
+## 前景草带只服务横屏近景；竖屏视口更高，会露出草带上边缘，直接隐藏
+func set_foreground_visible(value: bool) -> void:
+	if fg_layer != null:
+		fg_layer.visible = value
+
+## 作物签名带上事件状态，事件出现/消失时 refresh_crops 也能重建标记
+func _event_signature() -> String:
+	var parts := PackedStringArray()
+	for cell_any in _by_cell.keys():
+		var cell: Vector2i = cell_any
+		var plot: Dictionary = _by_cell[cell]
+		var kind := plot_event(plot)
+		if kind == "":
+			continue
+		parts.append("%d:%s" % [plot_index_for(cell), kind])
+	return ",".join(parts)
 
 func _add_shadow(feet: Vector2, radius: Vector2) -> FarmShadow:
 	var shadow := FarmShadow.new()

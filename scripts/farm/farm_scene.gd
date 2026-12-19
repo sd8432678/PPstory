@@ -5,14 +5,18 @@ extends Node2D
 const LOGIN_SCENE := "res://scenes/login/login.tscn"
 const DEFAULT_CROP_NAME := "小麦"
 const TOAST_SECONDS := 2.5
-## 新手引导面板：宽 264、左贴 16（右边界 280，让开田板左角 x=298）；
-## 折叠成 44px 横卡，折叠状态存 user://farm_ui.cfg，下次进农场保持
-const NEWBIE_PANEL_LEFT := 16.0
-const NEWBIE_PANEL_TOP := 156.0
-const NEWBIE_PANEL_WIDTH := 264.0
-const NEWBIE_PANEL_HEIGHT := 356.0
+## 新手任务卡：宽 276、左贴 14（右边界 290，让开田板左角 x=298）；
+## 折叠成 44px 横卡，展开/折叠与「完成后隐藏」都存 user://farm_ui.cfg
+const NEWBIE_PANEL_LEFT := 14.0
+const NEWBIE_PANEL_TOP := 120.0
+const NEWBIE_PANEL_WIDTH := 276.0
+const NEWBIE_PANEL_HEIGHT := 236.0
 const NEWBIE_COLLAPSED_HEIGHT := 44.0
+const NEWBIE_PORTRAIT_WIDTH := 236.0
+const NEWBIE_PORTRAIT_HEIGHT := 210.0
 const UI_PREFS_PATH := "user://farm_ui.cfg"
+## 新手链完成后右下角悬浮图标保留 30 天
+const GUIDE_FAB_DAYS := 30
 ## 响应式：世界固定 1280×720，宽高比 < 1.2 切竖屏布局；相机只调 zoom/中心，不做整体拉伸
 const DESIGN_SIZE := Vector2(1280, 720)
 const PORTRAIT_ASPECT := 1.2
@@ -55,7 +59,9 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _batch_plant_button: Button = %BatchPlantBtn
 @onready var _harvest_button: Button = %HarvestBtn
 @onready var _harvest_all_button: Button = %HarvestAllBtn
-@onready var _unlock_next_button: Button = %UnlockNextBtn
+@onready var _steal_all_button: Button = %StealAllBtn
+@onready var _water_button: Button = %WaterBtn
+@onready var _pest_button: Button = %PestBtn
 @onready var _batch_all_check: CheckBox = %BatchAllCheck
 @onready var _seed_picker_title: Label = %Title
 @onready var _seed_picker_hint: Label = %Hint
@@ -66,11 +72,20 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _unlock_wallet: Label = %UnlockWallet
 @onready var _unlock_confirm: Button = %UnlockConfirmBtn
 @onready var _hud_root: Control = $HUD/Root
-@onready var _top_bar: Control = $HUD/Root/TopBar
-@onready var _top_hbox: HBoxContainer = $HUD/Root/TopBar/Margin/HBox
-@onready var _menu_button: Button = %MenuBtn
-@onready var _menu_panel: Control = %MenuPanel
-@onready var _menu_grid: GridContainer = %MenuGrid
+@onready var _plot_label: Label = %PlotLabel
+@onready var _avatar_label: Label = %AvatarLabel
+@onready var _currency_bar: Control = %CurrencyBar
+@onready var _rail_h: HBoxContainer = %RailH
+@onready var _rail_v: VBoxContainer = %RailV
+@onready var _dock_bar: HBoxContainer = %DockBar
+@onready var _share_button: Button = %ShareBtn
+@onready var _mail_button: Button = %MailBtn
+@onready var _event_button: Button = %EventBtn
+@onready var _task_button: Button = %TaskBtn
+@onready var _newbie_fab: Button = %NewbieFab
+@onready var _newbie_steps: VBoxContainer = %NewbieSteps
+@onready var _daily_goals: Label = %DailyGoals
+@onready var _scrim: ColorRect = %Scrim
 @onready var _action_bar: Control = $HUD/Root/ActionBar
 @onready var _bar_h: HBoxContainer = %BarH
 @onready var _bar_p: VBoxContainer = %BarP
@@ -94,6 +109,7 @@ var _unlock_coins: int = 0
 var _refresh_pending: bool = false
 var _last_tick_second: int = -1
 var _levels: Array = []          # /catalog 等级表（cumulative_xp / xp_to_next）
+var _catalog_rules: Dictionary = {}  # /catalog rules（偷菜冷却等）
 var _item_meta: Dictionary = {}  # item_id -> {name, type}
 var _sell_prices: Dictionary = {}# 产物 item_id -> 单价（仅展示）
 var _catalog_ready: bool = false
@@ -118,6 +134,12 @@ var _harvest_ok: int = 0
 var _harvest_fail: int = 0
 var _harvest_gained: int = 0
 var _harvest_first_error: String = ""
+var _guide_hidden: bool = false          # 新手链完成后隐藏面板
+var _guide_hidden_at: int = 0            # 隐藏时间（Unix 秒），30 天后悬浮图标也消失
+var _guide_reopened: bool = false        # 本次会话从悬浮图标重新打开
+var _steal_got: int = 0
+var _steal_blocked: int = 0
+var _steal_fail: int = 0
 
 func _ready() -> void:
 	Net.unauthorized.connect(_on_unauthorized)
@@ -128,7 +150,7 @@ func _ready() -> void:
 	%RefreshBtn.pressed.connect(_on_refresh_pressed)
 	%OrdersBtn.pressed.connect(_on_orders_pressed)
 	%ShopBtn.pressed.connect(_on_shop_pressed)
-	%InventoryBtn.pressed.connect(_on_inventory_pressed)
+	%WarehouseBtn.pressed.connect(_on_inventory_pressed)
 	%NeighborBtn.pressed.connect(_on_neighbor_pressed)
 	_tribe_btn.pressed.connect(_on_tribe_pressed)
 	_tribe_panel.connect("closed", _on_tribe_panel_closed)
@@ -147,9 +169,14 @@ func _ready() -> void:
 		_expanded_style.content_margin_bottom = 0.0
 	_newbie_collapse_button.pressed.connect(_set_newbie_collapsed.bind(true))
 	_newbie_expand_button.pressed.connect(_set_newbie_collapsed.bind(false))
+	_newbie_fab.pressed.connect(_on_guide_fab_pressed)
+	_task_button.pressed.connect(_on_task_button_pressed)
+	_share_button.pressed.connect(func() -> void: _toast("分享功能即将开放"))
+	_mail_button.pressed.connect(func() -> void: _toast("暂无新邮件"))
+	_event_button.pressed.connect(func() -> void: _toast("活动即将开放"))
 	_load_ui_prefs()
 	_set_newbie_collapsed(_newbie_collapsed, false)
-	_menu_button.pressed.connect(_on_menu_pressed)
+	_style_round_buttons()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
 	_more_button.pressed.connect(_on_more_pressed)
@@ -157,12 +184,18 @@ func _ready() -> void:
 	_batch_plant_button.pressed.connect(_on_batch_plant_pressed)
 	_harvest_button.pressed.connect(_on_harvest_pressed)
 	_harvest_all_button.pressed.connect(_on_harvest_all_pressed)
-	_unlock_next_button.pressed.connect(_on_unlock_next_pressed)
+	_steal_all_button.pressed.connect(_on_steal_all_pressed)
+	_water_button.pressed.connect(_on_aid_all_pressed.bind("water"))
+	_pest_button.pressed.connect(_on_aid_all_pressed.bind("pest"))
 	_steal_button.pressed.connect(_on_steal_pressed)
 	_back_button.pressed.connect(_on_back_pressed)
 	_orders_panel.order_delivered.connect(_on_order_delivered)
 	_shop_panel.purchased.connect(_merge_player)
 	_inventory_panel.sold.connect(_on_items_sold)
+	# 面板一律覆盖式：任一面板可见时压暗背景并拦截穿透点击
+	for panel in _overlay_panels():
+		panel.visibility_changed.connect(_sync_scrim)
+	_sync_scrim()
 
 	_toast_box.visible = false
 	_neighbor_panel.visible = false
@@ -198,6 +231,7 @@ func _process(delta: float) -> void:
 			_grid.render_farm(_farm)
 		else:
 			_grid.refresh_crops()
+		_grid.refresh_events()
 		_update_action_bar()
 		_update_farm_buffs()
 
@@ -247,7 +281,7 @@ func _remain_seconds(plot: Dictionary) -> int:
 func _enter_my_farm() -> void:
 	_mode = Mode.MY_FARM
 	_neighbor_id = ""
-	%NewbiePanel.visible = true
+	_apply_guide_visibility()
 	await _ensure_catalog()
 	await _load_farm("")
 	await _refresh_newbie()
@@ -282,14 +316,14 @@ func _apply_farm(farm: Dictionary) -> void:
 			str(player.get("name", "农夫")),
 			int(player.get("level", 1)),
 		]
-		_gold_label.text = "金币 %s · 地块 %d/%d" % [
-			Protocol.group_digits(int(player.get("coins", 0))),
-			int(farm.get("plot_count", 0)),
-			Protocol.PLOT_COUNT,
-		]
+		_avatar_label.text = _avatar_text(str(player.get("name", "农夫")))
+		_gold_label.text = Protocol.group_digits(int(player.get("coins", 0)))
+		_plot_label.text = "地块 %d/%d" % [int(farm.get("plot_count", 0)), Protocol.PLOT_COUNT]
 	else:
 		_player_label.text = "邻居 · %s · Lv.%d" % [str(player.get("name", "邻居")), int(player.get("level", 1))]
-		_gold_label.text = "金币 —"
+		_avatar_label.text = _avatar_text(str(player.get("name", "邻居")))
+		_gold_label.text = "—"
+		_plot_label.text = "邻居农场"
 	_grid.show_unlock_signs = _mode == Mode.MY_FARM
 	_grid.render_farm(farm)
 	_update_progress_ui()
@@ -313,18 +347,16 @@ func _ensure_catalog() -> void:
 	_levels = cat.get("levels", [])
 	_item_meta = cat.get("items", {})
 	_sell_prices = cat.get("sell_prices", {})
+	_catalog_rules = cat.get("rules", {})
 	_catalog_ready = not _levels.is_empty()
 	_update_progress_ui()
 
-## 折叠/展开新手引导：折叠后 44px 横卡；persist=true 时写入本地偏好
+## 折叠/展开新手任务卡：折叠后 44px 横卡；persist=true 时写入本地偏好
 func _set_newbie_collapsed(collapsed: bool, persist: bool = true) -> void:
 	_newbie_collapsed = collapsed
 	_newbie_body.visible = not collapsed
 	_newbie_collapsed_row.visible = collapsed
-	_newbie_panel.offset_left = NEWBIE_PANEL_LEFT
-	_newbie_panel.offset_top = NEWBIE_PANEL_TOP
-	_newbie_panel.offset_right = NEWBIE_PANEL_LEFT + NEWBIE_PANEL_WIDTH
-	_newbie_panel.offset_bottom = NEWBIE_PANEL_TOP + (NEWBIE_COLLAPSED_HEIGHT if collapsed else NEWBIE_PANEL_HEIGHT)
+	_place_task_card()
 	if _collapsed_style == null:
 		_collapsed_style = StyleBoxFlat.new()
 		_collapsed_style.bg_color = Color(0.157, 0.208, 0.118, 0.94)
@@ -339,6 +371,24 @@ func _set_newbie_collapsed(collapsed: bool, persist: bool = true) -> void:
 	if persist:
 		_save_ui_prefs()
 
+## 任务卡定位：横屏贴左下（田板左角 x=298 之外），竖屏贴底部操作栏上方
+func _place_task_card() -> void:
+	var height := NEWBIE_COLLAPSED_HEIGHT if _newbie_collapsed else (
+		NEWBIE_PORTRAIT_HEIGHT if _layout_portrait else NEWBIE_PANEL_HEIGHT)
+	var width := NEWBIE_PORTRAIT_WIDTH if _layout_portrait else NEWBIE_PANEL_WIDTH
+	var left := 8.0 if _layout_portrait else NEWBIE_PANEL_LEFT
+	var top := NEWBIE_PANEL_TOP
+	var viewport_height := get_viewport_rect().size.y
+	# 卡片内容有最小高度：以实际最小高度上推，保证底边永远在操作栏之上
+	var actual_height := maxf(height, _newbie_panel.get_combined_minimum_size().y)
+	if viewport_height > 0.0:
+		var bar_top := viewport_height - (222.0 if _layout_portrait else 156.0)
+		top = maxf(8.0, bar_top - actual_height - 6.0)
+	_newbie_panel.offset_left = left
+	_newbie_panel.offset_top = top
+	_newbie_panel.offset_right = left + width
+	_newbie_panel.offset_bottom = top + actual_height
+
 ## 第一次播种或收获成功后自动折叠一次
 func _collapse_newbie_after_action() -> void:
 	if _newbie_collapsed:
@@ -350,12 +400,50 @@ func _load_ui_prefs() -> void:
 	if config.load(UI_PREFS_PATH) != OK:
 		return
 	_newbie_collapsed = bool(config.get_value("newbie", "collapsed", false))
+	_guide_hidden = bool(config.get_value("newbie", "guide_hidden", false))
+	_guide_hidden_at = int(config.get_value("newbie", "hidden_at", 0))
 
 func _save_ui_prefs() -> void:
 	var config := ConfigFile.new()
 	config.load(UI_PREFS_PATH)
 	config.set_value("newbie", "collapsed", _newbie_collapsed)
+	config.set_value("newbie", "guide_hidden", _guide_hidden)
+	config.set_value("newbie", "hidden_at", _guide_hidden_at)
 	config.save(UI_PREFS_PATH)
+
+## 新手链完成即收起：面板隐藏，改为右下角悬浮入口；30 天后入口也消失
+func _apply_guide_visibility() -> void:
+	var total := int(_newbie.get("total", 0))
+	var completed := int(_newbie.get("completed", 0))
+	var current: Dictionary = _newbie.get("current", {})
+	var complete := total > 0 and (completed >= total or current.is_empty())
+	if not complete:
+		_newbie_panel.visible = true
+		_newbie_fab.visible = false
+		return
+	# 首次检测到完成：记录隐藏时间（优先服务端 done_at）
+	if _guide_hidden_at <= 0:
+		_guide_hidden_at = int(_newbie.get("done_at", 0))
+		if _guide_hidden_at <= 0:
+			_guide_hidden_at = int(Time.get_unix_time_from_system())
+		_guide_hidden = true
+		_save_ui_prefs()
+	var expired := int(Time.get_unix_time_from_system()) - _guide_hidden_at > GUIDE_FAB_DAYS * 86400
+	var show_panel := not _guide_hidden or _guide_reopened
+	_newbie_panel.visible = show_panel
+	_newbie_fab.visible = not show_panel and not expired
+
+func _on_guide_fab_pressed() -> void:
+	_guide_reopened = true
+	_newbie_panel.visible = true
+	_set_newbie_collapsed(false, false)
+	_save_ui_prefs()
+
+func _on_task_button_pressed() -> void:
+	if not _newbie_panel.visible:
+		_on_guide_fab_pressed()
+		return
+	_set_newbie_collapsed(not _newbie_collapsed)
 
 ## 新手链进度由服务端结算，客户端每次动作后拉取最新（不自行判定完成）
 func _refresh_newbie() -> void:
@@ -368,18 +456,18 @@ func _refresh_newbie() -> void:
 	_newbie = Protocol.newbie(result.get("data", {}))
 	_update_newbie_ui()
 	_update_progress_ui()
+	_apply_guide_visibility()
 
 func _update_newbie_ui() -> void:
 	var total := int(_newbie.get("total", 0))
 	var completed := int(_newbie.get("completed", 0))
 	var current: Dictionary = _newbie.get("current", {})
 	if not bool(_newbie.get("enabled", false)) or total == 0 or current.is_empty():
-		_newbie_title.text = "新手引导"
-		_newbie_step.text = "新手引导已完成"
-		_newbie_progress.text = "自由经营你的农场吧"
 		_newbie_bar.max_value = 1.0
 		_newbie_bar.value = 1.0
-		_newbie_summary.text = "新手引导 · 已完成"
+		_newbie_summary.text = "新手引导 · 已完成（点击展开）"
+		_rebuild_newbie_steps()
+		_update_daily_goals()
 		return
 	_newbie_title.text = "新手引导 %d/%d" % [completed, total]
 	var target := maxi(int(current.get("target", 1)), 1)
@@ -393,6 +481,67 @@ func _update_newbie_ui() -> void:
 	_newbie_bar.max_value = float(target)
 	_newbie_bar.value = float(progress)
 	_newbie_summary.text = "新手 %d/%d · %s" % [completed, total, str(current.get("title", ""))]
+	_rebuild_newbie_steps()
+	_update_daily_goals()
+
+## 动态步骤列表：服务端 steps 追加到 16 步也不用改客户端；卡片内最多显示 4 行
+func _rebuild_newbie_steps() -> void:
+	for child in _newbie_steps.get_children():
+		_newbie_steps.remove_child(child)
+		child.queue_free()
+	var steps: Array = _newbie.get("steps", [])
+	if steps.is_empty():
+		return
+	var start := 0
+	for i in steps.size():
+		if not bool((steps[i] as Dictionary).get("done", false)):
+			start = i
+			break
+	var shown := 0
+	for i in range(start, steps.size()):
+		if shown >= 4:
+			break
+		var step: Dictionary = steps[i]
+		var target := maxi(int(step.get("target", 1)), 1)
+		var progress := clampi(int(step.get("progress", 0)), 0, target)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		var mark := Label.new()
+		mark.text = "✔" if bool(step.get("done", false)) else ("▸" if i == start else "·")
+		mark.add_theme_font_size_override("font_size", 11)
+		mark.add_theme_color_override("font_color", Color(0.831373, 0.694118, 0.380392, 1))
+		row.add_child(mark)
+		var title := Label.new()
+		title.text = str(step.get("title", ""))
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title.add_theme_font_size_override("font_size", 11)
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		row.add_child(title)
+		var counter := Label.new()
+		counter.text = "%d/%d" % [progress, target]
+		counter.add_theme_font_size_override("font_size", 11)
+		counter.add_theme_color_override("font_color", Color(0.996078, 0.929412, 0.760784, 1))
+		row.add_child(counter)
+		_newbie_steps.add_child(row)
+		shown += 1
+
+## 每日目标：服务端下发才显示（04:00 重置），没有数据不编造
+func _update_daily_goals() -> void:
+	var daily: Array = _newbie.get("daily", [])
+	if daily.is_empty():
+		_daily_goals.text = ""
+		_daily_goals.visible = false
+		return
+	var parts := PackedStringArray()
+	for goal_any in daily:
+		var goal: Dictionary = goal_any
+		parts.append("%s %d/%d" % [
+			str(goal.get("title", "")),
+			int(goal.get("progress", 0)),
+			int(goal.get("target", 1)),
+		])
+	_daily_goals.text = "每日（04:00 重置）：" + " · ".join(parts)
+	_daily_goals.visible = true
 
 ## 奖励只展示服务端给的数值（0.4.5 起可能同时有经验与金币）
 func _reward_text(step: Dictionary) -> String:
@@ -418,7 +567,7 @@ func _update_progress_ui() -> void:
 	if info.is_empty():
 		_exp_bar.max_value = 1.0
 		_exp_bar.value = 0.0
-		_exp_label.text = "Lv.%d · 经验 %d" % [level, exp]
+		_exp_label.text = "经验 %d" % exp
 		_update_next_goal()
 		return
 	var base := int(info.get("cumulative_xp", 0))
@@ -426,13 +575,13 @@ func _update_progress_ui() -> void:
 	if to_next == null:
 		_exp_bar.max_value = 1.0
 		_exp_bar.value = 1.0
-		_exp_label.text = "Lv.%d · 已满级" % level
+		_exp_label.text = "满级"
 	else:
 		var need := maxi(int(to_next), 1)
 		var gained := clampi(exp - base, 0, need)
 		_exp_bar.max_value = float(need)
 		_exp_bar.value = float(gained)
-		_exp_label.text = "Lv.%d · %d/%d（还差 %d）" % [level, gained, need, maxi(need - gained, 0)]
+		_exp_label.text = "%d/%d" % [gained, need]
 	_update_next_goal()
 
 ## 下一目标优先显示新手链当前步骤，否则显示升级所需经验
@@ -509,9 +658,10 @@ func _frame_grid() -> void:
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return
 	var portrait := viewport_size.x / viewport_size.y < PORTRAIT_ASPECT
-	var safe_top := 132.0 if portrait else 150.0
-	var safe_bottom := 248.0 if portrait else 96.0
-	var safe_side := 16.0 if portrait else 24.0
+	# 安全区：顶部玩家卡、底部操作栏 + 圆按钮排 + 任务卡，农场永远不压在 UI 下
+	var safe_top := 112.0 if portrait else 118.0
+	var safe_bottom := 446.0 if portrait else 168.0
+	var safe_side := 12.0 if portrait else 20.0
 	var available := Vector2(viewport_size.x - safe_side * 2.0, viewport_size.y - safe_top - safe_bottom)
 	# 底图 1920×1440 可裁切：zoom 至少要能把底图铺满视口（cover），同时保证田板完整可见（fit）
 	var cover_min := maxf(viewport_size.x / 1920.0, viewport_size.y / 1440.0)
@@ -540,6 +690,8 @@ func _frame_grid() -> void:
 
 # ---------------------------------------------------------------- 选中与解锁
 
+## 解锁只保留一种入口：点击锁定地块 → 确认框（等级/价格/还差多少）→ 确认。
+## 底部不再有「解锁下一块」按钮，避免与点击锁定地块重复。
 func _on_plot_selected(_cell: Vector2i) -> void:
 	var plot := _grid.get_plot(_cell)
 	if plot.is_empty():
@@ -566,9 +718,9 @@ func _open_unlock_dialog(plot: Dictionary) -> void:
 	var coins_now := int(_player.get("coins", 0))
 	var blockers := PackedStringArray()
 	if level_now < _unlock_level:
-		blockers.append("等级不足")
+		blockers.append("等级还差 %d 级" % (_unlock_level - level_now))
 	if coins_now < _unlock_coins:
-		blockers.append("金币不足")
+		blockers.append("金币还差 %d" % (_unlock_coins - coins_now))
 	var suffix := "" if blockers.is_empty() else "（%s）" % "，".join(blockers)
 	_unlock_wallet.text = "当前 Lv.%d · 金币 %d%s" % [level_now, coins_now, suffix]
 	_unlock_confirm.disabled = not blockers.is_empty()
@@ -595,38 +747,7 @@ func _on_unlock_confirm_pressed() -> void:
 	await _load_farm("")
 	_toast("地块 #%d 已解锁（花费 %d 金币）" % [index + 1, cost])
 
-## 操作栏「解锁下一块」：条件满足时直接解锁；不足时打开详情弹窗说明门槛
-func _on_unlock_next_pressed() -> void:
-	if _busy:
-		return
-	var info := _grid.next_unlock_info()
-	if info.is_empty():
-		_toast("所有地块都已解锁")
-		return
-	var index := int(info.get("index", 0))
-	var required_level := int(info.get("required_level", 1))
-	var cost := int(info.get("unlock_cost", 0))
-	if int(_player.get("level", 1)) < required_level or int(_player.get("coins", 0)) < cost:
-		_open_unlock_dialog({
-			"index": index,
-			"required_level": required_level,
-			"unlock_cost": cost,
-		})
-		return
-	_set_busy(true)
-	var result: Dictionary = await Net.unlock_plot(index)
-	if not bool(result.get("ok", false)):
-		_set_busy(false)
-		if int(result.get("code", 0)) == 1008:
-			_toast("解锁失败：金币不足，还差 %d 金币" % maxi(cost - int(_player.get("coins", 0)), 0))
-		else:
-			_toast("解锁失败：" + str(result.get("msg", "")))
-		await _load_farm("")
-		return
-	var data: Dictionary = result.get("data", {}) if typeof(result.get("data", {})) == TYPE_DICTIONARY else {}
-	var paid := int(data.get("cost", cost))
-	await _load_farm("")
-	_toast("地块 #%d 已解锁（花费 %d 金币）" % [index + 1, paid])
+## 操作栏「解锁下一块」已删除：解锁唯一入口是点击锁定地块（见 _on_plot_selected）
 
 # ---------------------------------------------------------------- 交互
 
@@ -723,10 +844,6 @@ func _on_back_pressed() -> void:
 ## 播种：按背包实际库存 + 已解锁种子弹选择框，再按选中的 cropId 发请求。
 ## 单选地块直接种；Ctrl/Shift 多选或勾选「种满全部空地」时逐块发请求，
 ## 每块都走 Net.plant → api_client 为每次请求生成独立 Idempotency-Key。
-func _on_menu_pressed() -> void:
-	_menu_panel.visible = not _menu_panel.visible
-
-
 ## 响应式：横屏 / 竖屏两套 UI；只重排容器与面板，不重建场景、不动选中状态
 func _apply_responsive_layout() -> void:
 	var viewport_size := get_viewport_rect().size
@@ -735,20 +852,34 @@ func _apply_responsive_layout() -> void:
 	var portrait := viewport_size.x / viewport_size.y < PORTRAIT_ASPECT
 	_layout_portrait = portrait
 	_layout_applied = true
+	# 竖屏视口更高，前景草带上边缘会露出来；竖屏只保留背景
+	_grid.set_foreground_visible(not portrait)
+	# 竖屏空间窄，任务卡默认折叠成一条；用户可以再展开
+	if portrait and not _newbie_collapsed:
+		_set_newbie_collapsed(true, false)
 
-	# 顶栏：竖屏把次要入口收进「菜单」，只留等级/金币/菜单
-	_menu_button.visible = portrait
-	if not portrait:
-		_menu_panel.visible = false
-	var top_buttons: Array = [%WsLabel, %RefreshBtn, %OrdersBtn, %ShopBtn, %InventoryBtn, %NeighborBtn, _tribe_btn, %LogoutBtn]
-	for node_any in top_buttons:
+	# 入口：横屏在顶部横排，竖屏在右侧竖排（分享/邮件/活动/任务/刷新）
+	var rail_buttons: Array = [_share_button, _mail_button, _event_button, _task_button, %RefreshBtn]
+	for node_any in rail_buttons:
 		var button: Control = node_any
-		var target: Node = _menu_grid if portrait else _top_hbox
+		var target: Node = _rail_v if portrait else _rail_h
 		if button.get_parent() != target:
 			button.reparent(target, false)
+	_rail_h.visible = not portrait
+	_rail_v.visible = portrait
 
-	# 底部操作栏：竖屏 2 列大按钮，选中信息单独一行
-	var bar_buttons: Array = [_more_button, _batch_plant_button, _harvest_all_button, _unlock_next_button, _steal_button, _back_button]
+	# 玩家卡 / 货币胶囊：竖屏收窄，只保留头像、昵称、等级与经验
+	_player_card_layout(portrait)
+
+	# 底部圆按钮：竖屏缩小间距，保证一行放得下且不小于 44px
+	for button_any in _dock_buttons():
+		var button: Button = button_any
+		var size := Vector2(56, 62) if portrait else Vector2(96, 72)
+		button.custom_minimum_size = size
+
+	# 操作栏：竖屏 3 列网格，横屏单行窄条（都只占底部一条，不压田）
+	var bar_buttons: Array = [_more_button, _batch_plant_button, _harvest_all_button,
+		_steal_button, _steal_all_button, _water_button, _pest_button, _back_button]
 	for node_any in bar_buttons:
 		var button: Control = node_any
 		var target: Node = _bar_grid if portrait else _bar_h
@@ -760,27 +891,96 @@ func _apply_responsive_layout() -> void:
 		label_target.move_child(_selection_label, 0)
 	_bar_h.visible = not portrait
 	_bar_p.visible = portrait
+	_bar_grid.columns = 3 if portrait else 2
 	if portrait:
 		_action_bar.anchor_left = 0.0
 		_action_bar.anchor_right = 1.0
 		_action_bar.offset_left = 8.0
 		_action_bar.offset_right = -8.0
-		_action_bar.offset_top = -236.0
-		_action_bar.offset_bottom = -8.0
+		_action_bar.offset_top = -216.0
+		_action_bar.offset_bottom = -96.0
 	else:
 		_action_bar.anchor_left = 0.5
 		_action_bar.anchor_right = 0.5
-		_action_bar.offset_left = -400.0
-		_action_bar.offset_right = 400.0
-		_action_bar.offset_top = -80.0
-		_action_bar.offset_bottom = -8.0
+		_action_bar.offset_left = -440.0
+		_action_bar.offset_right = 440.0
+		_action_bar.offset_top = -150.0
+		_action_bar.offset_bottom = -94.0
 
-	# 面板：竖屏改全屏覆盖，横屏还原浮层
-	for panel in [%OrdersPanel, %InventoryPanel, %SeedShopPanel, %SeedPicker, %UnlockPanel, %NeighborPanel, _tribe_panel, %MenuPanel]:
+	# 面板：一律覆盖式（不浮在田上），竖屏接近全屏
+	for panel in _overlay_panels():
 		_apply_panel_layout(panel, portrait)
 
+	_place_task_card()
+	_place_guide_fab()
 	_frame_grid()
 	_settle_selection_label()
+
+func _player_card_layout(portrait: bool) -> void:
+	if portrait:
+		$HUD/Root/PlayerCard.offset_left = 8.0
+		$HUD/Root/PlayerCard.offset_top = 8.0
+		$HUD/Root/PlayerCard.offset_right = 268.0
+		$HUD/Root/PlayerCard.offset_bottom = 104.0
+		_currency_bar.offset_left = -196.0
+		_currency_bar.offset_top = 10.0
+		_currency_bar.offset_right = -8.0
+		_currency_bar.offset_bottom = 52.0
+	else:
+		$HUD/Root/PlayerCard.offset_left = 14.0
+		$HUD/Root/PlayerCard.offset_top = 12.0
+		$HUD/Root/PlayerCard.offset_right = 320.0
+		$HUD/Root/PlayerCard.offset_bottom = 108.0
+		_currency_bar.offset_left = -340.0
+		_currency_bar.offset_top = 14.0
+		_currency_bar.offset_right = -14.0
+		_currency_bar.offset_bottom = 56.0
+
+## 新手链完成后的悬浮入口：右下角，避开底部圆按钮
+func _place_guide_fab() -> void:
+	_newbie_fab.offset_left = -70.0
+	_newbie_fab.offset_top = -170.0
+	_newbie_fab.offset_right = -16.0
+	_newbie_fab.offset_bottom = -116.0
+
+func _dock_buttons() -> Array:
+	return [%WarehouseBtn, %ShopBtn, %NeighborBtn, %OrdersBtn, _tribe_btn, %LogoutBtn]
+
+func _overlay_panels() -> Array:
+	return [%OrdersPanel, %InventoryPanel, %SeedShopPanel, %SeedPicker,
+		%UnlockPanel, %NeighborPanel, _tribe_panel]
+
+## 任一面板可见时压暗背景并拦截点击穿透
+func _sync_scrim() -> void:
+	var any_visible := false
+	for panel_any in _overlay_panels():
+		var panel: Control = panel_any
+		if panel.visible:
+			any_visible = true
+			break
+	_scrim.visible = any_visible
+
+## 圆形入口按钮：统一圆形底 + 鎏金边，最小 44px 可点
+func _style_round_buttons() -> void:
+	var buttons: Array = [_share_button, _mail_button, _event_button, _task_button, %RefreshBtn]
+	buttons.append_array(_dock_buttons())
+	for button_any in buttons:
+		var button: Button = button_any
+		button.add_theme_stylebox_override("normal", _round_style(Color(0.137, 0.176, 0.109, 0.92), Color(0.76, 0.62, 0.33, 0.9)))
+		button.add_theme_stylebox_override("hover", _round_style(Color(0.196, 0.243, 0.149, 0.96), Color(0.95, 0.83, 0.52, 1)))
+		button.add_theme_stylebox_override("pressed", _round_style(Color(0.09, 0.12, 0.075, 0.98), Color(0.95, 0.83, 0.52, 1)))
+		button.add_theme_font_size_override("font_size", 13)
+		button.add_theme_color_override("font_color", Color(0.988, 0.941, 0.804, 1))
+		button.add_theme_color_override("font_hover_color", Color(1, 1, 1, 1))
+
+func _round_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_color = border
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(40)
+	style.anti_aliasing = true
+	return style
 
 func _apply_panel_layout(panel: Control, portrait: bool) -> void:
 	if not _panel_snapshots.has(panel):
@@ -790,25 +990,14 @@ func _apply_panel_layout(panel: Control, portrait: bool) -> void:
 			"offset_left": panel.offset_left, "offset_top": panel.offset_top,
 			"offset_right": panel.offset_right, "offset_bottom": panel.offset_bottom,
 		}
-	var snap: Dictionary = _panel_snapshots[panel]
-	if portrait:
-		panel.anchor_left = 0.0
-		panel.anchor_top = 0.0
-		panel.anchor_right = 1.0
-		panel.anchor_bottom = 1.0
-		panel.offset_left = 6.0
-		panel.offset_top = 6.0
-		panel.offset_right = -6.0
-		panel.offset_bottom = -6.0
-	else:
-		panel.anchor_left = float(snap["anchor_left"])
-		panel.anchor_top = float(snap["anchor_top"])
-		panel.anchor_right = float(snap["anchor_right"])
-		panel.anchor_bottom = float(snap["anchor_bottom"])
-		panel.offset_left = float(snap["offset_left"])
-		panel.offset_top = float(snap["offset_top"])
-		panel.offset_right = float(snap["offset_right"])
-		panel.offset_bottom = float(snap["offset_bottom"])
+	panel.anchor_left = 0.0
+	panel.anchor_top = 0.0
+	panel.anchor_right = 1.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = 4.0
+	panel.offset_top = 4.0
+	panel.offset_right = -4.0
+	panel.offset_bottom = -4.0
 
 ## 布局切换后刷新一次选中信息（不改变选中状态）
 func _settle_selection_label() -> void:
@@ -1051,6 +1240,131 @@ func _ripe_plots() -> Array:
 			targets.append(plot)
 	return targets
 
+## 选中地块的事件文案：类型 + 剩余处理窗口
+func _plot_event_text(plot: Dictionary) -> String:
+	var kind := _grid.plot_event(plot)
+	if kind == "":
+		return ""
+	var name := "需浇水" if kind == "water" else "需除虫"
+	var expires_at := int(plot.get("event_expires_at", 0))
+	if expires_at <= 0:
+		return " · " + name
+	var left := maxi(int(ceil((expires_at - Net.server_now_ms()) / 1000.0)), 0)
+	return " · %s（剩 %02d:%02d）" % [name, left / 60, left % 60]
+
+## 可偷地块：成熟、未被偷、服务端标记 stealable
+func _stealable_plots() -> Array:
+	var targets: Array = []
+	for plot_any in _farm.get("plots", []):
+		if typeof(plot_any) != TYPE_DICTIONARY:
+			continue
+		var plot: Dictionary = plot_any
+		if not bool(plot.get("unlocked", true)):
+			continue
+		if _plot_state(plot) != "ripe":
+			continue
+		if not bool(plot.get("stealable", false)) or bool(plot.get("already_stolen", false)):
+			continue
+		targets.append(plot)
+	targets.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("index", 0)) < int(b.get("index", 0))
+	)
+	return targets
+
+## 一键偷菜上限：min(剩余次数, 3−该农场今日已被偷, 可偷地块)；服务端未给配额时按 3 兜底
+func _steal_cap(available: int) -> int:
+	var quota: Dictionary = _farm.get("steal", {}) if typeof(_farm.get("steal", {})) == TYPE_DICTIONARY else {}
+	var remaining := int(quota.get("remaining", -1))
+	var today := int(quota.get("today_count", 0))
+	var limit := maxi(int(quota.get("limit", 3)), 1)
+	var daily := maxi(int(quota.get("daily_limit", 3)), 1)
+	var allowed := mini(limit, daily - today)
+	if remaining >= 0:
+		allowed = mini(allowed, remaining)
+	return clampi(mini(allowed, available), 0, 3)
+
+## 一键偷菜：按 plotIndex 升序逐块请求（每块独立 Idempotency-Key），结束给汇总
+func _on_steal_all_pressed() -> void:
+	if _busy:
+		return
+	var targets := _stealable_plots()
+	var cap := _steal_cap(targets.size())
+	if cap <= 0:
+		_toast("这家的偷菜次数已用完或没有可偷地块")
+		return
+	targets = targets.slice(0, cap)
+	_set_busy(true)
+	_steal_got = 0
+	_steal_blocked = 0
+	_steal_fail = 0
+	var first_error := ""
+	var cooldown := _steal_cooldown_seconds()
+	for plot_any in targets:
+		var plot: Dictionary = plot_any
+		var index := int(plot.get("index", 0))
+		var result: Dictionary = await Net.steal(_neighbor_id, index)
+		# 冷却中（1007）：按 /catalog 的冷却秒数等一次再重试，仍失败则记为失败项
+		if not bool(result.get("ok", false)) and int(result.get("code", 0)) == 1007 and cooldown > 0:
+			await get_tree().create_timer(cooldown).timeout
+			result = await Net.steal(_neighbor_id, index)
+		var data: Dictionary = result.get("data", {}) if typeof(result.get("data", {})) == TYPE_DICTIONARY else {}
+		if bool(result.get("ok", false)) and bool(data.get("blocked", false)):
+			_steal_blocked += 1
+		elif bool(result.get("ok", false)):
+			_steal_got += _gained_qty(data)
+		else:
+			_steal_fail += 1
+			if first_error == "":
+				first_error = str(result.get("msg", ""))
+	await _load_farm(_neighbor_id)
+	_set_busy(false)
+	var text := "一键偷菜：偷到 %d 份" % _steal_got
+	if _steal_blocked > 0:
+		text += "，被守夜拦截 %d 次" % _steal_blocked
+	if _steal_fail > 0:
+		text += "，失败 %d 块（%s）" % [_steal_fail, first_error]
+	_toast(text)
+
+func _gained_qty(data: Dictionary) -> int:
+	var total := 0
+	var gained: Variant = data.get("gained", [])
+	if typeof(gained) == TYPE_ARRAY:
+		for item_any in gained:
+			if typeof(item_any) == TYPE_DICTIONARY:
+				total += int(item_any.get("qty", 0))
+	if total == 0:
+		var steal: Variant = data.get("steal", {})
+		if typeof(steal) == TYPE_DICTIONARY:
+			total += int((steal as Dictionary).get("qty", 0))
+	return total
+
+func _steal_cooldown_seconds() -> float:
+	var catalog_rules: Dictionary = _catalog_rules if typeof(_catalog_rules) == TYPE_DICTIONARY else {}
+	return clampf(float(catalog_rules.get("steal_cooldown_seconds", 5)), 0.0, 8.0)
+
+## 一键浇水 / 除虫：只在目标有需求时显示；一次处理全部待处理地块（服务端接口待上线时提示）
+func _on_aid_all_pressed(kind: String) -> void:
+	if _busy:
+		return
+	var cells := _grid.event_cells(kind)
+	if cells.is_empty():
+		_toast("没有需要处理的地块")
+		return
+	var indexes: Array = []
+	for cell_any in cells:
+		var cell: Vector2i = cell_any
+		indexes.append(_grid.plot_index_for(cell) - 1)
+	var action_name := "浇水" if kind == "water" else "除虫"
+	_set_busy(true)
+	var result: Dictionary = await Net.aid_plots(_neighbor_id, kind, indexes)
+	if not bool(result.get("ok", false)):
+		_set_busy(false)
+		_toast("一键%s失败：%s" % [action_name, str(result.get("msg", "服务端接口待上线"))])
+		return
+	await _load_farm(_neighbor_id)
+	_set_busy(false)
+	_toast("一键%s完成：处理 %d 块" % [action_name, indexes.size()])
+
 func _on_steal_pressed() -> void:
 	var plot := _selected_plot()
 	if plot.is_empty() or _plot_state(plot) != "ripe":
@@ -1156,12 +1470,18 @@ func _apply_player_labels() -> void:
 		str(_player.get("name", "农夫")),
 		int(_player.get("level", 1)),
 	]
-	_gold_label.text = "金币 %s · 地块 %d/%d" % [
-		Protocol.group_digits(int(_player.get("coins", 0))),
+	_avatar_label.text = _avatar_text(str(_player.get("name", "农夫")))
+	_gold_label.text = Protocol.group_digits(int(_player.get("coins", 0)))
+	_plot_label.text = "地块 %d/%d" % [
 		int(_farm.get("plot_count", _player.get("plot_count", 0))),
 		Protocol.PLOT_COUNT,
 	]
 	_update_progress_ui()
+
+## 头像占位：昵称首字（美术头像切图到位后替换 AvatarFrame 贴图）
+func _avatar_text(name_text: String) -> String:
+	var trimmed := name_text.strip_edges()
+	return trimmed.substr(0, 1) if trimmed != "" else "农"
 
 # ---------------------------------------------------------------- UI 状态
 
@@ -1204,7 +1524,13 @@ func _update_action_bar() -> void:
 			stage_text = "已成熟"
 		else:
 			stage_text = "生长中 · 剩 %d 秒" % _remain_seconds(plot)
-		_selection_label.text = "地块 #%d · %s · %s" % [index + 1, crop_name, stage_text]
+		var event_text := _plot_event_text(plot)
+		_selection_label.text = "地块 #%d · %s · %s%s" % [index + 1, crop_name, stage_text, event_text]
+
+	var steal_targets := _stealable_plots()
+	var steal_cap := _steal_cap(steal_targets.size())
+	var water_cells := _grid.event_cells("water")
+	var pest_cells := _grid.event_cells("pest")
 
 	_more_button.visible = not in_neighbor
 	if in_neighbor:
@@ -1213,9 +1539,16 @@ func _update_action_bar() -> void:
 	_batch_plant_button.visible = not in_neighbor
 	_harvest_button.visible = not in_neighbor
 	_harvest_all_button.visible = not in_neighbor
-	_unlock_next_button.visible = not in_neighbor
 	_steal_button.visible = in_neighbor
 	_back_button.visible = in_neighbor
+	# 一键偷菜：只有存在可偷成熟地块且剩余次数 ≥1 才显示（不是置灰）
+	_steal_all_button.visible = in_neighbor and steal_cap > 0
+	_steal_all_button.text = "一键偷菜（最多 %d 块）" % steal_cap
+	# 一键浇水/除虫：目标农场有需求才显示，无需求直接隐藏
+	_water_button.visible = in_neighbor and not water_cells.is_empty()
+	_water_button.text = "一键浇水（%d）" % water_cells.size()
+	_pest_button.visible = in_neighbor and not pest_cells.is_empty()
+	_pest_button.text = "一键除虫（%d）" % pest_cells.size()
 
 	var plantable: bool = has_plot and not locked and state == "empty"
 	var harvestable: bool = has_plot and not locked and state == "ripe"
@@ -1225,26 +1558,19 @@ func _update_action_bar() -> void:
 	_batch_plant_button.disabled = _busy or empty_total <= 0
 	_harvest_button.disabled = _busy or not harvestable
 	_harvest_all_button.disabled = _busy or ripe_total <= 0
-	_unlock_next_button.disabled = _busy or next_info.is_empty()
 	_steal_button.disabled = _busy or not stealable
-	if not next_info.is_empty():
-		_unlock_next_button.tooltip_text = "地块 #%d · Lv.%d · %d 金币" % [
-			int(next_info.get("index", 0)) + 1,
-			int(next_info.get("required_level", 1)),
-			int(next_info.get("unlock_cost", 0)),
-		]
-	else:
-		_unlock_next_button.tooltip_text = "所有地块都已解锁"
+	_steal_all_button.disabled = _busy or steal_cap <= 0
+	_water_button.disabled = _busy
+	_pest_button.disabled = _busy
 
 	if in_neighbor:
-		_hint_label.text = "偷菜模式：%s · 仅成熟的未偷地块可偷" % _neighbor_name
+		_hint_label.text = "串门：点成熟地块直接偷，或用「一键偷菜」；浇水/除虫只处理有需求的地块"
 	elif locked:
 		_hint_label.text = "锁定地块：点击可查看解锁条件并购买"
 	elif selected_count > 1:
 		_hint_label.text = "已多选 %d 块：点「批量播种」或「一键收获」逐块执行" % selected_count
 	elif not next_info.is_empty():
-		_hint_label.text = "下一块可解锁：地块 #%d · Lv.%d · %d 金币；Ctrl+点击可多选" % [
-			int(next_info.get("index", 0)) + 1,
+		_hint_label.text = "下一块可解锁：点击该地块（Lv.%d · %d 金币）；Ctrl+点击可多选" % [
 			int(next_info.get("required_level", 1)),
 			int(next_info.get("unlock_cost", 0)),
 		]

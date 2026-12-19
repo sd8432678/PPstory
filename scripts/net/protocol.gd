@@ -105,7 +105,25 @@ static func plot(raw: Dictionary) -> Dictionary:
 		# 真实服务端字段：required_level / unlock_cost（旧名仅作 fallback）
 		"required_level": int(raw.get("required_level", raw.get("unlock_level", 1))),
 		"unlock_cost": int(raw.get("unlock_cost", raw.get("unlock_coins", 0))),
+		# 生长事件（策划 0.6.0）：服务端判定，客户端只展示与操作。
+		# 事件类型 water/pest；event_expires_at 为处理窗口截止（服务端毫秒）
+		"needs_water": bool(raw.get("needs_water", false)),
+		"needs_pest": bool(raw.get("needs_pest", false)),
+		"event_type": _event_type(raw),
+		"event_expires_at": int(raw.get("event_expires_at", raw.get("treat_before", 0))),
+		"event_window_seconds": int(raw.get("event_window_seconds", 0)),
 	}
+
+## 事件类型：优先 event_type，其次按 needs_* 推导；都没有返回空串
+static func _event_type(raw: Dictionary) -> String:
+	var kind := str(raw.get("event_type", raw.get("event", "")))
+	if kind != "":
+		return kind
+	if bool(raw.get("needs_water", false)):
+		return "water"
+	if bool(raw.get("needs_pest", false)):
+		return "pest"
+	return ""
 
 ## 农场视图：补齐 24 格，避免服务端只回部分地块时客户端缺格
 static func farm(data: Dictionary) -> Dictionary:
@@ -133,6 +151,11 @@ static func farm(data: Dictionary) -> Dictionary:
 			"required_level": 1,
 			"unlock_cost": 0,
 			"unlocked_explicit": false,
+			"needs_water": false,
+			"needs_pest": false,
+			"event_type": "",
+			"event_expires_at": 0,
+			"event_window_seconds": 0,
 		}
 	var raw_plots: Variant = data.get("plots", [])
 	if typeof(raw_plots) == TYPE_ARRAY:
@@ -164,6 +187,8 @@ static func farm(data: Dictionary) -> Dictionary:
 		"plots": plots,
 		"inventory": data.get("inventory", []),
 		"guard": guard(data.get("guard", {})),
+		# 串门配额：服务端未上线时缺省 -1 表示「未知」，客户端按上限兜底
+		"steal": steal_quota(data.get("steal", data)),
 		"server_time": int(data.get("server_time", 0)),
 	}
 
@@ -177,6 +202,44 @@ static func guard(raw_any: Variant) -> Dictionary:
 		"duration_seconds": int(raw.get("duration_seconds", 7200)),
 		"steal_block_chance": float(raw.get("steal_block_chance", 0.5)),
 	}
+
+## 串门次数配额（策划 0.6.0 C/D）：服务端字段未上线时 remaining=-1 表示未知，客户端按上限兜底。
+## 兼容嵌套 {"steal":{...}} 与农场顶层的扁平字段。
+static func steal_quota(raw_any: Variant) -> Dictionary:
+	var raw: Dictionary = raw_any if typeof(raw_any) == TYPE_DICTIONARY else {}
+	var nested: Variant = raw.get("steal", {})
+	var box: Dictionary = nested if typeof(nested) == TYPE_DICTIONARY else raw
+	return {
+		"remaining": int(box.get("remaining", box.get("remaining_times", box.get("steal_remaining", -1)))),
+		"today_count": int(box.get("today_count", box.get("today_stolen", box.get("steal_today_count", 0)))),
+		"limit": maxi(int(box.get("limit", box.get("steal_per_visit", 3))), 1),
+		"daily_limit": maxi(int(box.get("daily_limit", box.get("steal_daily_limit", 3))), 1),
+	}
+
+## 每日目标（策划 0.6.0）：04:00 重置；缺字段时返回空数组，UI 不显示
+static func daily_goals(raw_any: Variant) -> Array:
+	var raw: Dictionary = raw_any if typeof(raw_any) == TYPE_DICTIONARY else {}
+	var defaults := [
+		{"key": "harvest", "title": "收获 12 个作物", "target": 12},
+		{"key": "order", "title": "完成 2 个订单", "target": 2},
+		{"key": "social", "title": "社交 1 次", "target": 1},
+	]
+	var out: Array = []
+	for entry_any in defaults:
+		var entry: Dictionary = entry_any
+		var key := str(entry["key"])
+		var item: Variant = raw.get(key, {})
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var box: Dictionary = item
+		out.append({
+			"key": key,
+			"title": str(box.get("title", entry["title"])),
+			"progress": int(box.get("progress", 0)),
+			"target": maxi(int(box.get("target", entry["target"])), 1),
+			"done": bool(box.get("done", false)),
+		})
+	return out
 
 ## 订单条目（需求 / 奖励物品）：{item_id, name, qty}
 static func order_items(raw_any: Variant) -> Array:
@@ -326,6 +389,9 @@ static func newbie(data: Dictionary) -> Dictionary:
 		"total_coins": int(data.get("total_coins", 0)),
 		"steps": steps,
 		"current": current,
+		# 每日目标与完成时间：完成时间用于「收起后 30 天消失」的本地判定
+		"daily": daily_goals(data.get("daily", {})),
+		"done_at": int(data.get("done_at", data.get("completed_at", 0))),
 	}
 
 ## 邻居列表（/players，临时实现）：[{id, name, level, plot_count}]
@@ -379,4 +445,5 @@ static func catalog(data: Dictionary) -> Dictionary:
 			var crop: Dictionary = crop_any
 			sell_prices[str(crop.get("id", ""))] = int(crop.get("sell_price", 0))
 	levels.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("level", 0)) < int(b.get("level", 0)))
-	return {"levels": levels, "items": items, "sell_prices": sell_prices}
+	var rules: Dictionary = data.get("rules", {}) if typeof(data.get("rules", {})) == TYPE_DICTIONARY else {}
+	return {"levels": levels, "items": items, "sell_prices": sell_prices, "rules": rules}

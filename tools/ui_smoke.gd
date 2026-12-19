@@ -120,7 +120,7 @@ func _run() -> void:
 	shop_panel.visible = false
 
 	# 5) 背包（12 格）
-	_scene.get_node("%InventoryBtn").pressed.emit()
+	_scene.get_node("%WarehouseBtn").pressed.emit()
 	var inv_panel: Control = _scene.get_node("%InventoryPanel")
 	var slots: Control = inv_panel.get_node("%SlotLayer")
 	var inv_ok := await _wait_until(func() -> bool: return slots.get_child_count() > 0)

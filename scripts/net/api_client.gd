@@ -124,6 +124,14 @@ func steal(account_id: String, plot_index: int) -> Dictionary:
 		"plot_index": plot_index,
 	})
 
+## 串门帮助（策划 0.6.0 D）：一次处理全部待处理地块，action = water / pest。
+## 服务端接口未上线前会返回业务错误，客户端据此提示，不阻塞其余功能。
+func aid_plots(account_id: String, action: String, plot_indexes: Array) -> Dictionary:
+	return await _request(HTTPClient.METHOD_POST, "/api/v1/farms/" + account_id.uri_encode() + "/aid", {
+		"action": action,
+		"plot_indexes": plot_indexes,
+	})
+
 func fetch_catalog() -> Dictionary:
 	return await _request(HTTPClient.METHOD_GET, PATH_CATALOG)
 
