@@ -322,6 +322,8 @@ func _apply_farm(farm: Dictionary) -> void:
 		_plot_label.text = "邻居农场"
 	_grid.show_unlock_signs = _mode == Mode.MY_FARM
 	_grid.render_farm(farm)
+	# 田 bbox 渲染后才有效：此时再取景一次（超宽屏 cover zoom 依赖它）
+	_frame_grid()
 	_update_progress_ui()
 	_update_action_bar()
 	_update_farm_buffs()
