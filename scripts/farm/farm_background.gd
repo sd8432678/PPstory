@@ -1,47 +1,58 @@
-extends CanvasLayer
-## 农场背景占位层：草地底色 + 草地纹理平铺，避免地块浮在黑底上。
-## 正式背景图到位后：把图放到 res://assets/art/backgrounds/farm_background.png
-## （或调用 set_art_background(path)），会自动覆盖占位层，其它代码无需改动。
+class_name FarmBackground
+extends Node2D
+## 世界层背景（不再用 CanvasLayer）：随相机一同缩放，保证田板与底图永远对齐。
+## - Art：美术 B 版底图，按设计尺寸 1280×720 放在世界原点，不拉伸；
+## - Backdrop：超大面积纯色草地垫底，视口比设计尺寸大时不会露黑边（背景按 cover 语义向外延伸）。
 
-## 美术 B 版底图（1280×720，已按 B 相机重投影；文件不存在时保持占位草地）
 const ART_BACKGROUND_PATH := "res://assets/art/farm_rect/bg/farm_bg_B.png"
 const DEFAULT_BASE_COLOR := Color(0.267, 0.404, 0.239, 1.0)
+## 垫底草地的世界范围：设计尺寸四周各留 2400px 余量
+const BACKDROP_MARGIN := 2400.0
+const ART_SIZE := Vector2(1280, 720)
 
 @export var base_color: Color = DEFAULT_BASE_COLOR
-@export var pattern_texture: Texture2D
-@export var pattern_alpha: float = 0.20
 
-@onready var _ground: ColorRect = $Ground
-@onready var _pattern: TextureRect = $GrassPattern
-@onready var _art: TextureRect = $ArtBackground
+@onready var _backdrop: Sprite2D = $Backdrop
+@onready var _art: Sprite2D = $Art
 
 func _ready() -> void:
-	_ground.color = base_color
-	_pattern.visible = pattern_texture != null
-	if pattern_texture != null:
-		_pattern.texture = pattern_texture
-		_pattern.modulate = Color(1, 1, 1, pattern_alpha)
-	else:
-		_pattern.visible = false
+	_ensure_backdrop_texture()
+	_backdrop.position = -Vector2(BACKDROP_MARGIN, BACKDROP_MARGIN)
+	_backdrop.scale = Vector2(ART_SIZE.x + BACKDROP_MARGIN * 2.0, ART_SIZE.y + BACKDROP_MARGIN * 2.0)
+	_backdrop.modulate = base_color
 	if ResourceLoader.exists(ART_BACKGROUND_PATH):
 		set_art_background(ART_BACKGROUND_PATH)
 	else:
 		_art.visible = false
 
-## 接口：美术背景图接入（路径不存在返回 false，继续用占位底色）
+func _ensure_backdrop_texture() -> void:
+	if _backdrop.texture != null:
+		return
+	var image := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+	image.fill(Color.WHITE)
+	_backdrop.texture = ImageTexture.create_from_image(image)
+
+## 接美术图：传绝对/相对 res:// 路径；返回是否接上
 func set_art_background(path: String) -> bool:
-	if path == "" or not ResourceLoader.exists(path):
+	if not ResourceLoader.exists(path):
+		_art.visible = false
 		return false
-	var texture := load(path) as Texture2D
+	var texture: Texture2D = load(path)
 	if texture == null:
+		_art.visible = false
 		return false
 	_art.texture = texture
+	_art.centered = false
+	_art.position = Vector2.ZERO
+	_art.scale = ART_SIZE / Vector2(texture.get_width(), texture.get_height())
 	_art.visible = true
 	return true
 
 func set_base_color(color: Color) -> void:
 	base_color = color
-	_ground.color = color
+	if _backdrop != null:
+		_backdrop.modulate = color
 
 func use_placeholder() -> void:
-	_art.visible = false
+	if _art != null:
+		_art.visible = false

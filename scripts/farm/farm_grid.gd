@@ -357,12 +357,13 @@ func _add_fg_strip(strip: Dictionary) -> void:
 
 ## 唯一的 cell → plotIndex（1 基）映射：1–6 为最远一排，自上而下递增
 func plot_index_for(cell: Vector2i) -> int:
-	return (rows - 1 - cell.y) * columns + cell.x + 1
+	# 网格 row 0 = 最远一排 = plotIndex 1–6，因此直接按行优先展开
+	return cell.y * columns + cell.x + 1
 
 ## plotIndex（1 基）→ cell，点击、文案、高亮全走这一对函数，禁止各处各算
 func cell_for_plot(index_1based: int) -> Vector2i:
 	var zero := maxi(index_1based - 1, 0)
-	return Vector2i(zero % columns, rows - 1 - zero / columns)
+	return Vector2i(zero % columns, zero / columns)
 
 # ---------------------------------------------------------------- 查询
 

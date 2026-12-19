@@ -13,6 +13,9 @@ const NEWBIE_PANEL_WIDTH := 264.0
 const NEWBIE_PANEL_HEIGHT := 356.0
 const NEWBIE_COLLAPSED_HEIGHT := 44.0
 const UI_PREFS_PATH := "user://farm_ui.cfg"
+## 响应式：世界固定 1280×720，宽高比 < 1.2 切竖屏布局；相机只调 zoom/中心，不做整体拉伸
+const DESIGN_SIZE := Vector2(1280, 720)
+const PORTRAIT_ASPECT := 1.2
 
 enum Mode { MY_FARM, NEIGHBOR }
 
@@ -62,6 +65,16 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _unlock_info: Label = %UnlockInfo
 @onready var _unlock_wallet: Label = %UnlockWallet
 @onready var _unlock_confirm: Button = %UnlockConfirmBtn
+@onready var _hud_root: Control = $HUD/Root
+@onready var _top_bar: Control = $HUD/Root/TopBar
+@onready var _top_hbox: HBoxContainer = $HUD/Root/TopBar/Margin/HBox
+@onready var _menu_button: Button = %MenuBtn
+@onready var _menu_panel: Control = %MenuPanel
+@onready var _menu_grid: GridContainer = %MenuGrid
+@onready var _action_bar: Control = $HUD/Root/ActionBar
+@onready var _bar_h: HBoxContainer = %BarH
+@onready var _bar_p: VBoxContainer = %BarP
+@onready var _bar_grid: GridContainer = %BarGrid
 @onready var _tribe_btn: Button = %TribeBtn
 @onready var _tribe_dot: Label = %TribeDot
 @onready var _tribe_panel: Control = %TribePanel
@@ -97,6 +110,9 @@ var _barn_place_pending: bool = false
 var _order_watch_busy: bool = false
 var _expiring_notified: Dictionary = {}  # 已提示过的订单 id
 var _aid_records_busy: bool = false       # C6 被帮助记录请求中
+var _layout_portrait := false
+var _layout_applied := false
+var _panel_snapshots: Dictionary = {}     # 面板原始锚点/偏移，切回横屏时还原
 var _harvest_pending: int = 0             # 一键收获并发计数
 var _harvest_ok: int = 0
 var _harvest_fail: int = 0
@@ -133,6 +149,9 @@ func _ready() -> void:
 	_newbie_expand_button.pressed.connect(_set_newbie_collapsed.bind(false))
 	_load_ui_prefs()
 	_set_newbie_collapsed(_newbie_collapsed, false)
+	_menu_button.pressed.connect(_on_menu_pressed)
+	get_viewport().size_changed.connect(_apply_responsive_layout)
+	_apply_responsive_layout()
 	_more_button.pressed.connect(_on_more_pressed)
 	_plant_button.pressed.connect(_on_plant_pressed)
 	_batch_plant_button.pressed.connect(_on_batch_plant_pressed)
@@ -481,18 +500,39 @@ func _watch_order_expiry(delta: float) -> void:
 		_toast("有 %d 个订单不足 3 小时，记得尽早交付" % fresh.size())
 
 func _frame_grid() -> void:
-	# 单点透视布局按 1280×720 屏幕坐标标定（美术 B 版四角），相机固定 0°、1:1，
-	# 并让世界原点对齐屏幕左上角：网格、作物、点击共用同一套屏幕坐标，
-	# 自己农场与邻居农场天然同比例，切换不改任何相机参数。
+	# 世界固定 1280×720（田板/砖/作物锚点都是这套坐标），相机只调 zoom 与中心点。
+	# 相机放在设计画布中心，zoom=1 时 1280×720 的设计画布正好居中；视口更大时四周多露背景。
 	var viewport_size := get_viewport_rect().size
-	var camera_key := "fixed|%s" % viewport_size
-	if camera_key == _camera_key:
+	if viewport_size.y <= 0.0:
 		return
-	_camera_key = camera_key
-	_camera.zoom = Vector2.ONE
+	var rect := _grid.content_rect()
+	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
+		return
+	var portrait := viewport_size.x / viewport_size.y < PORTRAIT_ASPECT
+	var safe_top := 132.0 if portrait else 150.0
+	var safe_bottom := 248.0 if portrait else 96.0
+	var safe_side := 16.0 if portrait else 24.0
+	var available := Vector2(viewport_size.x - safe_side * 2.0, viewport_size.y - safe_top - safe_bottom)
+	var zoom := clampf(minf(1.0, minf(available.x / rect.size.x, available.y / rect.size.y)), 0.25, 1.0)
+	var key := "v3|%s|%.3f|%s" % [viewport_size, zoom, rect.size]
+	if key == _camera_key:
+		return
+	_camera_key = key
+	_camera.zoom = Vector2.ONE * zoom
 	_camera.rotation = 0.0
-	_camera.position = viewport_size * 0.5
-	# 相机变换要下一帧才生效，谷仓在 _process 里补摆一次（屏幕坐标定位）
+	_camera.position = DESIGN_SIZE * 0.5
+	# 田板若因安全区越界，按差值把相机推到刚好可见
+	var screen_center := viewport_size * 0.5 + (rect.get_center() - DESIGN_SIZE * 0.5) * zoom
+	var half := rect.size * zoom * 0.5
+	var lo := Vector2(safe_side, safe_top) + half
+	var hi := Vector2(viewport_size.x - safe_side, viewport_size.y - safe_bottom) - half
+	var clamped := screen_center
+	if lo.x <= hi.x:
+		clamped.x = clampf(screen_center.x, lo.x, hi.x)
+	if lo.y <= hi.y:
+		clamped.y = clampf(screen_center.y, lo.y, hi.y)
+	_camera.position += (screen_center - clamped) / zoom
+	# 相机变换要下一帧生效，谷仓在 _process 里补摆一次（屏幕坐标定位）
 	_barn_place_pending = true
 
 # ---------------------------------------------------------------- 选中与解锁
@@ -680,6 +720,98 @@ func _on_back_pressed() -> void:
 ## 播种：按背包实际库存 + 已解锁种子弹选择框，再按选中的 cropId 发请求。
 ## 单选地块直接种；Ctrl/Shift 多选或勾选「种满全部空地」时逐块发请求，
 ## 每块都走 Net.plant → api_client 为每次请求生成独立 Idempotency-Key。
+func _on_menu_pressed() -> void:
+	_menu_panel.visible = not _menu_panel.visible
+
+
+## 响应式：横屏 / 竖屏两套 UI；只重排容器与面板，不重建场景、不动选中状态
+func _apply_responsive_layout() -> void:
+	var viewport_size := get_viewport_rect().size
+	if viewport_size.y <= 0.0:
+		return
+	var portrait := viewport_size.x / viewport_size.y < PORTRAIT_ASPECT
+	_layout_portrait = portrait
+	_layout_applied = true
+
+	# 顶栏：竖屏把次要入口收进「菜单」，只留等级/金币/菜单
+	_menu_button.visible = portrait
+	if not portrait:
+		_menu_panel.visible = false
+	var top_buttons: Array = [%WsLabel, %RefreshBtn, %OrdersBtn, %ShopBtn, %InventoryBtn, %NeighborBtn, _tribe_btn, %LogoutBtn]
+	for node_any in top_buttons:
+		var button: Control = node_any
+		var target: Node = _menu_grid if portrait else _top_hbox
+		if button.get_parent() != target:
+			button.reparent(target, false)
+
+	# 底部操作栏：竖屏 2 列大按钮，选中信息单独一行
+	var bar_buttons: Array = [_more_button, _batch_plant_button, _harvest_all_button, _unlock_next_button, _steal_button, _back_button]
+	for node_any in bar_buttons:
+		var button: Control = node_any
+		var target: Node = _bar_grid if portrait else _bar_h
+		if button.get_parent() != target:
+			button.reparent(target, false)
+	var label_target: Node = _bar_p if portrait else _bar_h
+	if _selection_label.get_parent() != label_target:
+		_selection_label.reparent(label_target, false)
+		label_target.move_child(_selection_label, 0)
+	_bar_h.visible = not portrait
+	_bar_p.visible = portrait
+	if portrait:
+		_action_bar.anchor_left = 0.0
+		_action_bar.anchor_right = 1.0
+		_action_bar.offset_left = 8.0
+		_action_bar.offset_right = -8.0
+		_action_bar.offset_top = -236.0
+		_action_bar.offset_bottom = -8.0
+	else:
+		_action_bar.anchor_left = 0.5
+		_action_bar.anchor_right = 0.5
+		_action_bar.offset_left = -400.0
+		_action_bar.offset_right = 400.0
+		_action_bar.offset_top = -80.0
+		_action_bar.offset_bottom = -8.0
+
+	# 面板：竖屏改全屏覆盖，横屏还原浮层
+	for panel in [%OrdersPanel, %InventoryPanel, %SeedShopPanel, %SeedPicker, %UnlockPanel, %NeighborPanel, _tribe_panel, %MenuPanel]:
+		_apply_panel_layout(panel, portrait)
+
+	_frame_grid()
+	_settle_selection_label()
+
+func _apply_panel_layout(panel: Control, portrait: bool) -> void:
+	if not _panel_snapshots.has(panel):
+		_panel_snapshots[panel] = {
+			"anchor_left": panel.anchor_left, "anchor_top": panel.anchor_top,
+			"anchor_right": panel.anchor_right, "anchor_bottom": panel.anchor_bottom,
+			"offset_left": panel.offset_left, "offset_top": panel.offset_top,
+			"offset_right": panel.offset_right, "offset_bottom": panel.offset_bottom,
+		}
+	var snap: Dictionary = _panel_snapshots[panel]
+	if portrait:
+		panel.anchor_left = 0.0
+		panel.anchor_top = 0.0
+		panel.anchor_right = 1.0
+		panel.anchor_bottom = 1.0
+		panel.offset_left = 6.0
+		panel.offset_top = 6.0
+		panel.offset_right = -6.0
+		panel.offset_bottom = -6.0
+	else:
+		panel.anchor_left = float(snap["anchor_left"])
+		panel.anchor_top = float(snap["anchor_top"])
+		panel.anchor_right = float(snap["anchor_right"])
+		panel.anchor_bottom = float(snap["anchor_bottom"])
+		panel.offset_left = float(snap["offset_left"])
+		panel.offset_top = float(snap["offset_top"])
+		panel.offset_right = float(snap["offset_right"])
+		panel.offset_bottom = float(snap["offset_bottom"])
+
+## 布局切换后刷新一次选中信息（不改变选中状态）
+func _settle_selection_label() -> void:
+	_update_action_bar()
+
+
 func _on_more_pressed() -> void:
 	_more_panel.visible = not _more_panel.visible
 
