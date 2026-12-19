@@ -34,3 +34,6 @@ __pycache__/
 .pytest_cache/
 # 全局 gitignore 忽略 *.log，这里显式保留测试执行证据
 !tests/api/reports/*.log
+
+# 阶段3 冒烟输出（截图/日志，不入库）
+tools/out-stage3/

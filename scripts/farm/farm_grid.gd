@@ -184,12 +184,17 @@ func _load_manifest() -> void:
 		var place: Array = tile.get("place_pos_1x", tile.get("place_anchor_1x", [0, 0]))
 		var size: Array = tile.get("place_size_1x", [128, 128])
 		var crop: Array = tile.get("crop_anchor_1x", [0, 0])
+		var quad := PackedVector2Array()
+		for point_any in tile.get("quad", []):
+			if typeof(point_any) == TYPE_ARRAY and (point_any as Array).size() >= 2:
+				quad.append(Vector2(float(point_any[0]), float(point_any[1])))
 		_tile_info[cell] = {
 			"pos": Vector2(float(place[0]), float(place[1])),
 			"size": Vector2(float(size[0]), float(size[1])),
 			"crop_anchor": Vector2(float(crop[0]), float(crop[1])),
 			"crop_scale": float(tile.get("crop_scale", 1.0)),
 			"sprite": str(tile.get("sprite", "")),
+			"quad": quad,
 		}
 
 ## 田四角：persp2 manifest 用 near_left/near_right/far_left/far_right，同时兼容旧键
@@ -1011,6 +1016,23 @@ func _stage_of(plot: Dictionary) -> int:
 		return clampi(int(ceilf(progress * CROP_STAGE_COUNT)), 1, CROP_STAGE_COUNT)
 	return 2
 
+## 点命中：manifest 逐砖四角 point-in-polygon；无 quad 时退回单应逆变换。
+## 返回 (-1,-1) 表示点在田外。
+func cell_at_point(point: Vector2) -> Vector2i:
+	for cell_any in _tile_info.keys():
+		var cell: Vector2i = cell_any
+		var quad: PackedVector2Array = _tile_info[cell].get("quad", PackedVector2Array())
+		if quad.size() >= 3 and Geometry2D.is_point_in_polygon(point, quad):
+			return cell
+	# 兜底：旧 manifest 或落在砖缝里，走逆单应
+	var grid_pos := screen_to_grid(point)
+	if grid_pos.x < 0.0 or grid_pos.y < 0.0:
+		return Vector2i(-1, -1)
+	var fallback := Vector2i(floori(grid_pos.x / TILE_SIZE), floori(grid_pos.y / TILE_SIZE))
+	if fallback.x >= columns or fallback.y >= rows:
+		return Vector2i(-1, -1)
+	return fallback
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton):
 		return
@@ -1018,12 +1040,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not mouse_event.pressed or mouse_event.button_index != MOUSE_BUTTON_LEFT:
 		return
 
-	# 用逆单应把鼠标反解回网格坐标，再按 128 取整
-	var grid_pos := screen_to_grid(get_global_mouse_position())
-	if grid_pos.x < 0.0 or grid_pos.y < 0.0:
-		return
-	var cell := Vector2i(floori(grid_pos.x / TILE_SIZE), floori(grid_pos.y / TILE_SIZE))
-	if cell.x >= columns or cell.y >= rows:
+	# 点击命中：优先用 manifest 逐砖四角做多边形判定（不做运行时变形）；
+	# 旧 manifest 没有 quad 时（或未命中）退回单应逆变换
+	var world_point := get_global_mouse_position()
+	var cell := cell_at_point(world_point)
+	if cell.x < 0:
 		return
 	if not _by_cell.has(cell):
 		return

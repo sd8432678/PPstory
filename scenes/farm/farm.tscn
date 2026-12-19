@@ -15,6 +15,7 @@
 [ext_resource type="PackedScene" path="res://scenes/farm/farm_background.tscn" id="13_bg"]
 [ext_resource type="Texture2D" path="res://assets/art/ui/ui_badge_coin.png" id="14_coin"]
 [ext_resource type="Texture2D" path="res://assets/art/ui/ui_frame_avatar.png" id="15_avatar"]
+[ext_resource type="Script" path="res://scripts/farm/farm_sky.gd" id="16_sky"]
 
 [sub_resource type="StyleBoxTexture" id="SB_bar"]
 texture = ExtResource("7_bar")
@@ -100,6 +101,9 @@ corner_radius_bottom_left = 12
 script = ExtResource("1_scene")
 
 [node name="FarmBackground" parent="." instance=ExtResource("13_bg")]
+
+[node name="FarmSky" type="Node2D" parent="."]
+script = ExtResource("16_sky")
 
 [node name="FarmGrid" parent="." instance=ExtResource("2_grid")]
 

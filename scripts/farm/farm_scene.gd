@@ -656,8 +656,10 @@ func _frame_grid() -> void:
 	# 安全区：顶部玩家卡、底部操作栏 + 圆按钮排 + 任务卡，农场永远不压在 UI 下
 	var safe_top := 112.0 if portrait else 118.0
 	var safe_bottom := 446.0 if portrait else 168.0
-	var safe_side := 12.0 if portrait else 20.0
-	var available := Vector2(viewport_size.x - safe_side * 2.0, viewport_size.y - safe_top - safe_bottom)
+	# 横屏左侧任务卡宽 276 + 贴边 14：田板左角必须让开（1024 宽时尤其明显）
+	var safe_left := 12.0 if portrait else 300.0
+	var safe_right := 12.0 if portrait else 20.0
+	var available := Vector2(viewport_size.x - safe_left - safe_right, viewport_size.y - safe_top - safe_bottom)
 	# 底图 1920×1440 可裁切：zoom 至少要能把底图铺满视口（cover），同时保证田板完整可见（fit）
 	var cover_min := maxf(viewport_size.x / 1920.0, viewport_size.y / 1440.0)
 	var fit_max := minf(available.x / rect.size.x, available.y / rect.size.y)
@@ -672,8 +674,8 @@ func _frame_grid() -> void:
 	# 田板若因安全区越界，按差值把相机推到刚好可见
 	var screen_center := viewport_size * 0.5 + (rect.get_center() - DESIGN_SIZE * 0.5) * zoom
 	var half := rect.size * zoom * 0.5
-	var lo := Vector2(safe_side, safe_top) + half
-	var hi := Vector2(viewport_size.x - safe_side, viewport_size.y - safe_bottom) - half
+	var lo := Vector2(safe_left, safe_top) + half
+	var hi := Vector2(viewport_size.x - safe_right, viewport_size.y - safe_bottom) - half
 	var clamped := screen_center
 	if lo.x <= hi.x:
 		clamped.x = clampf(screen_center.x, lo.x, hi.x)
@@ -1313,7 +1315,7 @@ func _on_steal_all_pressed() -> void:
 		_farm["steal"] = Protocol.steal_quota(data.get("steal_attempts"))
 	_set_busy(false)
 	_update_action_bar()
-	var remaining := int((_farm.get("steal", {}) as Dictionary).get("remaining", -1))
+	var remaining := int(summary.get("remaining_attempts", -1))
 	var text := "一键偷菜：偷到 %d 份" % stolen
 	if blocked > 0:
 		text += "，被守夜拦截 %d 次" % blocked

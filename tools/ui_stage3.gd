@@ -115,6 +115,7 @@ func _run() -> void:
 	_grid = _scene.get_node("FarmGrid")
 	_log("VP root=%s window=%s viewport=%s" % [
 		root.size, DisplayServer.window_get_size(), _scene.get_viewport_rect().size])
+	_log_camera()
 	# 横屏任务卡展开拍一张；竖屏默认折叠（展开会压住田板）
 	if _vp.x >= _vp.y:
 		_scene._set_newbie_collapsed(false, false)
@@ -136,6 +137,8 @@ func _run() -> void:
 		await _orders_shots(vp_name)
 	if mode == "steal":
 		await _steal_test(vp_name)
+	if mode == "events":
+		await _events_test(vp_name)
 	_report(vp_name)
 	quit(0 if _fail == 0 else 1)
 
@@ -165,7 +168,16 @@ func _click_all_cells(vp_name: String) -> void:
 					continue
 				await _click(pos)
 			await create_timer(0.05).timeout
+			# 偶发首击被窗口焦点/上一帧弹窗吞掉：弹窗先关掉，再补一次真实点击
+			var unlock_now: Control = _scene.get_node("%UnlockPanel")
+			if unlock_now.visible:
+				_scene.get_node("%UnlockCloseBtn").pressed.emit()
+				await process_frame
 			var selected: Vector2i = _grid.selected_cell()
+			if selected != cell and not direct:
+				await _click(pos)
+				await create_timer(0.05).timeout
+				selected = _grid.selected_cell()
 			var label: String = _scene.get_node("%SelectionLabel").text
 			var got_index := selected.y * 6 + selected.x + 1
 			var plot: Dictionary = _grid.get_plot(cell)
@@ -289,14 +301,40 @@ func _find_label(node: Node, needle: String) -> String:
 			return found
 	return ""
 
+## 真实生长事件：进入邻居农场 → 标记/气泡/按钮 → 一键处理
+func _events_test(vp_name: String) -> void:
+	var target_id := OS.get_environment("PPSTORY_TARGET_ID").strip_edges()
+	if target_id == "":
+		return
+	_scene._on_neighbor_chosen({"id": target_id, "name": "邻居"})
+	var entered := await _wait_until(func() -> bool:
+		return int(_scene.get("_mode")) == 1 and str(_scene.get("_farm").get("player", {}).get("id", "")) == target_id, 12.0)
+	_check("进入邻居农场", entered)
+	await create_timer(0.5).timeout
+	_scene.get_node("%ToastBox").visible = false
+	var water: Array = _grid.call("event_cells", "water")
+	var pest: Array = _grid.call("event_cells", "pest")
+	_log("EVENT 真实事件：浇水 %d 块 · 除虫 %d 块" % [water.size(), pest.size()])
+	_check("事件标记驱动按钮", (water.size() > 0) == _scene.get_node("%WaterBtn").visible)
+	await _shot("events-%s-real.png" % vp_name)
+	if pest.size() > 0:
+		_scene.get_node("%PestBtn").pressed.emit()
+	elif water.size() > 0:
+		_scene.get_node("%WaterBtn").pressed.emit()
+	await _wait_until(func() -> bool: return not bool(_scene.get("_busy")), 15.0)
+	await create_timer(0.5).timeout
+	_log("EVENT 处理结果：%s" % _scene.get_node("%Toast").text)
+	_check("一键照顾有结果", _scene.get_node("%Toast").text.contains("处理"), _scene.get_node("%Toast").text)
+	await _shot("events-%s-done.png" % vp_name)
+
 ## 串门：一键偷菜前后对比；可注入生长事件做 UI 验证（服务端事件接口未上线）
 func _steal_test(vp_name: String) -> void:
 	var net := root.get_node("Net")
 	var my_id := str(net.player.get("id", ""))
 	var players: Dictionary = await net.fetch_players()
-	var target_id := ""
-	var target_name := ""
-	if bool(players.get("ok", false)):
+	var target_id := OS.get_environment("PPSTORY_TARGET_ID").strip_edges()
+	var target_name := "指定邻居"
+	if target_id == "" and bool(players.get("ok", false)):
 		var data: Dictionary = players.get("data", {}) if typeof(players.get("data", {})) == TYPE_DICTIONARY else {}
 		for item_any in data.get("items", []):
 			if typeof(item_any) != TYPE_DICTIONARY:
@@ -419,6 +457,24 @@ func _guide_states(vp_name: String) -> void:
 	await create_timer(0.4).timeout
 	_check("点小入口可重新展开", panel.visible)
 	await _shot("guide-reopened-%s.png" % vp_name)
+
+## 相机与田四角实测：给美术回报「竖屏可视区世界坐标范围 + 田在竖屏里的实际四角」
+func _log_camera() -> void:
+	var cam: Camera2D = _scene.get_node("Camera2D")
+	var zoom := cam.zoom.x
+	var viewport_size: Vector2 = _scene.get_viewport_rect().size
+	var top_left := cam.position - viewport_size * 0.5 / zoom
+	var bottom_right := cam.position + viewport_size * 0.5 / zoom
+	_log("CAMERA zoom=%.4f pos=(%.2f,%.2f) visible_world=(%.2f,%.2f)-(%.2f,%.2f)" % [
+		zoom, cam.position.x, cam.position.y, top_left.x, top_left.y, bottom_right.x, bottom_right.y])
+	var corners: Dictionary = _grid.call("measured_corners")
+	for key in ["near_left", "near_right", "far_left", "far_right"]:
+		var point: Vector2 = corners.get(key, Vector2.ZERO)
+		var screen := (point - cam.position) * zoom + viewport_size * 0.5
+		_log("FIELD %s world=(%.2f,%.2f) screen=(%.1f,%.1f)" % [
+			key, point.x, point.y, screen.x, screen.y])
+	var bbox: Rect2 = corners.get("bbox", Rect2())
+	_log("FIELD bbox world=(%.2f,%.2f) size=(%.2f,%.2f)" % [bbox.position.x, bbox.position.y, bbox.size.x, bbox.size.y])
 
 func _report(vp_name: String) -> void:
 	var path := _out_dir.path_join("report-%s.txt" % vp_name)
