@@ -1,15 +1,8 @@
 == PPstory 阶段 3 客户端验收 · 1280x720 · Godot 4.5.1-stable (official) ==
-PASS  登录  · device=stage3-1797677368
+PASS  登录  · device=stage3-1797677711
 PASS  农场数据
 VP root=(1280, 720) window=(1280, 720) viewport=(1280.0, 720.0)
 SHOT  /workspace/PPstory-v5ls5fud/tools/out-stage3/farm-1280x720.png（1280x720，OK）
-SHOT  /workspace/PPstory-v5ls5fud/tools/out-stage3/farm-collapsed-1280x720.png（1280x720，OK）
-SHOT  /workspace/PPstory-v5ls5fud/tools/out-stage3/guide-steps-1280x720.png（1280x720，OK）
-PASS  引导完成后隐藏面板
-PASS  引导完成后保留小入口
-SHOT  /workspace/PPstory-v5ls5fud/tools/out-stage3/guide-complete-1280x720.png（1280x720，OK）
-PASS  点小入口可重新展开
-SHOT  /workspace/PPstory-v5ls5fud/tools/out-stage3/guide-reopened-1280x720.png（1280x720，OK）
 CLICK cell(0,0) plot#1 selected=(0,0)#1 unlocked=true label=地块 #1 · 空地 OK（鼠标事件）
 CLICK cell(1,0) plot#2 selected=(1,0)#2 unlocked=true label=地块 #2 · 空地 OK（鼠标事件）
 CLICK cell(2,0) plot#3 selected=(2,0)#3 unlocked=true label=地块 #3 · 空地 OK（鼠标事件）

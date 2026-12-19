@@ -105,25 +105,52 @@ static func plot(raw: Dictionary) -> Dictionary:
 		# 真实服务端字段：required_level / unlock_cost（旧名仅作 fallback）
 		"required_level": int(raw.get("required_level", raw.get("unlock_level", 1))),
 		"unlock_cost": int(raw.get("unlock_cost", raw.get("unlock_coins", 0))),
-		# 生长事件（策划 0.6.0）：服务端判定，客户端只展示与操作。
-		# 事件类型 water/pest；event_expires_at 为处理窗口截止（服务端毫秒）
+		# 生长事件（stage3a）：服务端下发 event 对象，客户端只展示，不本地推算概率
 		"needs_water": bool(raw.get("needs_water", false)),
 		"needs_pest": bool(raw.get("needs_pest", false)),
-		"event_type": _event_type(raw),
-		"event_expires_at": int(raw.get("event_expires_at", raw.get("treat_before", 0))),
-		"event_window_seconds": int(raw.get("event_window_seconds", 0)),
+		"event_type": _event_kind(raw),
+		"event_expires_at": _event_deadline(raw),
+		"event_window_seconds": _event_remaining(raw),
 	}
 
-## 事件类型：优先 event_type，其次按 needs_* 推导；都没有返回空串
-static func _event_type(raw: Dictionary) -> String:
-	var kind := str(raw.get("event_type", raw.get("event", "")))
-	if kind != "":
-		return kind
+## 事件类型：优先 plot.event.kind，其次 event_type / needs_*；resolved 视为无事件
+static func _event_kind(raw: Dictionary) -> String:
+	var event_any: Variant = raw.get("event", {})
+	if typeof(event_any) == TYPE_DICTIONARY:
+		var event: Dictionary = event_any
+		if bool(event.get("resolved", false)):
+			return ""
+		var kind := str(event.get("kind", ""))
+		if kind != "":
+			return kind
+	var event_type_any: Variant = raw.get("event_type", "")
+	var kind2 := str(event_type_any) if typeof(event_type_any) == TYPE_STRING else ""
+	if kind2 != "":
+		return kind2
 	if bool(raw.get("needs_water", false)):
 		return "water"
 	if bool(raw.get("needs_pest", false)):
 		return "pest"
 	return ""
+
+## 处理窗口截止（毫秒）：deadline_at 兼容秒/毫秒；缺省用 remaining_seconds 推算
+static func _event_deadline(raw: Dictionary) -> int:
+	var event_any: Variant = raw.get("event", {})
+	var box: Dictionary = event_any if typeof(event_any) == TYPE_DICTIONARY else raw
+	var deadline := int(box.get("deadline_at", box.get("event_expires_at", box.get("treat_before", 0))))
+	if deadline > 0 and deadline < 100000000000:
+		deadline *= 1000
+	if deadline > 0:
+		return deadline
+	var remain := int(box.get("remaining_seconds", box.get("event_window_seconds", 0)))
+	if remain > 0:
+		return Net.server_now_ms() + remain * 1000
+	return 0
+
+static func _event_remaining(raw: Dictionary) -> int:
+	var event_any: Variant = raw.get("event", {})
+	var box: Dictionary = event_any if typeof(event_any) == TYPE_DICTIONARY else raw
+	return int(box.get("remaining_seconds", box.get("event_window_seconds", 0)))
 
 ## 农场视图：补齐 24 格，避免服务端只回部分地块时客户端缺格
 static func farm(data: Dictionary) -> Dictionary:
@@ -188,7 +215,8 @@ static func farm(data: Dictionary) -> Dictionary:
 		"inventory": data.get("inventory", []),
 		"guard": guard(data.get("guard", {})),
 		# 串门配额：服务端未上线时缺省 -1 表示「未知」，客户端按上限兜底
-		"steal": steal_quota(data.get("steal", data)),
+		"steal": steal_quota(data.get("steal", data.get("steal_attempts", data))),
+		"care": care_quota(data.get("care_quota", {})),
 		"server_time": int(data.get("server_time", 0)),
 	}
 
@@ -203,17 +231,35 @@ static func guard(raw_any: Variant) -> Dictionary:
 		"steal_block_chance": float(raw.get("steal_block_chance", 0.5)),
 	}
 
-## 串门次数配额（策划 0.6.0 C/D）：服务端字段未上线时 remaining=-1 表示未知，客户端按上限兜底。
-## 兼容嵌套 {"steal":{...}} 与农场顶层的扁平字段。
+## 串门次数配额：stage3a 用 steal_attempts{remaining_attempts,daily_limit,...}；
+## 兼容嵌套 {"steal":{...}} 与农场顶层扁平字段。remaining=-1 表示服务端未下发。
 static func steal_quota(raw_any: Variant) -> Dictionary:
 	var raw: Dictionary = raw_any if typeof(raw_any) == TYPE_DICTIONARY else {}
-	var nested: Variant = raw.get("steal", {})
-	var box: Dictionary = nested if typeof(nested) == TYPE_DICTIONARY else raw
+	var box: Dictionary = raw
+	for key in ["steal_attempts", "steal"]:
+		var nested: Variant = raw.get(key, {})
+		if typeof(nested) == TYPE_DICTIONARY:
+			box = nested
+			break
+	var remaining := int(box.get("remaining_attempts", box.get("remaining", box.get("remaining_times", -1))))
+	var today := int(box.get("today_stolen", box.get("today_count", box.get("steal_today_count", 0))))
+	var limit := maxi(int(box.get("per_visit", box.get("limit", box.get("steal_per_visit", 3)))), 1)
+	var daily := maxi(int(box.get("daily_limit", box.get("steal_daily_limit", 3))), 1)
 	return {
-		"remaining": int(box.get("remaining", box.get("remaining_times", box.get("steal_remaining", -1)))),
-		"today_count": int(box.get("today_count", box.get("today_stolen", box.get("steal_today_count", 0)))),
-		"limit": maxi(int(box.get("limit", box.get("steal_per_visit", 3))), 1),
-		"daily_limit": maxi(int(box.get("daily_limit", box.get("steal_daily_limit", 3))), 1),
+		"remaining": remaining,
+		"today_count": today,
+		"limit": limit,
+		"daily_limit": daily,
+	}
+
+## 照顾配额（stage3a）：{used,limit,remaining,resets_at}
+static func care_quota(raw_any: Variant) -> Dictionary:
+	var raw: Dictionary = raw_any if typeof(raw_any) == TYPE_DICTIONARY else {}
+	return {
+		"used": int(raw.get("used", 0)),
+		"limit": maxi(int(raw.get("limit", 5)), 1),
+		"remaining": int(raw.get("remaining", maxi(int(raw.get("limit", 5)) - int(raw.get("used", 0)), 0))),
+		"resets_at": int(raw.get("resets_at", 0)),
 	}
 
 ## 每日目标（策划 0.6.0）：04:00 重置；缺字段时返回空数组，UI 不显示

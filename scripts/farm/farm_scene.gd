@@ -109,7 +109,6 @@ var _unlock_coins: int = 0
 var _refresh_pending: bool = false
 var _last_tick_second: int = -1
 var _levels: Array = []          # /catalog 等级表（cumulative_xp / xp_to_next）
-var _catalog_rules: Dictionary = {}  # /catalog rules（偷菜冷却等）
 var _item_meta: Dictionary = {}  # item_id -> {name, type}
 var _sell_prices: Dictionary = {}# 产物 item_id -> 单价（仅展示）
 var _catalog_ready: bool = false
@@ -137,9 +136,6 @@ var _harvest_first_error: String = ""
 var _guide_hidden: bool = false          # 新手链完成后隐藏面板
 var _guide_hidden_at: int = 0            # 隐藏时间（Unix 秒），30 天后悬浮图标也消失
 var _guide_reopened: bool = false        # 本次会话从悬浮图标重新打开
-var _steal_got: int = 0
-var _steal_blocked: int = 0
-var _steal_fail: int = 0
 
 func _ready() -> void:
 	Net.unauthorized.connect(_on_unauthorized)
@@ -347,7 +343,6 @@ func _ensure_catalog() -> void:
 	_levels = cat.get("levels", [])
 	_item_meta = cat.get("items", {})
 	_sell_prices = cat.get("sell_prices", {})
-	_catalog_rules = cat.get("rules", {})
 	_catalog_ready = not _levels.is_empty()
 	_update_progress_ui()
 
@@ -1283,7 +1278,7 @@ func _steal_cap(available: int) -> int:
 		allowed = mini(allowed, remaining)
 	return clampi(mini(allowed, available), 0, 3)
 
-## 一键偷菜：按 plotIndex 升序逐块请求（每块独立 Idempotency-Key），结束给汇总
+## 一键偷菜（stage3a）：单次批量请求；按钮上限按服务端 steal_attempts 计算
 func _on_steal_all_pressed() -> void:
 	if _busy:
 		return
@@ -1292,57 +1287,42 @@ func _on_steal_all_pressed() -> void:
 	if cap <= 0:
 		_toast("这家的偷菜次数已用完或没有可偷地块")
 		return
-	targets = targets.slice(0, cap)
 	_set_busy(true)
-	_steal_got = 0
-	_steal_blocked = 0
-	_steal_fail = 0
-	var first_error := ""
-	var cooldown := _steal_cooldown_seconds()
-	for plot_any in targets:
-		var plot: Dictionary = plot_any
-		var index := int(plot.get("index", 0))
-		var result: Dictionary = await Net.steal(_neighbor_id, index)
-		# 冷却中（1007）：按 /catalog 的冷却秒数等一次再重试，仍失败则记为失败项
-		if not bool(result.get("ok", false)) and int(result.get("code", 0)) == 1007 and cooldown > 0:
-			await get_tree().create_timer(cooldown).timeout
-			result = await Net.steal(_neighbor_id, index)
-		var data: Dictionary = result.get("data", {}) if typeof(result.get("data", {})) == TYPE_DICTIONARY else {}
-		if bool(result.get("ok", false)) and bool(data.get("blocked", false)):
-			_steal_blocked += 1
-		elif bool(result.get("ok", false)):
-			_steal_got += _gained_qty(data)
-		else:
-			_steal_fail += 1
-			if first_error == "":
-				first_error = str(result.get("msg", ""))
+	var result: Dictionary = await Net.steal_batch(_neighbor_id)
+	if not bool(result.get("ok", false)):
+		_set_busy(false)
+		_toast("一键偷菜失败：" + str(result.get("msg", "")))
+		return
+	var data: Dictionary = result.get("data", {}) if typeof(result.get("data", {})) == TYPE_DICTIONARY else {}
+	var summary: Dictionary = data.get("summary", {}) if typeof(data.get("summary", {})) == TYPE_DICTIONARY else {}
+	var stolen := int(summary.get("stolen", 0))
+	var blocked := int(summary.get("blocked", 0))
+	var used := int(summary.get("attempts_used", 0))
+	if stolen == 0 and blocked == 0:
+		var results: Array = data.get("results", [])
+		for item_any in results:
+			if typeof(item_any) != TYPE_DICTIONARY:
+				continue
+			var item: Dictionary = item_any
+			if bool(item.get("blocked", false)):
+				blocked += 1
+			elif bool(item.get("ok", false)):
+				stolen += int(item.get("qty", 0))
 	await _load_farm(_neighbor_id)
+	if typeof(data.get("steal_attempts", null)) == TYPE_DICTIONARY:
+		_farm["steal"] = Protocol.steal_quota(data.get("steal_attempts"))
 	_set_busy(false)
-	var text := "一键偷菜：偷到 %d 份" % _steal_got
-	if _steal_blocked > 0:
-		text += "，被守夜拦截 %d 次" % _steal_blocked
-	if _steal_fail > 0:
-		text += "，失败 %d 块（%s）" % [_steal_fail, first_error]
+	_update_action_bar()
+	var remaining := int((_farm.get("steal", {}) as Dictionary).get("remaining", -1))
+	var text := "一键偷菜：偷到 %d 份" % stolen
+	if blocked > 0:
+		text += "，被守夜拦截 %d 次" % blocked
+	text += "，消耗 %d 次" % used
+	if remaining >= 0:
+		text += "，今日剩 %d 次" % remaining
 	_toast(text)
 
-func _gained_qty(data: Dictionary) -> int:
-	var total := 0
-	var gained: Variant = data.get("gained", [])
-	if typeof(gained) == TYPE_ARRAY:
-		for item_any in gained:
-			if typeof(item_any) == TYPE_DICTIONARY:
-				total += int(item_any.get("qty", 0))
-	if total == 0:
-		var steal: Variant = data.get("steal", {})
-		if typeof(steal) == TYPE_DICTIONARY:
-			total += int((steal as Dictionary).get("qty", 0))
-	return total
-
-func _steal_cooldown_seconds() -> float:
-	var catalog_rules: Dictionary = _catalog_rules if typeof(_catalog_rules) == TYPE_DICTIONARY else {}
-	return clampf(float(catalog_rules.get("steal_cooldown_seconds", 5)), 0.0, 8.0)
-
-## 一键浇水 / 除虫：只在目标有需求时显示；一次处理全部待处理地块（服务端接口待上线时提示）
+## 一键浇水 / 除虫（stage3a）：/farms/{id}/care，一次处理全部待处理地块
 func _on_aid_all_pressed(kind: String) -> void:
 	if _busy:
 		return
@@ -1350,20 +1330,44 @@ func _on_aid_all_pressed(kind: String) -> void:
 	if cells.is_empty():
 		_toast("没有需要处理的地块")
 		return
-	var indexes: Array = []
-	for cell_any in cells:
-		var cell: Vector2i = cell_any
-		indexes.append(_grid.plot_index_for(cell) - 1)
 	var action_name := "浇水" if kind == "water" else "除虫"
+	var target_id := _neighbor_id
+	if _mode == Mode.MY_FARM:
+		target_id = str(_player.get("id", ""))
+	if target_id == "":
+		_toast("账号信息未就绪")
+		return
 	_set_busy(true)
-	var result: Dictionary = await Net.aid_plots(_neighbor_id, kind, indexes)
+	var result: Dictionary = await Net.care(target_id, kind)
+	var code := int(result.get("code", 0))
+	var data: Dictionary = result.get("data", {}) if typeof(result.get("data", {})) == TYPE_DICTIONARY else {}
+	if code == 2112:
+		_set_busy(false)
+		if typeof(data.get("care_quota", null)) == TYPE_DICTIONARY:
+			_farm["care"] = Protocol.care_quota(data.get("care_quota"))
+			_update_action_bar()
+		_toast("照顾次数已用完（%d/%d），明日重置" % [
+			int((_farm.get("care", {}) as Dictionary).get("used", 0)),
+			int((_farm.get("care", {}) as Dictionary).get("limit", 5)),
+		])
+		return
 	if not bool(result.get("ok", false)):
 		_set_busy(false)
-		_toast("一键%s失败：%s" % [action_name, str(result.get("msg", "服务端接口待上线"))])
+		_toast("一键%s失败：%s" % [action_name, str(result.get("msg", "服务端接口未上线"))])
 		return
-	await _load_farm(_neighbor_id)
+	var handled := int(data.get("handled", cells.size()))
+	var xp := int(data.get("xp", handled * 2))
+	var tp := int(data.get("tp", 0))
+	if typeof(data.get("care_quota", null)) == TYPE_DICTIONARY:
+		_farm["care"] = Protocol.care_quota(data.get("care_quota"))
+	await _load_farm(_neighbor_id if _mode == Mode.NEIGHBOR else "")
 	_set_busy(false)
-	_toast("一键%s完成：处理 %d 块" % [action_name, indexes.size()])
+	var quota: Dictionary = _farm.get("care", {})
+	var quota_text := ""
+	if int(quota.get("limit", 0)) > 0:
+		quota_text = " · 今日剩 %d/%d" % [int(quota.get("remaining", 0)), int(quota.get("limit", 5))]
+	var tp_text := " · +%d TP" % tp if tp > 0 else ""
+	_toast("一键%s：处理 %d 块 · +%d 经验%s%s" % [action_name, handled, xp, tp_text, quota_text])
 
 func _on_steal_pressed() -> void:
 	var plot := _selected_plot()
@@ -1544,10 +1548,10 @@ func _update_action_bar() -> void:
 	# 一键偷菜：只有存在可偷成熟地块且剩余次数 ≥1 才显示（不是置灰）
 	_steal_all_button.visible = in_neighbor and steal_cap > 0
 	_steal_all_button.text = "一键偷菜（最多 %d 块）" % steal_cap
-	# 一键浇水/除虫：目标农场有需求才显示，无需求直接隐藏
-	_water_button.visible = in_neighbor and not water_cells.is_empty()
+	# 一键浇水/除虫：有事件才显示（自己农场也能处理），无需求直接隐藏
+	_water_button.visible = not water_cells.is_empty()
 	_water_button.text = "一键浇水（%d）" % water_cells.size()
-	_pest_button.visible = in_neighbor and not pest_cells.is_empty()
+	_pest_button.visible = not pest_cells.is_empty()
 	_pest_button.text = "一键除虫（%d）" % pest_cells.size()
 
 	var plantable: bool = has_plot and not locked and state == "empty"
@@ -1564,11 +1568,22 @@ func _update_action_bar() -> void:
 	_pest_button.disabled = _busy
 
 	if in_neighbor:
-		_hint_label.text = "串门：点成熟地块直接偷，或用「一键偷菜」；浇水/除虫只处理有需求的地块"
+		var steal_quota: Dictionary = _farm.get("steal", {})
+		var quota_text := ""
+		if int(steal_quota.get("remaining", -1)) >= 0:
+			quota_text = " · 本次剩 %d 次" % int(steal_quota.get("remaining", 0))
+		_hint_label.text = "串门：点成熟地块直接偷，或用「一键偷菜」%s；照顾只处理有事件的地块" % quota_text
 	elif locked:
 		_hint_label.text = "锁定地块：点击可查看解锁条件并购买"
 	elif selected_count > 1:
 		_hint_label.text = "已多选 %d 块：点「批量播种」或「一键收获」逐块执行" % selected_count
+	elif not water_cells.is_empty() or not pest_cells.is_empty():
+		var care: Dictionary = _farm.get("care", {})
+		var care_text := ""
+		if int(care.get("limit", 0)) > 0:
+			care_text = " · 照顾次数剩 %d/%d" % [int(care.get("remaining", 0)), int(care.get("limit", 5))]
+		_hint_label.text = "有地块需要处理：%d 块缺水 · %d 块有虫%s" % [
+			water_cells.size(), pest_cells.size(), care_text]
 	elif not next_info.is_empty():
 		_hint_label.text = "下一块可解锁：点击该地块（Lv.%d · %d 金币）；Ctrl+点击可多选" % [
 			int(next_info.get("required_level", 1)),

@@ -4,8 +4,8 @@ extends Node2D
 ## - Art：美术 B 版底图，按设计尺寸 1280×720 放在世界原点，不拉伸；
 ## - Backdrop：超大面积纯色草地垫底，视口比设计尺寸大时不会露黑边（背景按 cover 语义向外延伸）。
 
-## 可裁切底图（1920×1440，安全区 1280×720 起点 (320,360)），按 cover 铺满视口
-const ART_BACKGROUND_PATH := "res://assets/art/farm_rect/bg/farm_bg_B_bleed.png"
+## persp2 可裁切底图（1920×1440，安全区 1280×720 起点 (320,360)），按 cover 铺满视口
+const ART_BACKGROUND_PATH := "res://assets/art/farm_rect/persp2/bg/farm_bg_persp2_bleed.png"
 const DEFAULT_BASE_COLOR := Color(0.267, 0.404, 0.239, 1.0)
 ## 垫底草地的世界范围：设计尺寸四周各留 2400px 余量
 const BACKDROP_MARGIN := 2400.0

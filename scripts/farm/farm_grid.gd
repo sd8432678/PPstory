@@ -11,7 +11,9 @@ extends Node2D
 
 signal plot_selected(cell: Vector2i)
 
-const MANIFEST_PATH := "res://assets/art/farm_rect/farm_b_manifest.json"
+const MANIFEST_PATH := "res://assets/art/farm_rect/persp2/farm_persp2_manifest.json"
+## persp2 资产根：tiles/、field/、props/、bg/ 都在这一层
+const ART_ROOT := "res://assets/art/farm_rect/persp2/"
 const TILE_SIZE := 128.0
 const COLUMNS := 6
 const ROWS := 4
@@ -163,34 +165,60 @@ func _load_manifest() -> void:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	_manifest = parsed
+	_content = Rect2()
 	for tile_any in _manifest.get("tiles", []):
 		if typeof(tile_any) != TYPE_DICTIONARY:
 			continue
 		var tile: Dictionary = tile_any
+		# persp2：内容区按逐砖 bbox 求并集（manifest 的 field_bbox 只覆盖远排，不能直接用）
+		var bbox: Array = tile.get("bbox", [])
+		if bbox.size() >= 4:
+			var rect := Rect2(
+				Vector2(float(bbox[0]), float(bbox[1])),
+				Vector2(float(bbox[2]) - float(bbox[0]), float(bbox[3]) - float(bbox[1]))
+			)
+			_content = rect if _content.size.x <= 0.0 else _content.merge(rect)
 		# manifest 的 r=0 是最靠近镜头的一排；内部网格 row 0 是最远一排（plotIndex 1–6），此处一次换算
 		var cell := Vector2i(int(tile.get("c", 0)), ROWS - 1 - int(tile.get("r", 0)))
-		var place: Array = tile.get("place_anchor_1x", [0, 0])
+		# persp2：place_pos_1x 是砖图左上角落点（旧版是 anchor），size_1x 固定按 0.5 贴
+		var place: Array = tile.get("place_pos_1x", tile.get("place_anchor_1x", [0, 0]))
 		var size: Array = tile.get("place_size_1x", [128, 128])
 		var crop: Array = tile.get("crop_anchor_1x", [0, 0])
 		_tile_info[cell] = {
-			"anchor": Vector2(float(place[0]), float(place[1])),
+			"pos": Vector2(float(place[0]), float(place[1])),
 			"size": Vector2(float(size[0]), float(size[1])),
 			"crop_anchor": Vector2(float(crop[0]), float(crop[1])),
 			"crop_scale": float(tile.get("crop_scale", 1.0)),
 			"sprite": str(tile.get("sprite", "")),
 		}
 
+## 田四角：persp2 manifest 用 near_left/near_right/far_left/far_right，同时兼容旧键
 func _field_corners() -> Dictionary:
 	var corners: Dictionary = _manifest.get("field_corners", {})
 	if corners.is_empty():
 		return {
+			"near_left": CORNER_LEFT, "near_right": CORNER_NEAR,
+			"far_left": CORNER_FAR, "far_right": CORNER_RIGHT,
 			"near": CORNER_NEAR, "left": CORNER_LEFT, "far": CORNER_FAR, "right": CORNER_RIGHT,
 		}
 	var out := {}
-	for key in ["near", "left", "far", "right"]:
+	for key in ["near_left", "near_right", "far_left", "far_right"]:
 		var value: Array = corners.get(key, [])
 		if value.size() >= 2:
 			out[key] = Vector2(float(value[0]), float(value[1]))
+	# 旧字段兜底（近/左/远/右）
+	if not out.has("near_left") and corners.has("left"):
+		out["near_left"] = Vector2(corners["left"][0], corners["left"][1])
+	if not out.has("near_right") and corners.has("right"):
+		out["near_right"] = Vector2(corners["right"][0], corners["right"][1])
+	if not out.has("far_left") and corners.has("far"):
+		out["far_left"] = Vector2(corners["far"][0], corners["far"][1])
+	if not out.has("far_right") and corners.has("far"):
+		out["far_right"] = Vector2(corners["far"][0], corners["far"][1])
+	out["near"] = (out["near_left"] + out["near_right"]) * 0.5 if out.has("near_left") and out.has("near_right") else Vector2.ZERO
+	out["far"] = (out["far_left"] + out["far_right"]) * 0.5 if out.has("far_left") and out.has("far_right") else Vector2.ZERO
+	out["left"] = out.get("near_left", Vector2.ZERO)
+	out["right"] = out.get("near_right", Vector2.ZERO)
 	return out
 
 func _texture(path: String) -> Texture2D:
@@ -198,7 +226,7 @@ func _texture(path: String) -> Texture2D:
 		return null
 	if _texture_cache.has(path):
 		return _texture_cache[path]
-	var full := path if path.begins_with("res://") else "res://assets/art/farm_rect/" + path
+	var full := path if path.begins_with("res://") else ART_ROOT + path
 	if not ResourceLoader.exists(full):
 		return null
 	var tex: Texture2D = load(full)
@@ -215,8 +243,13 @@ func _build_mapping() -> void:
 		Vector2(GRID_SIZE.x, GRID_SIZE.y),
 		Vector2(0, GRID_SIZE.y),
 	]
-	# 网格左上（最远行最左）→ 左；右上 → 远；右下 → 右；左下 → 近
-	var screen_quad := [corners["left"], corners["far"], corners["right"], corners["near"]]
+	# 网格 y=0 是最远一排：左上=远左，右上=远右，右下=近右，左下=近左
+	var screen_quad := [
+		corners.get("far_left", Vector2.ZERO),
+		corners.get("far_right", Vector2.ZERO),
+		corners.get("near_right", Vector2.ZERO),
+		corners.get("near_left", Vector2.ZERO),
+	]
 	_h = _solve_homography(grid_quad, screen_quad)
 	_h_inv = _invert3(_h)
 
@@ -224,7 +257,9 @@ func _build_mapping() -> void:
 	for corner in grid_quad:
 		_grid_quad.append(grid_to_screen(corner))
 	var bbox: Array = _manifest.get("field_bbox", [])
-	if bbox.size() >= 4:
+	if _content.size.x > 0.0:
+		pass
+	elif bbox.size() >= 4:
 		_content = Rect2(
 			Vector2(float(bbox[0]), float(bbox[1])),
 			Vector2(float(bbox[2]) - float(bbox[0]), float(bbox[3]) - float(bbox[1]))
@@ -308,25 +343,31 @@ func _invert3(m: PackedFloat64Array) -> PackedFloat64Array:
 
 # ---------------------------------------------------------------- 静态美术
 
-## 砂埂底板、栅栏、前景草带、木牌：落点全部来自 manifest
+## 田板、栅栏、前景草带：落点全部来自 manifest（persp2：plate / props.fence.segments / props.fg_grass）
 func _build_static_art() -> void:
-	var slab_info: Dictionary = _manifest.get("slab", {})
-	var slab_tex := _texture(str(slab_info.get("file", "")))
-	if slab_tex != null and slab != null:
-		var pos: Array = slab_info.get("pos", [0, 0])
-		var size: Array = slab_info.get("size", [slab_tex.get_width(), slab_tex.get_height()])
-		slab.texture = slab_tex
+	var plate: Dictionary = _manifest.get("plate", _manifest.get("slab", {}))
+	var plate_tex := _texture(str(plate.get("file", "")))
+	if plate_tex != null and slab != null:
+		var pos: Array = plate.get("pos_1x", plate.get("pos", [0, 0]))
+		var size: Array = plate.get("size_1x", plate.get("size", [plate_tex.get_width(), plate_tex.get_height()]))
+		slab.texture = plate_tex
 		slab.centered = false
 		slab.position = Vector2(float(pos[0]), float(pos[1]))
-		slab.scale = Vector2(float(size[0]) / float(slab_tex.get_width()), float(size[1]) / float(slab_tex.get_height()))
+		slab.scale = Vector2(float(size[0]) / float(plate_tex.get_width()), float(size[1]) / float(plate_tex.get_height()))
 
 	_clear_children(fence_layer)
-	for seg_any in _manifest.get("props", {}).get("fence", []):
+	var fence_cfg: Variant = _manifest.get("props", {}).get("fence", [])
+	var segments: Array = fence_cfg.get("segments", []) if typeof(fence_cfg) == TYPE_DICTIONARY else fence_cfg
+	for seg_any in segments:
 		_add_fence(seg_any)
 
 	_clear_children(fg_layer)
-	for strip_any in _manifest.get("props", {}).get("fg_grass", []):
-		_add_fg_strip(strip_any)
+	var fg_cfg: Variant = _manifest.get("props", {}).get("fg_grass", [])
+	if typeof(fg_cfg) == TYPE_DICTIONARY:
+		_add_fg_bands(fg_cfg)
+	else:
+		for strip_any in fg_cfg:
+			_add_fg_strip(strip_any)
 
 	# 木牌改为随解锁进度动态摆放，见 _rebuild_sign()
 
@@ -334,12 +375,21 @@ func _add_fence(seg: Dictionary) -> void:
 	var tex := _texture("props/fence_segment.png")
 	if tex == null:
 		return
-	var a: Array = seg.get("a", [0, 0])
-	var b: Array = seg.get("b", [0, 0])
-	var start := Vector2(float(a[0]), float(a[1]))
-	var end := Vector2(float(b[0]), float(b[1]))
-	var thick := float(seg.get("h", tex.get_height()))
+	var start := Vector2.ZERO
+	var end := Vector2.ZERO
+	var screen: Array = seg.get("screen", [])
+	if screen.size() >= 2:
+		start = Vector2(float(screen[0][0]), float(screen[0][1]))
+		end = Vector2(float(screen[1][0]), float(screen[1][1]))
+	else:
+		var a: Array = seg.get("a", [0, 0])
+		var b: Array = seg.get("b", [0, 0])
+		start = Vector2(float(a[0]), float(a[1]))
+		end = Vector2(float(b[0]), float(b[1]))
+	var thick := float(seg.get("h", 56.0))
 	var length := start.distance_to(end)
+	if length <= 1.0:
+		return
 	var sprite := Sprite2D.new()
 	sprite.texture = tex
 	sprite.centered = true
@@ -347,6 +397,24 @@ func _add_fence(seg: Dictionary) -> void:
 	sprite.rotation = (end - start).angle()
 	sprite.scale = Vector2(length / float(tex.get_width()), thick / float(tex.get_height()))
 	fence_layer.add_child(sprite)
+
+## persp2 前景草带：manifest 给三条带的 y，横向铺满并交叠，压住底边
+func _add_fg_bands(config: Dictionary) -> void:
+	var tex := _texture(str(config.get("file", "props/fg_grass_strip.png")))
+	if tex == null:
+		return
+	var bands: Array = config.get("bands_y", [648, 682, 709])
+	var widths := [1360.0, 1200.0, 1100.0]
+	var heights := [110.0, 96.0, 88.0]
+	var xs := [-80.0, 260.0, 820.0]
+	for i in mini(bands.size(), 3):
+		var sprite := Sprite2D.new()
+		sprite.texture = tex
+		sprite.centered = false
+		sprite.position = Vector2(xs[i], float(bands[i]))
+		sprite.scale = Vector2(widths[i] / float(tex.get_width()), heights[i] / float(tex.get_height()))
+		sprite.flip_h = i == 1
+		fg_layer.add_child(sprite)
 
 func _add_fg_strip(strip: Dictionary) -> void:
 	var tex := _texture(str(strip.get("file", "props/fg_grass_strip.png")))
@@ -415,10 +483,12 @@ func content_rect() -> Rect2:
 func measured_corners() -> Dictionary:
 	var corners := _field_corners()
 	return {
+		"near_left": corners.get("near_left", Vector2.ZERO),
+		"near_right": corners.get("near_right", Vector2.ZERO),
+		"far_left": corners.get("far_left", Vector2.ZERO),
+		"far_right": corners.get("far_right", Vector2.ZERO),
 		"near": corners.get("near", Vector2.ZERO),
-		"left": corners.get("left", Vector2.ZERO),
 		"far": corners.get("far", Vector2.ZERO),
-		"right": corners.get("right", Vector2.ZERO),
 		"bbox": _content,
 	}
 
@@ -652,7 +722,7 @@ func _rebuild_tiles() -> void:
 		var info: Dictionary = _tile_info[cell]
 		var plot := get_plot(cell)
 		var suffix := _tile_state(plot) if not plot.is_empty() else "grass"
-		var path := str(info.get("sprite", "")).replace("<state>", suffix)
+		var path := str(info.get("sprite", "")).replace("<state>", suffix).replace("{state}", suffix)
 		var tex := _texture(path)
 		if tex == null:
 			continue
@@ -661,7 +731,7 @@ func _rebuild_tiles() -> void:
 			sprite = Sprite2D.new()
 			sprite.centered = false
 			sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-			sprite.position = info["anchor"]
+			sprite.position = info["pos"]
 			sprite.scale = Vector2(ART_SCALE, ART_SCALE)
 			tile_layer.add_child(sprite)
 			_tile_sprites[cell] = sprite
