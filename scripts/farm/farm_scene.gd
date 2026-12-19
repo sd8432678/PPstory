@@ -5,6 +5,14 @@ extends Node2D
 const LOGIN_SCENE := "res://scenes/login/login.tscn"
 const DEFAULT_CROP_NAME := "小麦"
 const TOAST_SECONDS := 2.5
+## 新手引导面板：宽 264、左贴 16（右边界 280，让开田板左角 x=298）；
+## 折叠成 44px 横卡，折叠状态存 user://farm_ui.cfg，下次进农场保持
+const NEWBIE_PANEL_LEFT := 16.0
+const NEWBIE_PANEL_TOP := 156.0
+const NEWBIE_PANEL_WIDTH := 264.0
+const NEWBIE_PANEL_HEIGHT := 356.0
+const NEWBIE_COLLAPSED_HEIGHT := 44.0
+const UI_PREFS_PATH := "user://farm_ui.cfg"
 
 enum Mode { MY_FARM, NEIGHBOR }
 
@@ -29,6 +37,12 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _newbie_step: Label = %NewbieStep
 @onready var _newbie_progress: Label = %NewbieProgress
 @onready var _newbie_bar: ProgressBar = %NewbieBar
+@onready var _newbie_panel: PanelContainer = %NewbiePanel
+@onready var _newbie_body: Control = %Body
+@onready var _newbie_collapsed_row: Control = %CollapsedRow
+@onready var _newbie_summary: Label = %NewbieSummary
+@onready var _newbie_collapse_button: Button = %NewbieCollapseBtn
+@onready var _newbie_expand_button: Button = %NewbieExpandBtn
 @onready var _neighbor_panel: Control = %NeighborPanel
 @onready var _neighbor_list: VBoxContainer = %NeighborList
 @onready var _neighbor_status: Label = %NeighborStatus
@@ -71,6 +85,10 @@ var _item_meta: Dictionary = {}  # item_id -> {name, type}
 var _sell_prices: Dictionary = {}# 产物 item_id -> 单价（仅展示）
 var _catalog_ready: bool = false
 var _newbie: Dictionary = {}     # 新手链视图（Protocol.newbie）
+var _newbie_collapsed: bool = false
+var _collapsed_style: StyleBoxFlat = null
+## 展开态：沿用 ui_guide 九宫格，但把内容边距归零，让 264 宽的固定框不被贴图最小尺寸顶大
+var _expanded_style: StyleBox = null
 var _plant_index: int = -1       # 待播种地块（种子选择弹窗用）
 var _plant_targets: Array = []   # 本次播种目标（支持多选/全部空地）
 var _camera_key: String = ""     # 相机取景签名，自己/邻居农场共用同一套参数
@@ -99,6 +117,17 @@ func _ready() -> void:
 	%UnlockCloseBtn.pressed.connect(func() -> void: _unlock_panel.visible = false)
 	_unlock_confirm.pressed.connect(_on_unlock_confirm_pressed)
 	%SeedPickerCloseBtn.pressed.connect(func() -> void: _seed_picker.visible = false)
+	var guide := _newbie_panel.get_theme_stylebox("panel")
+	if guide != null:
+		_expanded_style = guide.duplicate()
+		_expanded_style.content_margin_left = 0.0
+		_expanded_style.content_margin_top = 0.0
+		_expanded_style.content_margin_right = 0.0
+		_expanded_style.content_margin_bottom = 0.0
+	_newbie_collapse_button.pressed.connect(_set_newbie_collapsed.bind(true))
+	_newbie_expand_button.pressed.connect(_set_newbie_collapsed.bind(false))
+	_load_ui_prefs()
+	_set_newbie_collapsed(_newbie_collapsed, false)
 	_more_button.pressed.connect(_on_more_pressed)
 	_plant_button.pressed.connect(_on_plant_pressed)
 	_batch_plant_button.pressed.connect(_on_batch_plant_pressed)
@@ -262,6 +291,47 @@ func _ensure_catalog() -> void:
 	_catalog_ready = not _levels.is_empty()
 	_update_progress_ui()
 
+## 折叠/展开新手引导：折叠后 44px 横卡；persist=true 时写入本地偏好
+func _set_newbie_collapsed(collapsed: bool, persist: bool = true) -> void:
+	_newbie_collapsed = collapsed
+	_newbie_body.visible = not collapsed
+	_newbie_collapsed_row.visible = collapsed
+	_newbie_panel.offset_left = NEWBIE_PANEL_LEFT
+	_newbie_panel.offset_top = NEWBIE_PANEL_TOP
+	_newbie_panel.offset_right = NEWBIE_PANEL_LEFT + NEWBIE_PANEL_WIDTH
+	_newbie_panel.offset_bottom = NEWBIE_PANEL_TOP + (NEWBIE_COLLAPSED_HEIGHT if collapsed else NEWBIE_PANEL_HEIGHT)
+	if _collapsed_style == null:
+		_collapsed_style = StyleBoxFlat.new()
+		_collapsed_style.bg_color = Color(0.157, 0.208, 0.118, 0.94)
+		_collapsed_style.border_color = Color(0.792, 0.647, 0.318, 0.9)
+		_collapsed_style.set_border_width_all(2)
+		_collapsed_style.set_corner_radius_all(10)
+		_collapsed_style.anti_aliasing = true
+	if collapsed:
+		_newbie_panel.add_theme_stylebox_override("panel", _collapsed_style)
+	elif _expanded_style != null:
+		_newbie_panel.add_theme_stylebox_override("panel", _expanded_style)
+	if persist:
+		_save_ui_prefs()
+
+## 第一次播种或收获成功后自动折叠一次
+func _collapse_newbie_after_action() -> void:
+	if _newbie_collapsed:
+		return
+	_set_newbie_collapsed(true)
+
+func _load_ui_prefs() -> void:
+	var config := ConfigFile.new()
+	if config.load(UI_PREFS_PATH) != OK:
+		return
+	_newbie_collapsed = bool(config.get_value("newbie", "collapsed", false))
+
+func _save_ui_prefs() -> void:
+	var config := ConfigFile.new()
+	config.load(UI_PREFS_PATH)
+	config.set_value("newbie", "collapsed", _newbie_collapsed)
+	config.save(UI_PREFS_PATH)
+
 ## 新手链进度由服务端结算，客户端每次动作后拉取最新（不自行判定完成）
 func _refresh_newbie() -> void:
 	var result: Dictionary = await Net.fetch_newbie()
@@ -284,6 +354,7 @@ func _update_newbie_ui() -> void:
 		_newbie_progress.text = "自由经营你的农场吧"
 		_newbie_bar.max_value = 1.0
 		_newbie_bar.value = 1.0
+		_newbie_summary.text = "新手引导 · 已完成"
 		return
 	_newbie_title.text = "新手引导 %d/%d" % [completed, total]
 	var target := maxi(int(current.get("target", 1)), 1)
@@ -296,6 +367,7 @@ func _update_newbie_ui() -> void:
 	]
 	_newbie_bar.max_value = float(target)
 	_newbie_bar.value = float(progress)
+	_newbie_summary.text = "新手 %d/%d · %s" % [completed, total, str(current.get("title", ""))]
 
 ## 奖励只展示服务端给的数值（0.4.5 起可能同时有经验与金币）
 func _reward_text(step: Dictionary) -> String:
@@ -715,6 +787,8 @@ func _on_seed_chosen(crop_id: String, crop_name: String) -> void:
 		_set_busy(true)
 		var result: Dictionary = await Net.plant(_plant_index, crop_id)
 		await _handle_write_result(result, "已在地块 #%d 播种 %s" % [_plant_index + 1, crop_name])
+		if bool(result.get("ok", false)):
+			_collapse_newbie_after_action()
 		return
 	await _plant_many(targets, crop_id, crop_name)
 
@@ -744,6 +818,8 @@ func _plant_many(targets: Array, crop_id: String, crop_name: String) -> void:
 	await _load_farm("")
 	await _refresh_newbie()
 	_set_busy(false)
+	if ok > 0:
+		_collapse_newbie_after_action()
 	var text := "批量播种 %s：成功 %d 块" % [crop_name, ok]
 	if fail > 0:
 		text += "，失败 %d 块（%s）" % [fail, first_error]
@@ -757,6 +833,8 @@ func _on_harvest_pressed() -> void:
 	_set_busy(true)
 	var result: Dictionary = await Net.harvest(int(plot.get("index", 0)))
 	await _handle_write_result(result, "收获成功%s" % _gained_text(result))
+	if bool(result.get("ok", false)):
+		_collapse_newbie_after_action()
 
 ## 一键收获：逐块收获所有成熟地块（每块独立幂等键），最后统一刷新一次
 func _on_harvest_all_pressed() -> void:
@@ -788,6 +866,8 @@ func _on_harvest_all_pressed() -> void:
 	await _load_farm("")
 	await _refresh_newbie()
 	_set_busy(false)
+	if ok > 0:
+		_collapse_newbie_after_action()
 	var text := "一键收获：成功 %d 块" % ok
 	if gained > 0:
 		text += "，获得 %d 份作物" % gained
