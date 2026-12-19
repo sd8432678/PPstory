@@ -1484,6 +1484,33 @@
    720
   ]
  },
+ "bleed": {
+  "file": "bg/farm_bg_B_bleed.png",
+  "size": [
+   1920,
+   1440
+  ],
+  "size_2x": [
+   3840,
+   2880
+  ],
+  "safe_area_origin": [
+   320,
+   360
+  ],
+  "safe_area_size": [
+   1280,
+   720
+  ],
+  "horizon_y_bleed": 543,
+  "vp_bleed": [
+   960,
+   543
+  ],
+  "ui_reserved_bottom_in_safe": 72,
+  "draw_rule": "1920×1440 画布按 cover 缩放；安全区 (320,360)-(1600,1080) 内容与 1280×720 版一致（仅最外 16px 与底边 20px 草带做过渡带）",
+  "expand_only": "草地/树丛/远山/天空；不含房子、池塘、土路、田块"
+ },
  "tiles_master": {
   "file": "tiles/master/tile_<state>.png",
   "size_1x": [

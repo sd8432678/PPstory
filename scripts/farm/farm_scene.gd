@@ -513,8 +513,11 @@ func _frame_grid() -> void:
 	var safe_bottom := 248.0 if portrait else 96.0
 	var safe_side := 16.0 if portrait else 24.0
 	var available := Vector2(viewport_size.x - safe_side * 2.0, viewport_size.y - safe_top - safe_bottom)
-	var zoom := clampf(minf(1.0, minf(available.x / rect.size.x, available.y / rect.size.y)), 0.25, 1.0)
-	var key := "v3|%s|%.3f|%s" % [viewport_size, zoom, rect.size]
+	# 底图 1920×1440 可裁切：zoom 至少要能把底图铺满视口（cover），同时保证田板完整可见（fit）
+	var cover_min := maxf(viewport_size.x / 1920.0, viewport_size.y / 1440.0)
+	var fit_max := minf(available.x / rect.size.x, available.y / rect.size.y)
+	var zoom := clampf(minf(maxf(1.0, cover_min), fit_max), 0.25, 4.0)
+	var key := "v4|%s|%.3f|%s" % [viewport_size, zoom, rect.size]
 	if key == _camera_key:
 		return
 	_camera_key = key
@@ -999,8 +1002,17 @@ func _on_harvest_all_pressed() -> void:
 	var fail := _harvest_fail
 	var gained := _harvest_gained
 	var first_error := _harvest_first_error
-	await _load_farm("")
-	await _refresh_newbie()
+	# 本地先落地（地块置空 + 重绘），网络对账放后台，保证点击到反馈 ≤600ms
+	for plot_any in targets:
+		var plot: Dictionary = plot_any
+		plot["state"] = "empty"
+		plot["crop_id"] = ""
+		plot["crop_name"] = ""
+		plot["ripe_at"] = 0
+		plot["planted_at"] = 0
+	_grid.render_farm(_farm)
+	_refresh_pending = true
+	_refresh_newbie()
 	_set_busy(false)
 	if ok > 0:
 		_collapse_newbie_after_action()

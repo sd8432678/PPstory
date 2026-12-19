@@ -4,11 +4,15 @@ extends Node2D
 ## - Art：美术 B 版底图，按设计尺寸 1280×720 放在世界原点，不拉伸；
 ## - Backdrop：超大面积纯色草地垫底，视口比设计尺寸大时不会露黑边（背景按 cover 语义向外延伸）。
 
-const ART_BACKGROUND_PATH := "res://assets/art/farm_rect/bg/farm_bg_B.png"
+## 可裁切底图（1920×1440，安全区 1280×720 起点 (320,360)），按 cover 铺满视口
+const ART_BACKGROUND_PATH := "res://assets/art/farm_rect/bg/farm_bg_B_bleed.png"
 const DEFAULT_BASE_COLOR := Color(0.267, 0.404, 0.239, 1.0)
 ## 垫底草地的世界范围：设计尺寸四周各留 2400px 余量
 const BACKDROP_MARGIN := 2400.0
 const ART_SIZE := Vector2(1280, 720)
+## bleed 图的安全区原点：世界 (0,0) 对应图内 (320,360)
+const BLEED_ORIGIN := Vector2(320, 360)
+const BLEED_SIZE := Vector2(1920, 1440)
 
 @export var base_color: Color = DEFAULT_BASE_COLOR
 
@@ -43,8 +47,14 @@ func set_art_background(path: String) -> bool:
 		return false
 	_art.texture = texture
 	_art.centered = false
-	_art.position = Vector2.ZERO
-	_art.scale = ART_SIZE / Vector2(texture.get_width(), texture.get_height())
+	var texture_size := Vector2(texture.get_width(), texture.get_height())
+	if texture_size.x >= BLEED_SIZE.x:
+		# bleed 图：按图内安全区原点反推世界位置，1:1 铺（超出设计画布的部分就是可裁切余量）
+		_art.position = -BLEED_ORIGIN
+		_art.scale = BLEED_SIZE / texture_size
+	else:
+		_art.position = Vector2.ZERO
+		_art.scale = ART_SIZE / texture_size
 	_art.visible = true
 	return true
 

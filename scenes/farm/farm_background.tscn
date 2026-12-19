@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/farm/farm_background.gd" id="1_bg"]
-[ext_resource type="Texture2D" path="res://assets/art/farm_rect/bg/farm_bg_B.png" id="2_art"]
+[ext_resource type="Texture2D" path="res://assets/art/farm_rect/bg/farm_bg_B_bleed.png" id="2_art"]
 
 [node name="FarmBackground" type="Node2D"]
 z_index = -100
