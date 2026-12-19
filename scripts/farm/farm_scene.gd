@@ -5,6 +5,9 @@ extends Node2D
 const LOGIN_SCENE := "res://scenes/login/login.tscn"
 const DEFAULT_CROP_NAME := "小麦"
 const TOAST_SECONDS := 2.5
+## 相机轻微倾斜（度）：0 = 正面直视。UI 在 CanvasLayer 上不跟着转。
+## 值由用户看完 3°/5°/7° 三档截图后写死，改这一处即可。
+const CAMERA_TILT_DEG := 0.0
 
 enum Mode { MY_FARM, NEIGHBOR }
 
@@ -72,6 +75,7 @@ var _newbie: Dictionary = {}     # 新手链视图（Protocol.newbie）
 var _plant_index: int = -1       # 待播种地块（种子选择弹窗用）
 var _plant_targets: Array = []   # 本次播种目标（支持多选/全部空地）
 var _camera_key: String = ""     # 相机取景签名，自己/邻居农场共用同一套参数
+var _camera_tilt_deg: float = CAMERA_TILT_DEG  # 预览三档时由调试脚本临时改，正式值走常量
 var _order_watch_left: float = 60.0  # 订单 TTL 盯梢（面板没开也要能提示）
 var _barn_place_pending: bool = false
 var _order_watch_busy: bool = false
@@ -406,7 +410,7 @@ func _frame_grid() -> void:
 	var viewport_size := get_viewport_rect().size
 	# 第 5/7 条：自己农场与邻居农场共用同一套安全区与缩放，切换不改相机参数。
 	# 左 420 给新手引导面板留位，右 220 给谷仓，上 152 / 下 172 给顶栏与操作栏。
-	var camera_key := "%s|%s|%s|%s" % [viewport_size, rect.position, rect.size, rect]
+	var camera_key := "%s|%s|%s|%.2f" % [viewport_size, rect.position, rect.size, _camera_tilt_deg]
 	if camera_key == _camera_key:
 		return
 	_camera_key = camera_key
@@ -415,11 +419,22 @@ func _frame_grid() -> void:
 	var safe_left := 420.0
 	var safe_right := 220.0
 	var available := Vector2(viewport_size.x - safe_left - safe_right - 20.0, viewport_size.y - safe_top - safe_bottom)
-	var zoom := clampf(minf(available.x / rect.size.x, available.y / rect.size.y), 0.5, 2.4)
+	# 相机带倾角时，田板在屏幕上的外接盒会被放大，按放大后的尺寸算缩放，避免压到 UI 或出屏
+	var tilt := absf(deg_to_rad(_camera_tilt_deg))
+	var sin_t := sin(tilt)
+	var cos_t := cos(tilt)
+	var tilted_size := Vector2(
+		rect.size.x * cos_t + rect.size.y * sin_t,
+		rect.size.x * sin_t + rect.size.y * cos_t
+	)
+	var zoom := clampf(minf(available.x / tilted_size.x, available.y / tilted_size.y), 0.4, 2.4)
 	var safe_center := Vector2(safe_left + available.x * 0.5, safe_top + available.y * 0.5)
-	var shift := (viewport_size * 0.5 - safe_center) / zoom
+	# 偏移量在相机坐标系里，带倾角时要反向旋转回世界坐标，田板中心才会落在安全区中心
+	var offset := (viewport_size * 0.5 - safe_center) / zoom
+	var tilt_rad := deg_to_rad(_camera_tilt_deg)
 	_camera.zoom = Vector2.ONE * zoom
-	_camera.position = rect.get_center() + shift
+	_camera.rotation = tilt_rad
+	_camera.position = rect.get_center() + offset.rotated(-tilt_rad)
 	# 相机变换要下一帧才生效，谷仓在 _process 里补摆一次（屏幕坐标定位）
 	_barn_place_pending = true
 
