@@ -715,8 +715,8 @@ func _tile_state(plot: Dictionary) -> String:
 	if not bool(plot.get("unlocked", true)):
 		return "locked"
 	var state := _display_state(plot)
-	if state == "empty":
-		return "grass"
+		if state == "empty":
+			return "tilled"
 	if state == "ripe":
 		return "mature"
 	return "tilled" if _stage_of(plot) <= 1 else "growing"

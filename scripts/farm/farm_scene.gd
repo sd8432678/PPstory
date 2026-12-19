@@ -662,8 +662,10 @@ func _frame_grid() -> void:
 	var safe_left := 12.0 if portrait else 300.0
 	var safe_right := 12.0 if portrait else 20.0
 	var available := Vector2(viewport_size.x - safe_left - safe_right, viewport_size.y - safe_top - safe_bottom)
-	# 底图 1920×1440 可裁切：zoom 至少要能把底图铺满视口（cover），同时保证田板完整可见（fit）
-	var cover_min := maxf(viewport_size.x / 1920.0, viewport_size.y / 1440.0)
+	# 底图安全区 1280×720：横屏按设计画布 cover（左右多露背景时不会露垫底色接缝）
+	var cover_min := 1.0
+	if not portrait:
+		cover_min = maxf(viewport_size.x / DESIGN_SIZE.x, viewport_size.y / DESIGN_SIZE.y)
 	var fit_max := minf(available.x / rect.size.x, available.y / rect.size.y)
 	var zoom := clampf(minf(maxf(1.0, cover_min), fit_max), 0.25, 4.0)
 	var key := "v4|%s|%.3f|%s" % [viewport_size, zoom, rect.size]
