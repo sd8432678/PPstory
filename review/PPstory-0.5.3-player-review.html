@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一个普通玩家的 40 分钟 · PPstory 0.5.3 玩家体验评审</title>
+<style>
+  :root{
+    --ink:#2c2822; --muted:#6d6457; --cream:#f7f1e4; --paper:#fffdf8;
+    --line:#e4d9c3; --green:#3d6845; --green2:#5f8a5a; --gold:#c58a3a;
+    --red:#b4432f; --amber:#b4771c; --low:#5f7d5a;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; color:var(--ink); background:#efe7d8;
+    font-family:system-ui,-apple-system,"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:16px; line-height:1.75;
+  }
+  .wrap{max-width:1120px;margin:0 auto;padding:28px 20px 80px}
+  a{color:#2f5d3a}
+  .hero{
+    position:relative; overflow:hidden; border-radius:26px; padding:48px 48px 40px;
+    background:
+      radial-gradient(900px 300px at 85% 120%, rgba(197,138,58,.30), transparent 60%),
+      radial-gradient(600px 260px at 10% -20%, rgba(255,255,255,.14), transparent 60%),
+      linear-gradient(135deg,#1f3a2a 0%,#2f5438 55%,#456f47 100%);
+    color:#f9f4e7; box-shadow:0 20px 44px rgba(38,52,36,.18);
+  }
+  .hero::after{
+    content:""; position:absolute; right:-60px; bottom:-80px; width:300px; height:300px;
+    border:44px solid rgba(249,244,231,.06); border-radius:50%;
+  }
+  .kicker{font-size:12px; letter-spacing:.22em; text-transform:uppercase; color:#e5c78e; font-weight:700}
+  .hero h1{font-size:clamp(28px,4.2vw,46px); line-height:1.22; margin:14px 0 14px; font-weight:800; letter-spacing:.01em}
+  .hero .lede{max-width:820px; font-size:17px; color:#efe6d2; margin:0}
+  .hero .meta{display:flex; flex-wrap:wrap; gap:10px 18px; margin-top:22px; font-size:13px; color:#d9ceb6}
+  .stat-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:26px}
+  .stat{background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16); border-radius:14px; padding:16px 18px}
+  .stat b{display:block; font-size:26px; line-height:1.2; color:#fff8e8}
+  .stat span{display:block; font-size:12.5px; color:#d9ceb6; margin-top:6px; line-height:1.5}
+  section{margin-top:34px}
+  h2{font-size:26px; line-height:1.3; margin:0 0 6px; letter-spacing:.01em}
+  h2 .sub{display:block; font-size:13px; font-weight:500; color:var(--muted); letter-spacing:.08em; margin-top:6px}
+  .card{background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:26px 28px; box-shadow:0 6px 18px rgba(80,64,40,.05)}
+  .toc{display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 0; padding:0; list-style:none}
+  .toc a{display:inline-block; text-decoration:none; font-size:13px; padding:6px 11px; border-radius:999px; background:#eee4d1; color:#4c4336; border:1px solid #e0d3ba}
+  .toc a:hover{background:#e4d6bc}
+  .note{background:#fff6e6; border:1px dashed #d3a04a; border-radius:14px; padding:18px 20px; font-size:14.5px}
+  .note h3{margin:0 0 8px; font-size:16px}
+  .warn{background:#fbeeea; border-left:5px solid var(--red); border-radius:12px; padding:16px 18px; font-size:14.5px}
+  .warn b{color:#8f2f20}
+  .issue{background:var(--paper); border:1px solid var(--line); border-left:7px solid var(--low); border-radius:15px; padding:24px 26px; margin:18px 0; box-shadow:0 5px 16px rgba(80,64,40,.045)}
+  .issue.block{border-left-color:var(--red)}
+  .issue.mid{border-left-color:var(--amber)}
+  .issue.low{border-left-color:var(--low)}
+  .issue-head{display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap}
+  .badge{flex:none; font-size:12px; font-weight:800; color:#fff; border-radius:999px; padding:4px 11px; letter-spacing:.08em; margin-top:4px}
+  .badge.block{background:var(--red)} .badge.mid{background:var(--amber)} .badge.low{background:var(--low)}
+  .issue h3{font-size:20px; line-height:1.45; margin:0; flex:1; min-width:260px}
+  .scene,.feel,.fix{margin-top:14px}
+  .lab{display:inline-block; font-size:12px; font-weight:800; letter-spacing:.12em; color:#8a7b64; margin-right:8px}
+  blockquote{margin:14px 0 0; padding:13px 16px; background:#faf2e2; border-left:4px solid #d9a441; border-radius:0 10px 10px 0; color:#493a26; font-size:15.5px}
+  blockquote::before{content:"“"; font-size:22px; color:#c58a3a; margin-right:2px}
+  blockquote::after{content:"”"; font-size:22px; color:#c58a3a; margin-left:2px}
+  .fix{background:#eef4e9; border-radius:11px; padding:13px 16px; font-size:14.5px}
+  .fix b{color:#315c39}
+  .figs{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:18px; align-items:start}
+  .figs.one{grid-template-columns:1fr}
+  figure{margin:0}
+  figure img{width:100%; display:block; border:1px solid #d9cfba; border-radius:10px; background:#ddd}
+  figure img.portrait{max-height:620px; width:auto; max-width:100%; margin:0 auto}
+  figcaption{font-size:13px; line-height:1.55; color:#6b6152; margin-top:7px}
+  .table-wrap{overflow-x:auto}
+  table{width:100%; border-collapse:collapse; font-size:14px; margin-top:14px}
+  th{background:#3d6845; color:#fff; text-align:left; padding:10px 12px; font-weight:700; white-space:nowrap}
+  td{padding:10px 12px; border-bottom:1px solid #e8dfcd; vertical-align:top}
+  tr:nth-child(even) td{background:#fbf8f0}
+  .num{font-variant-numeric:tabular-nums; white-space:nowrap}
+  .good li{margin:8px 0}
+  .top3{display:grid; gap:14px}
+  .t3{display:flex; gap:16px; background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:20px 22px; box-shadow:0 5px 14px rgba(80,64,40,.04)}
+  .t3 .n{flex:none; width:38px; height:38px; border-radius:50%; background:var(--green); color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; font-size:18px}
+  .t3 h3{margin:0 0 4px; font-size:18px}
+  .t3 p{margin:0; font-size:14.5px; color:#5b5244}
+  .gallery{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:16px}
+  .gallery figure img{aspect-ratio:16/9; object-fit:cover}
+  .foot{margin-top:40px; color:#7b7060; font-size:12.5px; text-align:center}
+  @media (max-width:800px){
+    .hero{padding:30px 22px 26px; border-radius:18px}
+    .stat-grid{grid-template-columns:1fr}
+    .figs,.gallery{grid-template-columns:1fr}
+    .card{padding:20px}
+    .issue{padding:20px}
+    .wrap{padding:16px 12px 60px}
+  }
+  @media print{
+    body{background:#fff}
+    .hero{box-shadow:none}
+    .issue,.card,.t3{box-shadow:none; break-inside:avoid}
+    figure{break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="kicker">真实玩家体验评审 · 不是找 BUG</div>
+    <h1>一个普通玩家的 40 分钟：<br>农场是舒服的，但前 30 分钟一直在找“下一步”</h1>
+    <p class="lede">我用全新游客号从零玩到 Lv.3、7 块地，记录“哪里难受、哪里没动机、哪里缺反馈”。结论按阻断／很烦／一般排序；每条都落到玩家感受，最后给“如果只改三条”。</p>
+    <div class="meta">
+      <span>对象：PPstory-Stage1-Online-0.5.3-Windows-x86_64</span>
+      <span>服务器：150.158.110.58:8080</span>
+      <span>视口：1280×720 / 720×1280</span>
+      <span>账号：全新游客 农夫9e02 / 农夫95fd</span>
+    </div>
+    <div class="stat-grid">
+      <div class="stat"><b>30 分钟</b><span>6/7，胡萝卜还剩 293 秒；底部只有“更多”可点</span></div>
+      <div class="stat"><b>差 2 点</b><span>教程 + 胡萝卜订单做完，离 Lv.3 只差 2 经验</span></div>
+      <div class="stat"><b>4 次点击 → 1 份小麦</b><span>偷菜一次的全部反馈，价值 3 金币</span></div>
+    </div>
+  </header>
+
+  <section>
+    <div class="card">
+      <h2>先说清楚三件事<span class="sub">避免把环境噪声或版本问题算到玩法头上</span></h2>
+      <div class="warn">
+        <b>1）包名和服务器版本对不上。</b>包名写 Stage1 0.5.3，服务器 <code>/healthz</code> 返回 <code>0.6.0-stage2b</code>；主界面已经出现“部落 / 互助面板 / 被帮助 / 对方未守夜”这些阶段 2 内容。如果这不是有意为之，先确认包体；否则“部落 / 被帮助”相关结论要重跑。
+      </div>
+      <p style="margin:12px 0 0;font-size:14.5px;color:#5b5244"><b>2）采集方式：</b>沙箱是 Linux，我用 Godot 4.5.1 直接加载同包的 <code>.pck</code>（不是从仓库重编），客户端内容与 Windows 包一致。本机通过代理访问，个别截图顶部会出现“连接已恢复／网络中断”提示，这是采集环境噪声，已从结论中排除。</p>
+      <p style="margin:8px 0 0;font-size:14.5px;color:#5b5244"><b>3）账号与数据：</b>横屏 40 分钟用全新游客“农夫9e02”，竖屏首屏另开“农夫95fd”；只创建新号，没有改 staging 数据。邻居列表里的“美术验收 / 测试101”是服务器上已有的其他账号，只读未动。</p>
+      <div class="note" style="margin-top:18px">
+        <h3>一句话结论</h3>
+        这版“能玩”，农场第一眼也舒服；但前 40 分钟被三件事轮流劝退：<b>第一次不知道要播种</b>、<b>7 步走完差 2 点经验</b>、<b>竖屏下订单/商店/背包直接消失</b>。问题不在画面，在“下一步该干什么”和“干了之后有什么反馈”。
+      </div>
+      <ul class="toc">
+        <li><a href="#timeline">40 分钟流水账</a></li>
+        <li><a href="#block">阻断</a></li>
+        <li><a href="#mid">很烦</a></li>
+        <li><a href="#low">一般</a></li>
+        <li><a href="#data">数据复算</a></li>
+        <li><a href="#good">也有好的</a></li>
+        <li><a href="#top3">只改三条</a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="timeline">
+    <h2>40 分钟流水账<span class="sub">时间来自截图与操作记录；不是估算</span></h2>
+    <div class="card table-wrap">
+      <table>
+        <thead><tr><th>时间</th><th>我做了什么</th><th>当时的真实感受</th></tr></thead>
+        <tbody>
+          <tr><td class="num">18:27</td><td>游客登录，看到 6 块地、新手 0/7“收获 3 次小麦”</td><td>“没种过，收什么？”先点了两块黑土，都被“请先解锁 #7”挡回来</td></tr>
+          <tr><td class="num">18:30</td><td>打开“批量播种”，点小麦行，种下 6 块</td><td>“原来点种子就直接种了，没有播种按钮，我差点点取消”</td></tr>
+          <tr><td class="num">18:32</td><td>一键收获 18 小麦，新手 2/7</td><td>“飘字 +18 挺爽，但地里没有收获动画，作物直接没了”</td></tr>
+          <tr><td class="num">18:33</td><td>背包卖 18 小麦，+54 金币，新手 3/7</td><td>“点之前看不到总价，‘可得…’被数量框截断；点一下全卖了，没有确认”</td></tr>
+          <tr><td class="num">18:35</td><td>订单交 12 小麦，+58 金币，升 Lv.2，新手 5/7</td><td>“升级了吗？只看到等级数字变了，没有提示”</td></tr>
+          <tr><td class="num">18:48</td><td>种 6 胡萝卜，开始 15 分钟等待</td><td>“15 分钟？这期间我干嘛？”</td></tr>
+          <tr><td class="num">18:52</td><td>邻居串门，偷 1 份小麦；再点一次没反应</td><td>“我是来串门的，不知道能偷；偷到 1 个小麦 3 块钱，第二次点像卡住”</td></tr>
+          <tr><td class="num">18:58</td><td>30 分钟：胡萝卜剩 293 秒，底部只有“更多”能点</td><td>“订单全材料不足，商店只有两种种子，偷菜一次一份；想关游戏”</td></tr>
+          <tr><td class="num">19:03</td><td>收 24 胡萝卜，教程 7/7，Lv.2 209/250</td><td>“卡片只写‘自由经营你的农场吧’，然后就没了；还差 41 经验才 Lv.3”</td></tr>
+          <tr><td class="num">19:05</td><td>交胡萝卜订单，Lv.2 248/250</td><td>“只差 2 点？我什么都做对了，还要再等一轮小麦”</td></tr>
+          <tr><td class="num">19:07</td><td>再种一轮小麦，收 6 块，升 Lv.3；解锁第 7 块</td><td>“点一下 300 金币直接没了，没有二次确认；下一个 450 的按钮还亮着”</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="block">
+    <h2>阻断<span class="sub">不解决，玩家走不到核心循环，或直接换平台</span></h2>
+
+    <article class="issue block">
+      <div class="issue-head"><span class="badge block">阻断</span><h3>1. 竖屏 720×1280：订单、商店、背包、邻居、部落、退出全部在屏幕外</h3></div>
+      <div class="scene"><span class="lab">场景</span>横屏 1280×720 一切正常；切到 720×1280，顶栏只剩“名字 · Lv · 金币 · 地块”，经验条右侧“被帮助 暂…”被裁，房子/谷仓被裁掉，新手卡占了屏幕左上约四分之一。底部“更多/批量播种/一键收获/解锁下一块”能换行显示，但卖菜、交订单、看背包的入口全没了。</div>
+      <blockquote>横屏我刚学会卖菜交订单，竖屏一开，商店和背包没了。手机上我怎么玩？</blockquote>
+      <div class="feel"><span class="lab">感受</span>不是“布局有点挤”，是核心闭环直接断掉：种完收完，卖不了、交不了订单，只能看着。对新玩家来说，这比任何数值问题都致命。</div>
+      <div class="fix"><b>建议</b>：顶栏入口改成底部 tab／汉堡菜单／可横向滑动，至少保证订单、商店、背包、邻居四个入口在竖屏可达；农场镜头按竖屏重新取景（现在房子和谷仓被裁）；新手卡改成可折叠的底部抽屉，不要盖住农田。改完用 720×1280 完整跑一遍“种→收→卖→订单”。</div>
+      <div class="figs one">
+        <figure><img src="shots/portrait_top.jpg" alt="竖屏顶栏特写" style="max-width:720px"><figcaption>顶栏特写：只有名字/等级/金币/地块，订单、商店、背包、邻居、部落、退出全部不存在；经验条也被裁断。</figcaption></figure>
+        <figure><img class="portrait" src="shots/portrait.jpg" alt="720x1280 竖屏农场首屏"><figcaption>720×1280 首屏：顶栏没有任何功能入口；房子和谷仓被裁到屏幕外；新手卡盖住左侧农田。</figcaption></figure>
+      </div>
+      <p style="font-size:13.5px;color:#6b6152;margin:12px 0 0">注：PC 横屏不受影响。如果这版只发 PC，可把它降级为“移动端阻断”；但团队计划扩 Android，这是上线前必须解决的平台问题。</p>
+    </article>
+
+    <article class="issue block">
+      <div class="issue-head"><span class="badge block">阻断</span><h3>2. 前 60 秒：教程让我“收获”，但没人告诉我先“播种”</h3></div>
+      <div class="scene"><span class="lab">场景</span>首次进入，新手卡第一行就是“当前：收获 3 次小麦 0/3”，没有“播种”这一步，也没有箭头/高亮。6 块已解锁地是绿苔，18 块未解锁地是黑土——黑土反而更像能种的地。我按直觉点了两次黑土，都被“请先解锁地块 #7（Lv.3 · 300 金币）”挡回来；底部只写“未选中地块（点击地块查看）”。</div>
+      <blockquote>它让我去收小麦，可我还没种。黑土地看着能种，点下去说没解锁；好不容易找到播种，又只有取消。</blockquote>
+      <div class="feel"><span class="lab">感受</span>第一分钟就产生“我是不是玩错了”的自我怀疑。不是不会点，是游戏没告诉我该点哪；而且视觉上把“不能种”的地画得比“能种”的地更像土。</div>
+      <div class="fix"><b>建议</b>：第一步改成“点地块 → 选种子 → 播种”，用箭头/聚光指向“批量播种”，并给一句“先播种，2 分钟后收”；6 块已解锁地做成明显的可种土壤（高亮/呼吸/小铲子），锁定地加锁/围栏/灰化；“批量播种”改名为“播种”，别让主动词藏在“批量”里。</div>
+      <div class="figs">
+        <figure><img src="shots/first_farm.jpg" alt="首次进入农场首屏"><figcaption>首屏：新手 0/7 写“收获 3 次小麦”，但没有播种步骤；6 块已解锁地是绿苔，黑土反而是锁定的。</figcaption></figure>
+        <figure><img src="shots/locked_plot.jpg" alt="点击锁定地块后的提示"><figcaption>按直觉点黑土：提示“请先解锁地块 #7”，但我点的是 #19；对新手来说这句提示也在说别的地。</figcaption></figure>
+      </div>
+    </article>
+  </section>
+
+  <section id="mid">
+    <h2>很烦<span class="sub">不阻断，但会让玩家皱眉、犹豫，或者在心里给游戏减分</span></h2>
+
+    <article class="issue mid">
+      <div class="issue-head"><span class="badge mid">很烦</span><h3>1. 种子选择器：点种子=提交，唯一显眼的按钮是“取消”</h3></div>
+      <div class="scene"><span class="lab">场景</span>“批量播种”弹窗里只有两行种子和“取消”。种子行看起来像输入框/选项卡，不是按钮；点一下就直接种下 6 块，没有确认。提示写“勾选下方可一次种满全部空地”，但复选框在种子行下面、取消上面，方位说反了。</div>
+      <blockquote>我以为那两行是选项卡，结果点一下就种了；上面写“勾选下方”，下方只有取消。</blockquote>
+      <div class="fix"><b>建议</b>：加一个主按钮“播种 6 块（消耗 6 小麦种子）”，让“取消”退到次要位置；每行显示“2 分钟 · 收 3 个 · 卖 3 金/个”；提示改成“勾选上方”；种子不够时行置灰并写“缺 X 颗”。</div>
+      <figure><img src="shots/seed_picker.jpg" alt="种子选择弹窗"><figcaption>“选择种子 · 将播种 6 块”：两行种子 + 勾选 + 提示 + 取消，没有任何“播种/确定”按钮。</figcaption></figure>
+    </article>
+
+    <article class="issue mid">
+      <div class="issue-head"><span class="badge mid">很烦</span><h3>2. 7 步走完的落差：没有庆祝、没有下一步，交完订单只差 2 点</h3></div>
+      <div class="scene"><span class="lab">场景</span>19:03 教程 7/7，Lv.2 209/250，还差 41 到 Lv.3。展开完成卡片，只有“新手引导已完成 / 自由经营你的农场吧 / 收起”。交掉胡萝卜订单（+39 XP）后变成 248/250，<b>还差 2 点</b>；只能再种一轮小麦、等 2 分钟。升到 Lv.3 时也没有升级提示，下一目标直接跳到“升到 Lv.4（还差 306）”。</div>
+      <blockquote>教程刚结束就让我自由经营，我自由了 41 点经验；最难受的是订单交完只差 2 点，明明什么都做对了，还要再等两分钟。</blockquote>
+      <div class="feel"><span class="lab">感受</span>像被教练带到山顶，然后教练说“你自己走吧”，还差两步才到缆车站。不是不能走，是情绪断了：刚建立起来的“跟着做就有反馈”突然消失。</div>
+      <div class="fix"><b>建议</b>：最后一步改成“解锁第 7 块”，奖励补到正好 Lv.3（或最后一步 +5 XP，消除 2 点差）；7/7 时给一张完成总结（350 金币 / 300 经验 / 胡萝卜种子 / 第 7 块地的解锁资格），再给 3 个带进度的短期目标（解锁第 7 块、交一单、偷一次菜）；升级时加横幅和“新解锁预览”。</div>
+      <div class="figs">
+        <figure><img src="shots/tutorial_done.jpg" alt="新手引导完成后的卡片"><figcaption>7/7 后只有“自由经营你的农场吧”，没有奖励总结，也没有“去解锁第 7 块”的按钮。</figcaption></figure>
+        <figure><img src="shots/two_xp.jpg" alt="差2点经验与订单全材料不足"><figcaption>交完胡萝卜订单：Lv.2 248/250，下一目标“升到 Lv.3（还差 2 经验）”；三张订单全部“材料不足”。</figcaption></figure>
+      </div>
+    </article>
+
+    <article class="issue mid">
+      <div class="issue-head"><span class="badge mid">很烦</span><h3>3. 30 分钟：只有等待，没有“现在能做”的事</h3></div>
+      <div class="scene"><span class="lab">场景</span>18:58（登录后 30 分钟），6/7，胡萝卜还剩 293 秒；订单三张全部材料不足；商店只有小麦/胡萝卜两种种子；偷菜一次只给 1 份。底部“批量播种/一键收获/解锁下一块”都是灰的，只有“更多”能点。没有日常任务、没有登录奖励、没有“菜好了”的提醒。</div>
+      <blockquote>等了 15 分钟，收完还差 2 点经验；这 5 分钟我除了看倒计时没别的可做，想关游戏。</blockquote>
+      <div class="feel"><span class="lab">感受</span>不是嫌 15 分钟长，是这 15 分钟里游戏没有给我任何一个小目标。种菜游戏的“等待”应该配一个“顺手能做”的动作，而不是把玩家晾在田边。</div>
+      <div class="fix"><b>建议</b>：给 30 分钟节点一个 1-2 分钟的动作（帮邻居浇水/每日签到/“去看看谁家熟了”）；胡萝卜缩到 8-10 分钟，或在 Lv.2 加一种 3 分钟短作物；作物成熟时给推送/回来提示；订单板加“下次刷新倒计时”；商店预告 Lv.4 土豆，让玩家知道撑过去有什么。</div>
+      <div class="figs">
+        <figure><img src="shots/wait_30min.jpg" alt="30分钟等待状态"><figcaption>18:58，30 分钟：胡萝卜剩 293 秒，底部只有“更多”可点；顶部“下一目标”的奖励还被截成“+30 经验…”。</figcaption></figure>
+        <figure><img src="shots/carrot_ready.jpg" alt="胡萝卜成熟"><figcaption>15 分钟后终于成熟；收获反馈只有一条飘字和底部“已成熟”，地块上没有明显成熟标记。</figcaption></figure>
+      </div>
+      <p style="font-size:13px;color:#6b6152;margin:10px 0 0">截图顶部的“连接已恢复”为本机代理提示，不是包内问题；已排除。</p>
+    </article>
+
+    <article class="issue mid">
+      <div class="issue-head"><span class="badge mid">很烦</span><h3>4. 偷菜：招牌玩法藏在“去串门”里，偷完像卡住</h3></div>
+      <div class="scene"><span class="lab">场景</span>“邻居推荐”整页只写“点击「去串门」查看对方农场”，没有“偷”字、没有今日次数、没有收益说明。进农场后要先点地块、再点“偷菜”，4 次点击换 1 份小麦（3 金币）。偷完按钮变暗，但地块仍然显示成熟小麦；再点一次没有任何提示，也没有“已偷/本次串门 1 份”的标记。</div>
+      <blockquote>我是来串门的，不知道能偷；偷到 1 个小麦 3 块钱，第二次点像卡住了。这样我为什么要每天回来？</blockquote>
+      <div class="feel"><span class="lab">感受</span>这是阶段 1 最有记忆点的社交玩法，但玩家既发现不了，也感受不到“赚到了”。偷一次 3 金币，连一次买种子的钱都不够，缺少“明天再来”的理由。</div>
+      <div class="fix"><b>建议</b>：入口直接写“去偷菜（今日 1/3）”；列表里标出“有 3 块可偷”；偷完把地块标“已偷”，并提示“本次串门已偷 1 份，去下一家”；每日结算“今日偷菜 3/3，获得 12 份”；适当提高单次收益或加“连续串门”小奖励。</div>
+      <div class="figs">
+        <figure><img src="shots/neighbors.jpg" alt="邻居推荐面板"><figcaption>邻居推荐：只有“去串门/查看对方农场”，没有“偷菜”两个字，也没有次数和收益预期。</figcaption></figure>
+        <figure><img src="shots/stolen.jpg" alt="偷菜成功"><figcaption>偷菜成功：飘字“获得小麦×1”，价值 3 金币；按钮随后变暗，但地块仍是成熟状态。</figcaption></figure>
+      </div>
+    </article>
+
+    <article class="issue mid">
+      <div class="issue-head"><span class="badge mid">很烦</span><h3>5. 解锁下一块：手滑一次 300 金币就没了</h3></div>
+      <div class="scene"><span class="lab">场景</span>Lv.2 点“解锁下一块”会先弹说明（等级不足，确认按钮是灰的，这部分做得对）；升到 Lv.3、金币够 300 后，同一个按钮点一下直接扣款，没有二次确认。扣完“解锁下一块”仍然亮着，下一块要 450 金币，手一抖又会再扣一次。</div>
+      <blockquote>我以为点开的是说明，结果 300 金币直接没了；下一个 450 的按钮还亮着，手一抖又要没。</blockquote>
+      <div class="fix"><b>建议</b>：无论等级够不够，都先弹确认（花费 / 等级 / 解锁后地块数）；金额超过 100 金币时用“长按/二次点击”确认；按钮上直接写“解锁 #7 · 300 金币”，买不起时写“还差 X 金币”并置灰。</div>
+      <div class="figs">
+        <figure><img src="shots/unlock_blocked.jpg" alt="等级不足时的解锁弹窗"><figcaption>Lv.2：先弹说明，确认按钮灰掉——这个状态是清楚的。</figcaption></figure>
+        <figure><img src="shots/unlock_instant.jpg" alt="Lv3解锁直接扣款"><figcaption>Lv.3 且金币够：点一下直接“地块 #7 已解锁（花费 300 金币）”，没有确认；按钮仍可继续点。</figcaption></figure>
+      </div>
+    </article>
+
+    <article class="issue mid">
+      <div class="issue-head"><span class="badge mid">很烦</span><h3>6. 卖出：看不到总价，也没有确认</h3></div>
+      <div class="scene"><span class="lab">场景</span>背包点小麦后，卖出条出现在面板最底部；文案是“小麦 ×18 · 3 金/个 · 可得…”，总价被数量框截断。数量默认 18（全部），点“卖出”直接卖光，没有确认。卖完才在飘字里看到“+54 金币”。</div>
+      <blockquote>我卖了 18 个小麦，点之前不知道能拿多少，点完才看到 +54；要是点错了，能撤回吗？</blockquote>
+      <div class="fix"><b>建议</b>：把“3 金/个 × 18 = 54 金”完整显示出来；加“− / + / 最大”；数量大于 10 或金额大于 100 时二次确认；卖出条跟在选中物品下方，不要跑到面板底部。</div>
+      <div class="figs">
+        <figure><img src="shots/bag_sell.jpg" alt="背包卖出条"><figcaption>点小麦后，卖出条出现在底部；总价“可得…”被数量框截断。</figcaption></figure>
+        <figure><img src="shots/bag_detail.jpg" alt="出售行特写"><figcaption>特写：“小麦 ×18 · 3 金/个 · 可得…”——最关键的总价没有显示。</figcaption></figure>
+      </div>
+    </article>
+
+    <article class="issue mid">
+      <div class="issue-head"><span class="badge mid">很烦</span><h3>7. 关掉再打开像新号：没有“欢迎回来”，也不显示上次的名字</h3></div>
+      <div class="scene"><span class="lab">场景</span>种下 7 块小麦后关掉游戏，2 分钟后再打开：进度、金币、等级、地块都在，小麦也确实熟了——这部分是好的。但登录页还是空白的“昵称（可留空） / 农夫”，没有“继续 农夫9e02”，也没有“离线期间 7 块小麦成熟”的提示；进去后没有任何欢迎回来/离线收益汇总。</div>
+      <blockquote>关掉两分钟再开，登录页还是让我重新输入；我第一反应是“进度没了吧”，进去才发现都在。</blockquote>
+      <div class="feel"><span class="lab">感受</span>离线生长是对的，但“回来”这个瞬间没有接住玩家。每天回来的人，第一眼应该看到“你不在的时候发生了什么”，而不是一张像新号的登录页。</div>
+      <div class="fix"><b>建议</b>：登录页显示“继续游戏 · 农夫9e02 · Lv.3 · 7 块地”一键进入；进农场给一张“离线 2 分钟：7 块小麦成熟，可收 21 份”的欢迎卡；一键收获直接放在卡上。</div>
+      <figure><img src="shots/back_farm.jpg" alt="重新登录后的农场"><figcaption>重开后：Lv.3、606 金币、7 块地都在，7 块小麦也熟了；但没有任何“欢迎回来/离线收益”提示。</figcaption></figure>
+    </article>
+  </section>
+
+  <section id="low">
+    <h2>一般<span class="sub">不影响完成，但会让信息变模糊、点击变犹豫</span></h2>
+
+    <article class="issue low">
+      <div class="issue-head"><span class="badge low">一般</span><h3>1. 商店只写价格，不写产量、时间、收益；未来作物也不预告</h3></div>
+      <div class="scene"><span class="lab">场景</span>Lv.2 商店只有“胡萝卜种子 24 金 · 持有 4”“小麦种子 6 金 · 持有 18”，没有“能收几个 / 多久 / 卖多少”。Lv.4 的土豆（1 小时）、Lv.6 的玉米（4 小时）在商店里完全看不到。</div>
+      <blockquote>小麦 6 金、胡萝卜 24 金，我不知道能收几个、多久、卖多少，只能瞎选；也不知道升级后有什么新作物。</blockquote>
+      <div class="fix"><b>建议</b>：每行加“15 分钟 · 收 4 个 · 卖 12 金/个 · 净赚 144”；把未解锁作物做成灰色预告“Lv.4 解锁土豆（1 小时）”，给玩家一个升级理由。</div>
+      <figure><img src="shots/shop_lv2_panel.jpg" alt="Lv2 种子商店"><figcaption>商店两种种子：只有价格和持有数；产量、生长时间、售价、净利润都看不到。</figcaption></figure>
+    </article>
+
+    <article class="issue low">
+      <div class="issue-head"><span class="badge low">一般</span><h3>2. 订单只写金币，不写经验，也不说什么时候刷新</h3></div>
+      <div class="scene"><span class="lab">场景</span>订单卡写“奖励 58 金币 / 96 金币 / 250 金币”，没有经验；底部是“可交 1 · 筹备 2 · 已过期 0 · 已交付 0”，没有“下次刷新 2 小时 13 分”。交完三单后，玩家不知道要等到什么时候。</div>
+      <blockquote>交订单只看到 58 金币，不知道给多少经验；交完三单后，不知道什么时候会有新订单。</blockquote>
+      <div class="fix"><b>建议</b>：订单卡加“+7 经验 / +39 经验”；页脚加“下次刷新 2:13 后 / 每 6 小时刷新”；“可交付”用绿色描边，别和“材料不足”的棕色太接近。</div>
+      <figure><img src="shots/orders.jpg" alt="订单板"><figcaption>订单板：金币奖励清楚，但经验、刷新时间、交付后的下一步都不在界面上。</figcaption></figure>
+    </article>
+
+    <article class="issue low">
+      <div class="issue-head"><span class="badge low">一般</span><h3>3. “更多”菜单像贴在谷仓上的影子，点外面也不关</h3></div>
+      <div class="scene"><span class="lab">场景</span>点左下“更多”，菜单出现在屏幕右下、谷仓上方，半透明、没有边框，和触发按钮隔了大半个屏幕；点农田/打开订单后它仍然挂着。里面是“播种当前地块 / 收获当前地块”。</div>
+      <blockquote>这个菜单像贴在谷仓上的影子，点外面也不消失；我都不知道它和左下角的“更多”是一伙的。</blockquote>
+      <div class="fix"><b>建议</b>：菜单贴着“更多”按钮展开、用不透明底色和边框；点空白/Esc 关闭；如果“播种/收获当前地块”是常用动作，直接提到主操作条，不要藏在二级菜单。</div>
+      <figure><img src="shots/more_menu.jpg" alt="更多菜单"><figcaption>“更多”菜单：半透明、远离触发按钮、盖在谷仓和地块价格牌上；点外面不会关闭。</figcaption></figure>
+    </article>
+
+    <article class="issue low">
+      <div class="issue-head"><span class="badge low">一般</span><h3>4. 背包空槽与成熟提示：东西在哪、能不能收，全靠底部一行字</h3></div>
+      <div class="scene"><span class="lab">场景</span>背包 12 格只有 2 件，其余都写“空”；种子“不可出售”的说明在底部小字；点物品后卖出条出现在底部。农田里成熟只靠底部“已成熟”，6 块地的作物很小，混种时很难看出哪块能收。</div>
+      <blockquote>背包一大片“空”，我还以为卡了；菜在哪我也看不清，只看到底部写已成熟。</blockquote>
+      <div class="fix"><b>建议</b>：背包只显示已占用格 + “+”扩展，或给物品图标；成熟地块加金色边框/跳动/小气泡；选中地块显示“作物 + 剩余时间 + 预计产量”；“一键收获”上显示“可收 7 块”。</div>
+      <div class="figs">
+        <figure><img src="shots/bag_sell.jpg" alt="背包界面"><figcaption>背包：12 格里大片“空”，卖出条在底部，种子不可出售的说明也在底部小字。</figcaption></figure>
+        <figure><img src="shots/harvest.jpg" alt="收获反馈"><figcaption>收获：飘字“获得 18 份作物”是主要反馈；地块本身没有成熟/收获动画。</figcaption></figure>
+      </div>
+    </article>
+
+    <article class="issue low">
+      <div class="issue-head"><span class="badge low">一般</span><h3>5. 阶段 2 内容漏进阶段 1：部落 / 被帮助 / 对方未守夜</h3></div>
+      <div class="scene"><span class="lab">场景</span>Lv.1 主界面就有“部落”一级入口，点进去是“部落大厅 / 互助面板 / 成员列表 / 部落仓库 / 部落订单”，创建要 Lv.5 + 3000 金币，加入要 Lv.3；顶栏写“被帮助 暂无”，邻居农场写“对方未守夜”，都没有解释。它们还占掉了顶栏宽度，把“下一目标”的奖励挤成“+30 经验…”。</div>
+      <blockquote>我才 1 级，顶上就写“被帮助”“对方未守夜”，我不知道这是什么；主界面还让我建部落，但要 5 级和 3000 金币。</blockquote>
+      <div class="fix"><b>建议</b>：Stage 1 包先隐藏部落/互助/守夜，或统一标“即将开放”；把“被帮助/守夜”换成玩家能理解的“今日被偷 0 次 / 可偷 3 次”；给“下一目标”完整宽度，别让状态文案挤掉奖励。</div>
+      <div class="figs">
+        <figure><img src="shots/tribe.jpg" alt="部落面板"><figcaption>Lv.1 的“部落”面板：五个阶段 2 页签，创建门槛 Lv.5 + 3000 金币，新玩家完全用不上。</figcaption></figure>
+        <figure><img src="shots/status.jpg" alt="被帮助状态文案"><figcaption>“被帮助 暂无”占着顶栏，把“下一目标”的奖励文案挤成“+30 经…”。</figcaption></figure>
+      </div>
+    </article>
+
+    <article class="issue low">
+      <div class="issue-head"><span class="badge low">一般</span><h3>6. 没菜可收时“一键收获”还是亮的，点了没反应</h3></div>
+      <div class="scene"><span class="lab">场景</span>首屏和空田状态下，“一键收获”与“解锁下一块”都是浅金色，和可用状态差别很小；点了没有成熟作物时没有任何提示。批量播种在没有空地/种子不足时也不说明原因。</div>
+      <blockquote>没菜可收的时候，一键收获还是亮的，点了没反应，我以为卡了。</blockquote>
+      <div class="fix"><b>建议</b>：禁用态用明显的灰 + 低透明度，并在按钮上写原因（“没有成熟作物”/“没有空地”/“种子不足”）；可用时再变金色。</div>
+      <figure><img src="shots/first_farm.jpg" alt="首屏按钮状态"><figcaption>首屏：一键收获/解锁下一块与可用按钮的色差很小；新玩家很难一眼判断哪个能点。</figcaption></figure>
+    </article>
+  </section>
+
+  <section id="data">
+    <h2>数据复算<span class="sub">把“差一点”算清楚；这些数据来自实际界面与服务端目录，不是感觉</span></h2>
+    <div class="card table-wrap">
+      <table>
+        <thead><tr><th>项目</th><th>数值</th><th>界面上看得到吗</th></tr></thead>
+        <tbody>
+          <tr><td>小麦</td><td class="num">120 秒 / 3 个/块 / 3 金/个 / 1 XP</td><td>时间只在选中后底部；产量收获后才知道；单价在背包；收益要自己算</td></tr>
+          <tr><td>胡萝卜</td><td class="num">900 秒 / 4 个/块 / 12 金/个 / 5 XP</td><td>同上；商店完全不显示</td></tr>
+          <tr><td>6 块小麦一轮</td><td class="num">18 个 / 54 金 / +6 XP</td><td>只有飘字“+18”；没有“本轮 +54 金”的汇总</td></tr>
+          <tr><td>6 块胡萝卜一轮</td><td class="num">24 个 / 288 金 / +30 XP</td><td>同上</td></tr>
+          <tr><td>订单：小麦 ×12</td><td class="num">58 金 / +7 XP</td><td>金币可见，经验不可见</td></tr>
+          <tr><td>订单：胡萝卜 ×13</td><td class="num">250 金 / +39 XP</td><td>金币可见，经验不可见</td></tr>
+          <tr><td>教程 7/7</td><td class="num">Lv.2 209/250</td><td>还差 41 到 Lv.3</td></tr>
+          <tr><td>+ 胡萝卜订单</td><td class="num">Lv.2 248/250</td><td><b>还差 2 点</b></td></tr>
+          <tr><td>+ 一轮小麦</td><td class="num">Lv.3 4/310</td><td>解锁第 7 块：−300 金币</td></tr>
+        </tbody>
+      </table>
+      <p style="font-size:13.5px;color:#6b6152;margin:14px 0 0">复算：Lv.2 → Lv.3 需要 250 经验；教程结束 209，交胡萝卜订单 +39 = 248，正好差 2。不是“感觉差一点”，是数值上真的差 2 点。</p>
+    </div>
+  </section>
+
+  <section id="good">
+    <h2>也有好的地方<span class="sub">真实玩家不是只挑刺；这些是这版值得保留的</span></h2>
+    <div class="card">
+      <ul class="good">
+        <li><b>第一眼舒服。</b>农场、谷仓、篱笆、池塘、木牌有生活感，不是素材堆出来的“测试场景”；我会愿意在这个画面里多待一会儿。</li>
+        <li><b>减负操作是对的。</b>“批量播种 / 一键收获 / 一键出售”比逐个点地块友好很多；如果没有这三个，40 分钟会更难熬。</li>
+        <li><b>横屏 1280×720 的布局完整。</b>顶栏 7 个入口一眼可见，底部四个操作键清楚；PC 上不需要教就能找到大功能。</li>
+        <li><b>新手文案短。</b>“收获 3 次小麦 / 出售 10 个产物 / 完成 1 个订单”比长篇剧情教程更容易读；问题在步骤缺失，不在文案长度。</li>
+        <li><b>离线生长是真的。</b>关掉 2 分钟再开，7 块小麦确实熟了，等级/金币/地块都在；服务器时间这块作为玩家没有感到“被骗”。</li>
+        <li><b>偷菜的“点子”是好的。</b>成功时的小飘字、去别人农场的新鲜感都在；它只是缺少发现入口和回报感。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="top3">
+    <h2>如果只改三条<span class="sub">按“这版只发 PC”排序；如果 Android 在排期内，第三条要换</span></h2>
+    <div class="top3">
+      <div class="t3">
+        <div class="n">1</div>
+        <div>
+          <h3>把“播种”变成前 60 秒的主角</h3>
+          <p>第一步改成“点地块 → 选种子 → 播种”；高亮 6 块已解锁地，锁定地加锁/围栏；种子弹窗加“播种 6 块（消耗 6 种子）”主按钮，并在种子上写清“2 分钟 / 收 3 个 / 卖 3 金”。这一条影响所有新玩家，改完能让“首日 7 步”真正跑起来。</p>
+        </div>
+      </div>
+      <div class="t3">
+        <div class="n">2</div>
+        <div>
+          <h3>把 7 步的收尾接上，并给 30 分钟一个“现在能做”的目标</h3>
+          <p>最后一步改成“解锁第 7 块”，奖励补到正好 Lv.3（或最后一步 +5 XP，消除 2 点差）；7/7 给完成总结 + 3 个带进度的短期目标；订单板加刷新倒计时；作物成熟给回来提示。这一条决定玩家 30 分钟后还留不留。</p>
+        </div>
+      </div>
+      <div class="t3">
+        <div class="n">3</div>
+        <div>
+          <h3>把偷菜做成“看得见的每日理由”</h3>
+          <p>入口写“去偷菜（今日 1/3）”，列表标“有 3 块可偷”；偷完地块标“已偷”，提示“本次串门已偷 1 份，去下一家”；每日结算“今日偷菜 3/3，获得 12 份”。如果 Android 在排期内，这条必须换成“竖屏导航”，因为竖屏下订单/商店/背包不可达是平台阻断。</p>
+        </div>
+      </div>
+    </div>
+    <div class="note" style="margin-top:18px">
+      <b>一句话给开发：</b>先把“第一步”和“第 7 步之后”接上，再谈数值。玩家不是嫌 15 分钟长，是这 15 分钟里没有一件“现在能做、做完有反馈”的事。
+    </div>
+  </section>
+
+  <section>
+    <h2>过程截图<span class="sub">更多证据；按时间顺序</span></h2>
+    <div class="gallery">
+      <figure><img src="shots/harvest.jpg" alt="第一次收获"><figcaption>第一次一键收获：+18 份，新手 2/7。</figcaption></figure>
+      <figure><img src="shots/sold.jpg" alt="出售成功"><figcaption>卖出 18 小麦：+54 金币，新手 3/7。</figcaption></figure>
+      <figure><img src="shots/delivered.jpg" alt="交付订单升级"><figcaption>交订单升 Lv.2：只有数字变化，没有升级提示。</figcaption></figure>
+      <figure><img src="shots/plant_7.jpg" alt="7块小麦"><figcaption>Lv.3 后种 7 块小麦：99 秒等待。</figcaption></figure>
+      <figure><img src="shots/steal_again.jpg" alt="第二次偷菜无反馈"><figcaption>同一次串门再点偷菜：无提示、无变化。</figcaption></figure>
+      <figure><img src="shots/back_farm.jpg" alt="离线回来"><figcaption>关掉 2 分钟再开：7 块小麦熟了，进度都在。</figcaption></figure>
+    </div>
+  </section>
+
+  <div class="foot">
+    PPstory 0.5.3 玩家体验评审 · 2026-12-19 · 全新游客号实测 · 截图与本报告均在 <code>review/</code> 下
+  </div>
+</div>
+</body>
+</html>
