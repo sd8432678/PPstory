@@ -1,8 +1,7 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/farm/farm_grid.gd" id="1_grid"]
 [ext_resource type="Texture2D" path="res://assets/art/buildings/building_barn_01.png" id="3_barn"]
-[ext_resource type="Script" path="res://scripts/farm/farm_soil.gd" id="4_soil"]
 [ext_resource type="Script" path="res://scripts/farm/farm_highlight.gd" id="5_highlight"]
 [ext_resource type="Script" path="res://scripts/farm/farm_shadow.gd" id="6_shadow"]
 
@@ -11,31 +10,41 @@ texture_filter = 1
 script = ExtResource("1_grid")
 
 [node name="BarnShadow" type="Node2D" parent="."]
-z_index = -2
+z_index = -4
 script = ExtResource("6_shadow")
 
 [node name="Barn" type="Sprite2D" parent="."]
-z_index = -1
+z_index = -3
 texture = ExtResource("3_barn")
 centered = false
 scale = Vector2(0.6, 0.6)
 
-[node name="Soil" type="Node2D" parent="."]
-script = ExtResource("4_soil")
+[node name="Slab" type="Sprite2D" parent="."]
+z_index = -2
+centered = false
+
+[node name="Fence" type="Node2D" parent="."]
+z_index = -1
+
+[node name="Tiles" type="Node2D" parent="."]
+z_index = 0
 
 [node name="Shadows" type="Node2D" parent="."]
 z_index = 1
 
 [node name="Locked" type="Node2D" parent="."]
-z_index = 1
+z_index = 2
 
 [node name="Actors" type="Node2D" parent="."]
-z_index = 2
+z_index = 3
 y_sort_enabled = true
 
 [node name="Highlight" type="Node2D" parent="."]
-z_index = 3
+z_index = 4
 script = ExtResource("5_highlight")
 
 [node name="Selection" type="Node2D" parent="."]
-z_index = 3
+z_index = 4
+
+[node name="FG" type="Node2D" parent="."]
+z_index = 5

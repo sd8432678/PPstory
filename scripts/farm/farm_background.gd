@@ -3,8 +3,8 @@ extends CanvasLayer
 ## 正式背景图到位后：把图放到 res://assets/art/backgrounds/farm_background.png
 ## （或调用 set_art_background(path)），会自动覆盖占位层，其它代码无需改动。
 
-## 美术接图约定路径（文件不存在时保持占位配色）
-const ART_BACKGROUND_PATH := "res://assets/art/backgrounds/farm_background.png"
+## 美术 B 版底图（1280×720，已按 B 相机重投影；文件不存在时保持占位草地）
+const ART_BACKGROUND_PATH := "res://assets/art/farm_rect/bg/farm_bg_B.png"
 const DEFAULT_BASE_COLOR := Color(0.267, 0.404, 0.239, 1.0)
 
 @export var base_color: Color = DEFAULT_BASE_COLOR
