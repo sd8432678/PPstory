@@ -66,6 +66,15 @@ const BARN_TEXTURES := {
 	3: "res://assets/art/buildings/building_barn_03.png",
 }
 
+## 纵深：后排略小略暗。缩放以脚底为基准，点击仍按 128 网格反解，不影响点选
+const ROW_SCALE_BACK := 0.94
+const ROW_SCALE_FRONT := 1.0
+const ROW_TINT_BACK := Color(0.84, 0.87, 0.84, 1.0)
+## 落地阴影半轴；木牌/栅栏等摆件按脚底宽度调用 add_prop 时另行给值
+const CROP_SHADOW_RADIUS := Vector2(36, 13)
+const SHADOW_STRENGTH := 0.18
+const BARN_SHADOW_RADIUS := Vector2(132, 26)
+
 ## 选中与「下一块可解锁」配色
 const HIGHLIGHT_FILL := Color(1, 0.92, 0.45, 0.18)
 const HIGHLIGHT_LINE := Color(1, 0.92, 0.45, 0.95)
@@ -80,8 +89,10 @@ const NEXT_TEXT := Color(1, 0.87, 0.55, 1.0)
 
 @onready var grid_root: Node2D = $GridRoot
 @onready var soil: FarmSoil = $GridRoot/Soil
+@onready var shadows: Node2D = $GridRoot/Shadows
 @onready var locked_layer: Node2D = $GridRoot/Locked
-@onready var crops: Node2D = $GridRoot/Crops
+## 作物、木牌、栅栏等立在地面上的东西都放这一层，按脚底 Y 排序做前后遮挡
+@onready var actors: Node2D = $GridRoot/Actors
 @onready var highlight: Node2D = $GridRoot/Highlight
 @onready var selection_layer: Node2D = $GridRoot/Selection
 
@@ -92,6 +103,9 @@ var _selection: Dictionary = {}
 var _anchor := Vector2i(-1, -1)
 var _stage_key: String = ""
 var _next_unlock := Vector2i(-1, -1)
+## 分层重建用：作物与作物阴影分开关联，避免每次刷新把摆件一起清掉
+var _crop_nodes: Array = []
+var _crop_shadows: Array = []
 
 func _ready() -> void:
 	grid_root.rotation = deg_to_rad(GRID_ROTATION_DEG)
@@ -129,6 +143,17 @@ func _clear_children(node: Node) -> void:
 	for child in node.get_children():
 		node.remove_child(child)
 		child.queue_free()
+
+## 只清掉指定节点（作物/影子/摆件分层管理，重建作物时不动摆件）
+func _clear_nodes(nodes: Array) -> void:
+	for node_any in nodes:
+		if not is_instance_valid(node_any):
+			continue
+		var node: Node = node_any
+		if node.get_parent() != null:
+			node.get_parent().remove_child(node)
+		node.queue_free()
+	nodes.clear()
 
 func _crop_signature() -> String:
 	var parts := PackedStringArray()
@@ -243,6 +268,14 @@ func place_barn() -> void:
 	var max_x := 1272.0 - BARN_SIZE.x * BARN_SCALE * zoom.x
 	target.x = minf(target.x, max_x)
 	barn.global_position = xf.affine_inverse() * target
+	# 建筑落地阴影：贴谷仓底部中点，跟随相机换算后的位置
+	var barn_shadow := get_node_or_null("BarnShadow") as FarmShadow
+	if barn_shadow != null:
+		barn_shadow.global_position = barn.global_position + Vector2(
+			BARN_SIZE.x * BARN_SCALE * 0.5,
+			BARN_SIZE.y * BARN_SCALE - 4.0
+		)
+		barn_shadow.configure(BARN_SHADOW_RADIUS, SHADOW_STRENGTH)
 
 # ---------------------------------------------------------------- 选中
 
@@ -336,7 +369,8 @@ func _rebuild_locked() -> void:
 		_add_locked_marker(cell, cell == _next_unlock)
 
 func _rebuild_crops() -> void:
-	_clear_children(crops)
+	_clear_nodes(_crop_nodes)
+	_clear_nodes(_crop_shadows)
 	for cell_any in _by_cell.keys():
 		var cell: Vector2i = cell_any
 		var plot: Dictionary = _by_cell[cell]
@@ -346,14 +380,54 @@ func _rebuild_crops() -> void:
 			continue
 		var stage := _stage_of(plot)
 		var frames: Array = CROP_STAGES.get(str(plot.get("crop_id", "")), CROP_STAGES[CROP_FALLBACK])
+		var depth := _row_depth(cell.y)
 		var sprite := Sprite2D.new()
 		sprite.texture = frames[clampi(stage - 1, 0, CROP_STAGE_COUNT - 1)]
 		sprite.centered = false
 		# 画布 128×160，底边中点锚点 (64,128)；offset 让贴图底边落在 sprite.position
 		sprite.offset = Vector2(-CROP_SIZE.x * 0.5, -CROP_SIZE.y)
 		var rect := cell_rect(cell)
-		sprite.position = rect.position + CROP_ANCHOR
-		crops.add_child(sprite)
+		var feet := rect.position + CROP_ANCHOR
+		sprite.position = feet
+		# 纵深：后排略小略暗；缩放以脚底为基准，不改变点击区域
+		sprite.scale = Vector2(depth["scale"], depth["scale"])
+		sprite.self_modulate = depth["tint"]
+		actors.add_child(sprite)
+		_crop_nodes.append(sprite)
+		_crop_shadows.append(_add_shadow(feet, CROP_SHADOW_RADIUS * float(depth["scale"])))
+
+## 行纵深参数：第 0 行（后排）最小最暗，最后一行满尺寸原色
+func _row_depth(row: int) -> Dictionary:
+	var span := maxi(rows - 1, 1)
+	var t := clampf(float(row) / float(span), 0.0, 1.0)
+	var scale_factor := lerpf(ROW_SCALE_BACK, ROW_SCALE_FRONT, t)
+	return {
+		"scale": scale_factor,
+		"tint": ROW_TINT_BACK.lerp(Color.WHITE, t),
+	}
+
+## 落地阴影：放在田板 Shadows 层，位置取物体脚底；美术阴影贴图到位后自动替换
+func _add_shadow(feet: Vector2, radius: Vector2) -> FarmShadow:
+	var shadow := FarmShadow.new()
+	shadow.position = feet + Vector2(0, 2)
+	shadows.add_child(shadow)
+	shadow.configure(radius, SHADOW_STRENGTH)
+	return shadow
+
+## 木牌/栅栏等摆件入口：贴图 + 脚底格位 + 中心偏移，自动带阴影并进入 y 排序层
+func add_prop(texture: Texture2D, cell: Vector2i, center_offset: Vector2, shadow_radius: Vector2 = CROP_SHADOW_RADIUS) -> Sprite2D:
+	var rect := cell_rect(cell)
+	var feet := rect.position + CROP_ANCHOR
+	var depth := _row_depth(cell.y)
+	var sprite := Sprite2D.new()
+	sprite.texture = texture
+	sprite.centered = true
+	sprite.position = feet + center_offset * float(depth["scale"])
+	sprite.scale = Vector2(depth["scale"], depth["scale"])
+	sprite.self_modulate = depth["tint"]
+	actors.add_child(sprite)
+	_add_shadow(feet, shadow_radius * float(depth["scale"]))
+	return sprite
 
 ## 锁定地块：整格压暗 + “锁”字；下一块可解锁额外描金边并显示等级/价格
 func _add_locked_marker(cell: Vector2i, is_next: bool) -> void:

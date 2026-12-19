@@ -21,11 +21,17 @@ const COLOR_GRASS_EDGE_BORDER := Color(0.310, 0.443, 0.224, 1.0)
 const COLOR_BORDER := Color(0.239, 0.161, 0.094, 1.0)
 const COLOR_TILL := Color(0.337, 0.216, 0.118, 0.5)
 const COLOR_BEVEL := Color(1.0, 0.925, 0.769, 0.14)
+## 整片田的落地投影：两层叠加出柔边，让田板看起来「立」在草地上
+const BOARD_SHADOW_NEAR := Color(0, 0, 0, 0.13)
+const BOARD_SHADOW_FAR := Color(0, 0, 0, 0.06)
+## 纵深：后排略微压暗（幅度很小，只影响观感，不影响点击区域）
+const ROW_SHADE_BACK := 0.08
 
 var columns: int = COLUMNS
 var rows: int = ROWS
 var _cells: Dictionary = {}  # Vector2i -> {locked: bool}
 var _styles: Dictionary = {}
+var _row_shade: Array = []   # 每行一层压暗样式，随行数重建
 
 func _ready() -> void:
 	_build_styles()
@@ -61,17 +67,43 @@ func _build_styles() -> void:
 	edge.corner_detail = 8
 	edge.anti_aliasing = true
 	_styles["edge"] = edge
+	for def in [["board_far", BOARD_SHADOW_FAR], ["board_near", BOARD_SHADOW_NEAR]]:
+		var board := StyleBoxFlat.new()
+		board.bg_color = def[1]
+		board.set_corner_radius_all(24)
+		board.corner_detail = 8
+		board.anti_aliasing = true
+		_styles[def[0]] = board
+
+## 行压暗样式随行数重建：第 0 行（后排）最暗，最后一行不压
+func _build_row_shade() -> void:
+	_row_shade.clear()
+	var span := maxi(rows - 1, 1)
+	for y in rows:
+		var alpha := ROW_SHADE_BACK * (1.0 - float(y) / float(span))
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0, 0, 0, alpha)
+		style.set_corner_radius_all(12)
+		style.corner_detail = 6
+		style.anti_aliasing = true
+		_row_shade.append(style)
 
 ## cells: Vector2i -> {locked: bool}
 func render(cells: Dictionary, cols: int, rws: int) -> void:
 	_cells = cells
 	columns = maxi(cols, 1)
 	rows = maxi(rws, 1)
+	_build_row_shade()
 	queue_redraw()
 
 func _draw() -> void:
 	if _styles.is_empty():
 		_build_styles()
+	if _row_shade.size() != rows:
+		_build_row_shade()
+	# 田板落地投影：先远后近，外大内深，投影随田板一起旋转
+	draw_style_box(_styles["board_far"], Rect2(Vector2(-10, 22), SOIL_SIZE + Vector2(20, 24)))
+	draw_style_box(_styles["board_near"], Rect2(Vector2(-4, 10), SOIL_SIZE + Vector2(8, 14)))
 	# 18px 土边 / 草地边缘（804×548，随父节点一起旋转）
 	draw_style_box(_styles["edge"], Rect2(Vector2.ZERO, SOIL_SIZE))
 	for y in rows:
@@ -98,6 +130,9 @@ func _draw() -> void:
 				Vector2(rect.end.x - 14.0, rect.position.y + 3.0),
 				COLOR_BEVEL, 2.0
 			)
+			# 后排轻微压暗，强化纵深（贴合圆角，不影响点击判定）
+			if y < _row_shade.size():
+				draw_style_box(_row_shade[y], rect)
 
 ## 单格左上角坐标：未旋转的局部坐标，18px 土边 + 128 步进
 func cell_rect(cell: Vector2i) -> Rect2:
