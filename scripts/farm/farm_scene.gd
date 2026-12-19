@@ -97,6 +97,11 @@ var _barn_place_pending: bool = false
 var _order_watch_busy: bool = false
 var _expiring_notified: Dictionary = {}  # 已提示过的订单 id
 var _aid_records_busy: bool = false       # C6 被帮助记录请求中
+var _harvest_pending: int = 0             # 一键收获并发计数
+var _harvest_ok: int = 0
+var _harvest_fail: int = 0
+var _harvest_gained: int = 0
+var _harvest_first_error: String = ""
 
 func _ready() -> void:
 	Net.unauthorized.connect(_on_unauthorized)
@@ -266,6 +271,7 @@ func _apply_farm(farm: Dictionary) -> void:
 	else:
 		_player_label.text = "邻居 · %s · Lv.%d" % [str(player.get("name", "邻居")), int(player.get("level", 1))]
 		_gold_label.text = "金币 —"
+	_grid.show_unlock_signs = _mode == Mode.MY_FARM
 	_grid.render_farm(farm)
 	_update_progress_ui()
 	_update_action_bar()
@@ -792,11 +798,9 @@ func _on_seed_chosen(crop_id: String, crop_name: String) -> void:
 		return
 	await _plant_many(targets, crop_id, crop_name)
 
+## 0 基服务端 index：唯一来源是 FarmGrid.plot_index_for()，点击/文案/高亮共用
 func _plot_index(cell: Vector2i) -> int:
-	var plot := _grid.get_plot(cell)
-	if plot.is_empty():
-		return cell.y * Protocol.FARM_WIDTH + cell.x
-	return int(plot.get("index", 0))
+	return _grid.plot_index_for(cell) - 1
 
 ## 批量播种：逐块串行请求（每块独立幂等键），最后统一刷新一次
 func _plant_many(targets: Array, crop_id: String, crop_name: String) -> void:
@@ -845,24 +849,24 @@ func _on_harvest_all_pressed() -> void:
 		_toast("没有已成熟的地块")
 		return
 	_set_busy(true)
-	var ok := 0
-	var fail := 0
-	var gained := 0
-	var first_error := ""
+	# 全部并发发出（每次 Net.harvest 内部各自生成 Idempotency-Key），等齐后统一刷新
+	var started := Time.get_ticks_msec()
+	_harvest_pending = targets.size()
+	_harvest_ok = 0
+	_harvest_fail = 0
+	_harvest_gained = 0
+	_harvest_first_error = ""
 	for plot_any in targets:
 		var plot: Dictionary = plot_any
-		var result: Dictionary = await Net.harvest(int(plot.get("index", 0)))
-		if not bool(result.get("ok", false)):
-			fail += 1
-			if first_error == "":
-				first_error = str(result.get("msg", ""))
-			continue
-		ok += 1
-		var data: Dictionary = result.get("data", {}) if typeof(result.get("data", {})) == TYPE_DICTIONARY else {}
-		if typeof(data.get("gained", [])) == TYPE_ARRAY:
-			for item_any in data["gained"]:
-				if typeof(item_any) == TYPE_DICTIONARY:
-					gained += int(item_any.get("qty", 0))
+		_harvest_concurrent(int(plot.get("index", 0)))
+	while _harvest_pending > 0:
+		await get_tree().process_frame
+	var elapsed := Time.get_ticks_msec() - started
+	print("[HARVEST_ALL] plots=%d ok=%d fail=%d elapsed_ms=%d" % [targets.size(), _harvest_ok, _harvest_fail, elapsed])
+	var ok := _harvest_ok
+	var fail := _harvest_fail
+	var gained := _harvest_gained
+	var first_error := _harvest_first_error
 	await _load_farm("")
 	await _refresh_newbie()
 	_set_busy(false)
@@ -874,6 +878,22 @@ func _on_harvest_all_pressed() -> void:
 	if fail > 0:
 		text += "，失败 %d 块（%s）" % [fail, first_error]
 	_toast(text)
+
+## 单块收获协程：不 await 调用即并发；各自完成后退回计数，失败不整批回滚
+func _harvest_concurrent(index: int) -> void:
+	var result: Dictionary = await Net.harvest(index)
+	if bool(result.get("ok", false)):
+		_harvest_ok += 1
+		var data: Dictionary = result.get("data", {}) if typeof(result.get("data", {})) == TYPE_DICTIONARY else {}
+		if typeof(data.get("gained", [])) == TYPE_ARRAY:
+			for item_any in data["gained"]:
+				if typeof(item_any) == TYPE_DICTIONARY:
+					_harvest_gained += int(item_any.get("qty", 0))
+	else:
+		_harvest_fail += 1
+		if _harvest_first_error == "":
+			_harvest_first_error = str(result.get("msg", ""))
+	_harvest_pending -= 1
 
 func _ripe_plots() -> Array:
 	var targets: Array = []

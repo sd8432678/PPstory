@@ -24,7 +24,13 @@ const CROP_ICONS := {
 const COIN_ICON := preload("res://assets/art/ui/ui_badge_coin.png")
 ## 作物原图 128×160 四周留白较多，裁掉留白后再当图标，避免需求行图标过小
 const CROP_ICON_REGION := Rect2(16, 12, 96, 140)
+## 图标固定绘制尺寸（不随容器拉伸）；作物按裁切后 96×140 的等比换算
+const CROP_ICON_SIZE := Vector2(30, 44)
+const REWARD_ICON_SIZE := Vector2(20, 29)
 const COIN_ICON_SIZE := Vector2(20, 20)
+## 固定行高与左侧槽宽：行内容一律裁剪，滚动后不会互相挤压
+const ROW_HEIGHT := 89
+const GUTTER_WIDTH := 73
 
 @onready var _list: VBoxContainer = %OrderList
 @onready var _status: Label = %OrderStatus
@@ -141,7 +147,8 @@ func _add_group(title: String, orders: Array, kind: String) -> void:
 		return
 	var header := Label.new()
 	header.text = "%s（%d）" % [title, orders.size()]
-	header.custom_minimum_size = Vector2(0, 20)
+	header.custom_minimum_size = Vector2(0, 22)
+	header.clip_text = true
 	header.theme_type_variation = &"PanelSub"
 	header.add_theme_font_size_override("font_size", 15)
 	if kind == GROUP_DELIVER:
@@ -153,31 +160,39 @@ func _add_group(title: String, orders: Array, kind: String) -> void:
 		_list.add_child(_make_row(order_any, kind))
 
 ## 单行：左侧留出画好的 44×44 方槽，行距 89 对齐夹板三行装饰线
+## 单行：固定 89px 高、内容裁剪；左侧固定 73px 槽放需求作物图标（尺寸固定不拉伸）
 func _make_row(order: Dictionary, kind: String) -> Control:
-	var row := HBoxContainer.new()
-	row.custom_minimum_size = Vector2(0, 89)
-	row.add_theme_constant_override("separation", 8)
+	var row := Control.new()
+	row.custom_minimum_size = Vector2(0, ROW_HEIGHT)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.clip_contents = true
+
+	var hbox := HBoxContainer.new()
+	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hbox.add_theme_constant_override("separation", 8)
+	row.add_child(hbox)
 
 	var gutter := HBoxContainer.new()
-	gutter.custom_minimum_size = Vector2(73, 0)
+	gutter.custom_minimum_size = Vector2(GUTTER_WIDTH, 0)
 	gutter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gutter.alignment = BoxContainer.ALIGNMENT_CENTER
-	gutter.add_theme_constant_override("separation", 2)
-	# 左侧 44×44 方槽放需求作物图标（最多两个，超出用文字数量表达）
-	var requirement_list: Array = order.get("requirements", [])
-	for i in mini(requirement_list.size(), 2):
-		var req: Dictionary = requirement_list[i]
+	gutter.add_theme_constant_override("separation", 3)
+	var requirements: Array = order.get("requirements", [])
+	for i in mini(requirements.size(), 2):
+		var req: Dictionary = requirements[i]
 		var slot_icon := _crop_icon(str(req.get("item_id", "")))
 		if slot_icon != null:
-			gutter.add_child(_icon_rect(slot_icon, Vector2(36, 36)))
-	row.add_child(gutter)
+			gutter.add_child(_icon_rect(slot_icon, CROP_ICON_SIZE))
+	hbox.add_child(gutter)
 
 	var text_box := VBoxContainer.new()
 	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	text_box.add_theme_constant_override("separation", 3)
+	text_box.add_theme_constant_override("separation", 2)
+	text_box.clip_contents = true
+	hbox.add_child(text_box)
 
-	# 需求行：文字（图标已放在左侧方槽）
+	# 需求行：单行省略，绝不撑宽行
 	var req_row := HBoxContainer.new()
 	req_row.add_theme_constant_override("separation", 3)
 	req_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -185,11 +200,12 @@ func _make_row(order: Dictionary, kind: String) -> Control:
 	title.theme_type_variation = &"RowTitle"
 	title.text = "需求：%s" % str(order.get("requirement_text", "—"))
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.clip_text = true
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	req_row.add_child(title)
 	text_box.add_child(req_row)
 
-	# 奖励行：金币图标 + 金币/物品文字（倒计时仍复用这个 Label）
+	# 奖励行：金币图标 + 金币/物品文字（倒计时复用这个 Label）
 	var reward_row := HBoxContainer.new()
 	reward_row.add_theme_constant_override("separation", 4)
 	reward_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -198,15 +214,15 @@ func _make_row(order: Dictionary, kind: String) -> Control:
 		var reward: Dictionary = reward_any
 		var icon := _crop_icon(str(reward.get("item_id", "")))
 		if icon != null:
-			reward_row.add_child(_icon_rect(icon, Vector2(22, 28)))
+			reward_row.add_child(_icon_rect(icon, REWARD_ICON_SIZE))
 	var sub := Label.new()
 	sub.theme_type_variation = &"RowNote"
 	sub.text = _reward_text(order)
 	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	sub.clip_text = true
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reward_row.add_child(sub)
 	text_box.add_child(reward_row)
-	row.add_child(text_box)
 
 	var order_id := str(order.get("id", ""))
 	var expires_at := int(order.get("expires_at", 0))
@@ -214,6 +230,7 @@ func _make_row(order: Dictionary, kind: String) -> Control:
 	button.theme_type_variation = &"BtnSm"
 	button.custom_minimum_size = Vector2(80, 36)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hbox.add_child(button)
 	match kind:
 		GROUP_DELIVER:
 			button.text = "交付"
@@ -232,7 +249,6 @@ func _make_row(order: Dictionary, kind: String) -> Control:
 			button.text = "已交付"
 			button.disabled = true
 			row.modulate = Color(1, 1, 1, 0.55)
-	row.add_child(button)
 
 	if kind == GROUP_DELIVER or kind == GROUP_PENDING:
 		if expires_at > 0:

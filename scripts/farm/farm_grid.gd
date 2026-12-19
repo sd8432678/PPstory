@@ -117,6 +117,9 @@ var _stage_key: String = ""
 var _next_unlock := Vector2i(-1, -1)
 var _crop_nodes: Array = []
 var _crop_shadows: Array = []
+var _sign_nodes: Array = []
+## 只有自己农场显示解锁木牌与「下一块」引导；邻居视角不能解锁
+var show_unlock_signs: bool = true
 
 ## manifest 解析结果
 var _manifest: Dictionary = {}
@@ -156,7 +159,8 @@ func _load_manifest() -> void:
 		if typeof(tile_any) != TYPE_DICTIONARY:
 			continue
 		var tile: Dictionary = tile_any
-		var cell := Vector2i(int(tile.get("c", 0)), int(tile.get("r", 0)))
+		# manifest 的 r=0 是最靠近镜头的一排；内部网格 row 0 是最远一排（plotIndex 1–6），此处一次换算
+		var cell := Vector2i(int(tile.get("c", 0)), ROWS - 1 - int(tile.get("r", 0)))
 		var place: Array = tile.get("place_anchor_1x", [0, 0])
 		var size: Array = tile.get("place_size_1x", [128, 128])
 		var crop: Array = tile.get("crop_anchor_1x", [0, 0])
@@ -316,8 +320,7 @@ func _build_static_art() -> void:
 	for strip_any in _manifest.get("props", {}).get("fg_grass", []):
 		_add_fg_strip(strip_any)
 
-	for sign_any in _manifest.get("props", {}).get("signs", []):
-		_add_sign(sign_any)
+	# 木牌改为随解锁进度动态摆放，见 _rebuild_sign()
 
 func _add_fence(seg: Dictionary) -> void:
 	var tex := _texture("props/fence_segment.png")
@@ -350,22 +353,16 @@ func _add_fg_strip(strip: Dictionary) -> void:
 	sprite.flip_h = bool(strip.get("flip", false))
 	fg_layer.add_child(sprite)
 
-## 木牌：底心锚点，落点 = 该砖中心 + manifest 偏移
-func _add_sign(sign: Dictionary) -> void:
-	var tex := _texture(str(sign.get("file", "")))
-	if tex == null:
-		return
-	var tile: Array = sign.get("tile", [0, 0])
-	var cell := Vector2i(int(tile[0]), int(tile[1]))
-	var offset: Array = sign.get("offset_from_tile_center", [0, 0])
-	var center := cell_center(cell)
-	var sprite := Sprite2D.new()
-	sprite.texture = tex
-	sprite.centered = false
-	sprite.offset = Vector2(-tex.get_width() * 0.5, -tex.get_height())
-	sprite.position = center + Vector2(float(offset[0]), float(offset[1]))
-	actors.add_child(sprite)
-	_add_shadow(sprite.position, Vector2(26, 8))
+# ---------------------------------------------------------------- 索引映射
+
+## 唯一的 cell → plotIndex（1 基）映射：1–6 为最远一排，自上而下递增
+func plot_index_for(cell: Vector2i) -> int:
+	return (rows - 1 - cell.y) * columns + cell.x + 1
+
+## plotIndex（1 基）→ cell，点击、文案、高亮全走这一对函数，禁止各处各算
+func cell_for_plot(index_1based: int) -> Vector2i:
+	var zero := maxi(index_1based - 1, 0)
+	return Vector2i(zero % columns, rows - 1 - zero / columns)
 
 # ---------------------------------------------------------------- 查询
 
@@ -711,7 +708,45 @@ func _rebuild_locked() -> void:
 		var cell: Vector2i = cell_any
 		if bool(_by_cell[cell].get("unlocked", true)):
 			continue
-		_add_locked_marker(cell, cell == _next_unlock)
+		_add_locked_marker(cell, show_unlock_signs and cell == _next_unlock)
+	_rebuild_sign()
+
+## 解锁木牌：插在「下一块可解锁」的那块地中心，其余锁定格不放牌
+func _rebuild_sign() -> void:
+	_clear_nodes(_sign_nodes)
+	if not show_unlock_signs:
+		return
+	if _next_unlock.x < 0 or not _by_cell.has(_next_unlock):
+		return
+	var offset := _sign_offset()
+	var tex := _sign_texture()
+	if tex == null:
+		return
+	var sprite := Sprite2D.new()
+	sprite.texture = tex
+	sprite.centered = false
+	sprite.offset = Vector2(-tex.get_width() * 0.5, -tex.get_height())
+	sprite.position = cell_center(_next_unlock) + offset
+	actors.add_child(sprite)
+	_sign_nodes.append(sprite)
+	_sign_nodes.append(_add_shadow(sprite.position, Vector2(26, 8)))
+
+func _sign_texture() -> Texture2D:
+	for sign_any in _manifest.get("props", {}).get("signs", []):
+		var sign: Dictionary = sign_any
+		if str(sign.get("state", "")) == "ready" or str(sign.get("file", "")).ends_with("sign_ready.png"):
+			var tex := _texture(str(sign.get("file", "")))
+			if tex != null:
+				return tex
+	return _texture("props/sign_ready.png")
+
+func _sign_offset() -> Vector2:
+	for sign_any in _manifest.get("props", {}).get("signs", []):
+		var sign: Dictionary = sign_any
+		if str(sign.get("file", "")).ends_with("sign_ready.png"):
+			var offset: Array = sign.get("offset_from_tile_center", [0, 10.6])
+			return Vector2(float(offset[0]), float(offset[1]))
+	return Vector2(0, 10.6)
 
 func _add_locked_marker(cell: Vector2i, is_next: bool) -> void:
 	if is_next:

@@ -88,6 +88,8 @@ static func plot(raw: Dictionary) -> Dictionary:
 		"x": index % FARM_WIDTH,
 		"y": index / FARM_WIDTH,
 		"unlocked": bool(raw.get("unlocked", true)),
+		# 服务端邻家农场不回 unlocked 字段，需按 plot_count 推断，不能默认全开
+		"unlocked_explicit": raw.has("unlocked"),
 		"state": str(raw.get("state", "empty")),
 		"crop_id": str(raw.get("crop_id", "")),
 		"crop_name": str(raw.get("crop_name", "")),
@@ -130,6 +132,7 @@ static func farm(data: Dictionary) -> Dictionary:
 			"steal_count": 0,
 			"required_level": 1,
 			"unlock_cost": 0,
+			"unlocked_explicit": false,
 		}
 	var raw_plots: Variant = data.get("plots", [])
 	if typeof(raw_plots) == TYPE_ARRAY:
@@ -147,6 +150,11 @@ static func farm(data: Dictionary) -> Dictionary:
 		for plot_view in plots:
 			if bool(plot_view.get("unlocked", true)):
 				plot_count += 1
+	# 未显式给 unlocked 的地块按 plot_count 推断：index < plot_count 才是已开垦
+	for i in plots.size():
+		var view: Dictionary = plots[i]
+		if bool(view.get("unlocked", true)) and not bool(view.get("unlocked_explicit", false)):
+			view["unlocked"] = i < plot_count
 	player_view["plot_count"] = clampi(plot_count, 0, PLOT_COUNT)
 	return {
 		"player": player_view,
