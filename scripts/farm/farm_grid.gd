@@ -14,11 +14,11 @@ const TILE_SIZE := 128.0
 const COLUMNS := 6
 const ROWS := 4
 const GRID_SIZE := Vector2(768, 512)
-## 屏幕四角（1280×720 基准，美术 B 版；顺序：近→左→远→右）
-const CORNER_NEAR := Vector2(535, 688)
-const CORNER_LEFT := Vector2(298, 513)
-const CORNER_FAR := Vector2(685, 400)
-const CORNER_RIGHT := Vector2(932, 464)
+## 屏幕四角（1280×720 基准，美术 B 版第二稿：整片田上移 88px 避开底部操作栏；顺序：近→左→远→右）
+const CORNER_NEAR := Vector2(535, 600)
+const CORNER_LEFT := Vector2(298, 425)
+const CORNER_FAR := Vector2(685, 312)
+const CORNER_RIGHT := Vector2(932, 376)
 ## 地平线与消失点：美术标定信息，相机本身保持 0°、1:1，不再旋转
 const HORIZON_Y := 183.0
 const VANISHING_POINT := Vector2(640, 183)

@@ -32,6 +32,8 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _neighbor_panel: Control = %NeighborPanel
 @onready var _neighbor_list: VBoxContainer = %NeighborList
 @onready var _neighbor_status: Label = %NeighborStatus
+@onready var _more_button: Button = %MoreBtn
+@onready var _more_panel: Control = %MorePanel
 @onready var _plant_button: Button = %PlantBtn
 @onready var _batch_plant_button: Button = %BatchPlantBtn
 @onready var _harvest_button: Button = %HarvestBtn
@@ -97,6 +99,7 @@ func _ready() -> void:
 	%UnlockCloseBtn.pressed.connect(func() -> void: _unlock_panel.visible = false)
 	_unlock_confirm.pressed.connect(_on_unlock_confirm_pressed)
 	%SeedPickerCloseBtn.pressed.connect(func() -> void: _seed_picker.visible = false)
+	_more_button.pressed.connect(_on_more_pressed)
 	_plant_button.pressed.connect(_on_plant_pressed)
 	_batch_plant_button.pressed.connect(_on_batch_plant_pressed)
 	_harvest_button.pressed.connect(_on_harvest_pressed)
@@ -599,7 +602,12 @@ func _on_back_pressed() -> void:
 ## 播种：按背包实际库存 + 已解锁种子弹选择框，再按选中的 cropId 发请求。
 ## 单选地块直接种；Ctrl/Shift 多选或勾选「种满全部空地」时逐块发请求，
 ## 每块都走 Net.plant → api_client 为每次请求生成独立 Idempotency-Key。
+func _on_more_pressed() -> void:
+	_more_panel.visible = not _more_panel.visible
+
+
 func _on_plant_pressed() -> void:
+	_more_panel.visible = false
 	var targets := _plant_targets_from_selection()
 	if targets.is_empty():
 		_toast("请先选中空地（Ctrl+点击可多选）")
@@ -742,6 +750,7 @@ func _plant_many(targets: Array, crop_id: String, crop_name: String) -> void:
 	_toast(text)
 
 func _on_harvest_pressed() -> void:
+	_more_panel.visible = false
 	var plot := _selected_plot()
 	if plot.is_empty() or _plot_state(plot) != "ripe":
 		return
@@ -953,6 +962,9 @@ func _update_action_bar() -> void:
 			stage_text = "生长中 · 剩 %d 秒" % _remain_seconds(plot)
 		_selection_label.text = "地块 #%d · %s · %s" % [index + 1, crop_name, stage_text]
 
+	_more_button.visible = not in_neighbor
+	if in_neighbor:
+		_more_panel.visible = false
 	_plant_button.visible = not in_neighbor
 	_batch_plant_button.visible = not in_neighbor
 	_harvest_button.visible = not in_neighbor
