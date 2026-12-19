@@ -33,7 +33,13 @@ enum Mode { MY_FARM, NEIGHBOR }
 @onready var _neighbor_list: VBoxContainer = %NeighborList
 @onready var _neighbor_status: Label = %NeighborStatus
 @onready var _plant_button: Button = %PlantBtn
+@onready var _batch_plant_button: Button = %BatchPlantBtn
 @onready var _harvest_button: Button = %HarvestBtn
+@onready var _harvest_all_button: Button = %HarvestAllBtn
+@onready var _unlock_next_button: Button = %UnlockNextBtn
+@onready var _batch_all_check: CheckBox = %BatchAllCheck
+@onready var _seed_picker_title: Label = %Title
+@onready var _seed_picker_hint: Label = %Hint
 @onready var _steal_button: Button = %StealBtn
 @onready var _back_button: Button = %BackBtn
 @onready var _unlock_panel: Control = %UnlockPanel
@@ -64,6 +70,8 @@ var _sell_prices: Dictionary = {}# 产物 item_id -> 单价（仅展示）
 var _catalog_ready: bool = false
 var _newbie: Dictionary = {}     # 新手链视图（Protocol.newbie）
 var _plant_index: int = -1       # 待播种地块（种子选择弹窗用）
+var _plant_targets: Array = []   # 本次播种目标（支持多选/全部空地）
+var _camera_key: String = ""     # 相机取景签名，自己/邻居农场共用同一套参数
 var _order_watch_left: float = 60.0  # 订单 TTL 盯梢（面板没开也要能提示）
 var _barn_place_pending: bool = false
 var _order_watch_busy: bool = false
@@ -90,7 +98,10 @@ func _ready() -> void:
 	_unlock_confirm.pressed.connect(_on_unlock_confirm_pressed)
 	%SeedPickerCloseBtn.pressed.connect(func() -> void: _seed_picker.visible = false)
 	_plant_button.pressed.connect(_on_plant_pressed)
+	_batch_plant_button.pressed.connect(_on_batch_plant_pressed)
 	_harvest_button.pressed.connect(_on_harvest_pressed)
+	_harvest_all_button.pressed.connect(_on_harvest_all_pressed)
+	_unlock_next_button.pressed.connect(_on_unlock_next_pressed)
 	_steal_button.pressed.connect(_on_steal_pressed)
 	_back_button.pressed.connect(_on_back_pressed)
 	_orders_panel.order_delivered.connect(_on_order_delivered)
@@ -393,11 +404,16 @@ func _frame_grid() -> void:
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return
 	var viewport_size := get_viewport_rect().size
+	# 第 5/7 条：自己农场与邻居农场共用同一套安全区与缩放，切换不改相机参数。
+	# 左 420 给新手引导面板留位，右 220 给谷仓，上 152 / 下 172 给顶栏与操作栏。
+	var camera_key := "%s|%s|%s|%s" % [viewport_size, rect.position, rect.size, rect]
+	if camera_key == _camera_key:
+		return
+	_camera_key = camera_key
 	var safe_top := 152.0
 	var safe_bottom := 172.0
-	var safe_left := 432.0 if _mode == Mode.MY_FARM else 40.0
-	# 右侧给谷仓留出完整可见的空间（谷仓不压地块、不出屏，见 farm_grid.place_barn）
-	var safe_right := 300.0
+	var safe_left := 420.0
+	var safe_right := 220.0
 	var available := Vector2(viewport_size.x - safe_left - safe_right - 20.0, viewport_size.y - safe_top - safe_bottom)
 	var zoom := clampf(minf(available.x / rect.size.x, available.y / rect.size.y), 0.5, 2.4)
 	var safe_center := Vector2(safe_left + available.x * 0.5, safe_top + available.y * 0.5)
@@ -414,7 +430,15 @@ func _on_plot_selected(_cell: Vector2i) -> void:
 	if plot.is_empty():
 		return
 	if _mode == Mode.MY_FARM and not bool(plot.get("unlocked", true)):
-		_open_unlock_dialog(plot)
+		var info := _grid.next_unlock_info()
+		if not info.is_empty() and Vector2i(info.get("cell", Vector2i(-1, -1))) == _cell:
+			_open_unlock_dialog(plot)
+		elif not info.is_empty():
+			_toast("请先解锁地块 #%d（Lv.%d · %d 金币）" % [
+				int(info.get("index", 0)) + 1,
+				int(info.get("required_level", 1)),
+				int(info.get("unlock_cost", 0)),
+			])
 	_update_action_bar()
 
 func _open_unlock_dialog(plot: Dictionary) -> void:
@@ -455,6 +479,39 @@ func _on_unlock_confirm_pressed() -> void:
 	var cost := int(data.get("cost", _unlock_coins))
 	await _load_farm("")
 	_toast("地块 #%d 已解锁（花费 %d 金币）" % [index + 1, cost])
+
+## 操作栏「解锁下一块」：条件满足时直接解锁；不足时打开详情弹窗说明门槛
+func _on_unlock_next_pressed() -> void:
+	if _busy:
+		return
+	var info := _grid.next_unlock_info()
+	if info.is_empty():
+		_toast("所有地块都已解锁")
+		return
+	var index := int(info.get("index", 0))
+	var required_level := int(info.get("required_level", 1))
+	var cost := int(info.get("unlock_cost", 0))
+	if int(_player.get("level", 1)) < required_level or int(_player.get("coins", 0)) < cost:
+		_open_unlock_dialog({
+			"index": index,
+			"required_level": required_level,
+			"unlock_cost": cost,
+		})
+		return
+	_set_busy(true)
+	var result: Dictionary = await Net.unlock_plot(index)
+	if not bool(result.get("ok", false)):
+		_set_busy(false)
+		if int(result.get("code", 0)) == 1008:
+			_toast("解锁失败：金币不足，还差 %d 金币" % maxi(cost - int(_player.get("coins", 0)), 0))
+		else:
+			_toast("解锁失败：" + str(result.get("msg", "")))
+		await _load_farm("")
+		return
+	var data: Dictionary = result.get("data", {}) if typeof(result.get("data", {})) == TYPE_DICTIONARY else {}
+	var paid := int(data.get("cost", cost))
+	await _load_farm("")
+	_toast("地块 #%d 已解锁（花费 %d 金币）" % [index + 1, paid])
 
 # ---------------------------------------------------------------- 交互
 
@@ -548,18 +605,53 @@ func _on_back_pressed() -> void:
 	await _enter_my_farm()
 	_toast("已返回我的农场")
 
-## 播种：先按背包实际库存 + 已解锁种子弹选择框，再按选中的 cropId 发请求（不再写死小麦）
+## 播种：按背包实际库存 + 已解锁种子弹选择框，再按选中的 cropId 发请求。
+## 单选地块直接种；Ctrl/Shift 多选或勾选「种满全部空地」时逐块发请求，
+## 每块都走 Net.plant → api_client 为每次请求生成独立 Idempotency-Key。
 func _on_plant_pressed() -> void:
-	var plot := _selected_plot()
-	if plot.is_empty() or not bool(plot.get("unlocked", true)) or _plot_state(plot) != "empty":
+	var targets := _plant_targets_from_selection()
+	if targets.is_empty():
+		_toast("请先选中空地（Ctrl+点击可多选）")
 		return
-	_plant_index = int(plot.get("index", 0))
+	await _open_seed_picker_for(targets, false)
+
+## 批量播种：默认目标是全部已解锁空地
+func _on_batch_plant_pressed() -> void:
+	var targets := _grid.empty_unlocked_cells()
+	if targets.is_empty():
+		_toast("没有可播种的空地")
+		return
+	await _open_seed_picker_for(targets, true)
+
+func _plant_targets_from_selection() -> Array:
+	var targets: Array = []
+	for cell_any in _grid.selected_cells():
+		var cell: Vector2i = cell_any
+		var plot := _grid.get_plot(cell)
+		if plot.is_empty() or not bool(plot.get("unlocked", true)) or _plot_state(plot) != "empty":
+			continue
+		targets.append(cell)
+	if not targets.is_empty():
+		return targets
+	var plot := _selected_plot()
+	if not plot.is_empty() and bool(plot.get("unlocked", true)) and _plot_state(plot) == "empty":
+		targets.append(Vector2i(int(plot.get("x", 0)), int(plot.get("y", 0))))
+	return targets
+
+func _open_seed_picker_for(targets: Array, batch_all: bool) -> void:
+	_plant_targets = targets.duplicate()
 	_plant_button.disabled = true
 	var options: Array = await _seed_options()
 	if options.is_empty():
 		_plant_button.disabled = false
 		_toast("背包里没有可播种的种子，先去种子商店购买")
 		return
+	var empty_total := _grid.empty_unlocked_cells().size()
+	_batch_all_check.visible = empty_total > 0
+	_batch_all_check.button_pressed = batch_all
+	_batch_all_check.text = "种满全部空地（%d 块）" % empty_total
+	_seed_picker_title.text = "选择种子 · 将播种 %d 块" % (empty_total if batch_all else targets.size())
+	_seed_picker_hint.text = "Ctrl+点击可多选 / Shift 连选；勾选下方可一次种满全部空地"
 	_show_seed_picker(options)
 
 ## 可播种种子 = 服务端当前等级可买（已解锁）∩ 背包库存 > 0
@@ -604,13 +696,59 @@ func _show_seed_picker(options: Array) -> void:
 	if first != null:
 		first.grab_focus()
 
+func _on_batch_check_toggled(pressed: bool) -> void:
+	if not _seed_picker.visible:
+		return
+	var count := _grid.empty_unlocked_cells().size() if pressed else _plant_targets.size()
+	_seed_picker_title.text = "选择种子 · 将播种 %d 块" % count
+
 func _on_seed_chosen(crop_id: String, crop_name: String) -> void:
 	_seed_picker.visible = false
-	if _plant_index < 0:
+	var targets: Array = _plant_targets.duplicate()
+	if _batch_all_check.button_pressed:
+		targets = _grid.empty_unlocked_cells()
+	if targets.is_empty():
+		_toast("没有可播种的空地")
 		return
+	if targets.size() <= 1:
+		var cell: Vector2i = targets[0]
+		_plant_index = _plot_index(cell)
+		_set_busy(true)
+		var result: Dictionary = await Net.plant(_plant_index, crop_id)
+		await _handle_write_result(result, "已在地块 #%d 播种 %s" % [_plant_index + 1, crop_name])
+		return
+	await _plant_many(targets, crop_id, crop_name)
+
+func _plot_index(cell: Vector2i) -> int:
+	var plot := _grid.get_plot(cell)
+	if plot.is_empty():
+		return cell.y * Protocol.FARM_WIDTH + cell.x
+	return int(plot.get("index", 0))
+
+## 批量播种：逐块串行请求（每块独立幂等键），最后统一刷新一次
+func _plant_many(targets: Array, crop_id: String, crop_name: String) -> void:
 	_set_busy(true)
-	var result: Dictionary = await Net.plant(_plant_index, crop_id)
-	await _handle_write_result(result, "已在地块 #%d 播种 %s" % [_plant_index + 1, crop_name])
+	var ok := 0
+	var fail := 0
+	var first_error := ""
+	for cell_any in targets:
+		var index := _plot_index(cell_any)
+		var result: Dictionary = await Net.plant(index, crop_id)
+		if bool(result.get("ok", false)):
+			ok += 1
+		else:
+			fail += 1
+			if first_error == "":
+				first_error = str(result.get("msg", ""))
+			if int(result.get("code", 0)) == 1006:
+				break  # 种子不足，后续地块必然失败
+	await _load_farm("")
+	await _refresh_newbie()
+	_set_busy(false)
+	var text := "批量播种 %s：成功 %d 块" % [crop_name, ok]
+	if fail > 0:
+		text += "，失败 %d 块（%s）" % [fail, first_error]
+	_toast(text)
 
 func _on_harvest_pressed() -> void:
 	var plot := _selected_plot()
@@ -619,6 +757,55 @@ func _on_harvest_pressed() -> void:
 	_set_busy(true)
 	var result: Dictionary = await Net.harvest(int(plot.get("index", 0)))
 	await _handle_write_result(result, "收获成功%s" % _gained_text(result))
+
+## 一键收获：逐块收获所有成熟地块（每块独立幂等键），最后统一刷新一次
+func _on_harvest_all_pressed() -> void:
+	if _busy:
+		return
+	var targets := _ripe_plots()
+	if targets.is_empty():
+		_toast("没有已成熟的地块")
+		return
+	_set_busy(true)
+	var ok := 0
+	var fail := 0
+	var gained := 0
+	var first_error := ""
+	for plot_any in targets:
+		var plot: Dictionary = plot_any
+		var result: Dictionary = await Net.harvest(int(plot.get("index", 0)))
+		if not bool(result.get("ok", false)):
+			fail += 1
+			if first_error == "":
+				first_error = str(result.get("msg", ""))
+			continue
+		ok += 1
+		var data: Dictionary = result.get("data", {}) if typeof(result.get("data", {})) == TYPE_DICTIONARY else {}
+		if typeof(data.get("gained", [])) == TYPE_ARRAY:
+			for item_any in data["gained"]:
+				if typeof(item_any) == TYPE_DICTIONARY:
+					gained += int(item_any.get("qty", 0))
+	await _load_farm("")
+	await _refresh_newbie()
+	_set_busy(false)
+	var text := "一键收获：成功 %d 块" % ok
+	if gained > 0:
+		text += "，获得 %d 份作物" % gained
+	if fail > 0:
+		text += "，失败 %d 块（%s）" % [fail, first_error]
+	_toast(text)
+
+func _ripe_plots() -> Array:
+	var targets: Array = []
+	for plot_any in _farm.get("plots", []):
+		if typeof(plot_any) != TYPE_DICTIONARY:
+			continue
+		var plot: Dictionary = plot_any
+		if not bool(plot.get("unlocked", true)):
+			continue
+		if _plot_state(plot) == "ripe":
+			targets.append(plot)
+	return targets
 
 func _on_steal_pressed() -> void:
 	var plot := _selected_plot()
@@ -745,8 +932,20 @@ func _update_action_bar() -> void:
 	var state := _plot_state(plot) if has_plot else "empty"
 	var index := int(plot.get("index", -1))
 	var in_neighbor := _mode == Mode.NEIGHBOR
+	var selected_count := _grid.selected_cells().size()
+	var ripe_total := _ripe_plots().size()
+	var empty_total := _grid.empty_unlocked_cells().size()
+	var next_info := _grid.next_unlock_info()
 
-	if not has_plot:
+	if selected_count > 1:
+		var plantable_count := _plant_targets_from_selection().size()
+		var ripe_selected := 0
+		for cell_any in _grid.selected_cells():
+			var picked := _grid.get_plot(cell_any)
+			if not picked.is_empty() and _plot_state(picked) == "ripe":
+				ripe_selected += 1
+		_selection_label.text = "已选 %d 块 · 可播种 %d · 可收获 %d" % [selected_count, plantable_count, ripe_selected]
+	elif not has_plot:
 		_selection_label.text = "未选中地块（点击地块查看）"
 	elif locked:
 		_selection_label.text = "地块 #%d · 未解锁（Lv.%d / %d 金币）" % [
@@ -764,7 +963,10 @@ func _update_action_bar() -> void:
 		_selection_label.text = "地块 #%d · %s · %s" % [index + 1, crop_name, stage_text]
 
 	_plant_button.visible = not in_neighbor
+	_batch_plant_button.visible = not in_neighbor
 	_harvest_button.visible = not in_neighbor
+	_harvest_all_button.visible = not in_neighbor
+	_unlock_next_button.visible = not in_neighbor
 	_steal_button.visible = in_neighbor
 	_back_button.visible = in_neighbor
 
@@ -773,15 +975,34 @@ func _update_action_bar() -> void:
 	var stealable: bool = has_plot and state == "ripe" and bool(plot.get("stealable", true)) and not bool(plot.get("already_stolen", false))
 
 	_plant_button.disabled = _busy or not plantable
+	_batch_plant_button.disabled = _busy or empty_total <= 0
 	_harvest_button.disabled = _busy or not harvestable
+	_harvest_all_button.disabled = _busy or ripe_total <= 0
+	_unlock_next_button.disabled = _busy or next_info.is_empty()
 	_steal_button.disabled = _busy or not stealable
+	if not next_info.is_empty():
+		_unlock_next_button.tooltip_text = "地块 #%d · Lv.%d · %d 金币" % [
+			int(next_info.get("index", 0)) + 1,
+			int(next_info.get("required_level", 1)),
+			int(next_info.get("unlock_cost", 0)),
+		]
+	else:
+		_unlock_next_button.tooltip_text = "所有地块都已解锁"
 
 	if in_neighbor:
 		_hint_label.text = "偷菜模式：%s · 仅成熟的未偷地块可偷" % _neighbor_name
 	elif locked:
 		_hint_label.text = "锁定地块：点击可查看解锁条件并购买"
+	elif selected_count > 1:
+		_hint_label.text = "已多选 %d 块：点「批量播种」或「一键收获」逐块执行" % selected_count
+	elif not next_info.is_empty():
+		_hint_label.text = "下一块可解锁：地块 #%d · Lv.%d · %d 金币；Ctrl+点击可多选" % [
+			int(next_info.get("index", 0)) + 1,
+			int(next_info.get("required_level", 1)),
+			int(next_info.get("unlock_cost", 0)),
+		]
 	else:
-		_hint_label.text = "选中空地 → 播种（先选种子）；作物成熟后 → 收获"
+		_hint_label.text = "选中空地 → 播种；作物成熟后 → 收获（Ctrl+点击可多选）"
 
 func _gained_text(result: Dictionary) -> String:
 	var data: Dictionary = result.get("data", {})

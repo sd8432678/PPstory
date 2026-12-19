@@ -10,8 +10,9 @@ extends RefCounted
 ## 锁定地块字段 required_level / unlock_cost（真实服务端 0.3.0 实测一致）。
 ## 旧名 unlock_level / unlock_coins 保留为 fallback，兼容早期 mock 数据。
 
-const FARM_WIDTH := 4
-const FARM_HEIGHT := 6
+## 0.6.0 起农田为正矩形：6 列 × 4 行，index 0..5 为第一行（展示为地块 #1–#6）
+const FARM_WIDTH := 6
+const FARM_HEIGHT := 4
 const PLOT_COUNT := FARM_WIDTH * FARM_HEIGHT
 
 ## 服务端错误码 -> 客户端提示（docs/api.md 错误码表）
@@ -169,18 +170,34 @@ static func guard(raw_any: Variant) -> Dictionary:
 		"steal_block_chance": float(raw.get("steal_block_chance", 0.5)),
 	}
 
+## 订单条目（需求 / 奖励物品）：{item_id, name, qty}
+static func order_items(raw_any: Variant) -> Array:
+	var items: Array = []
+	if typeof(raw_any) != TYPE_ARRAY:
+		return items
+	for item_any in raw_any:
+		if typeof(item_any) != TYPE_DICTIONARY:
+			continue
+		var item: Dictionary = item_any
+		items.append({
+			"item_id": str(item.get("item_id", "")),
+			"name": str(item.get("name", item.get("item_id", ""))),
+			"qty": int(item.get("qty", 0)),
+		})
+	return items
+
 static func order(raw: Dictionary) -> Dictionary:
 	var parts := PackedStringArray()
-	var requirements: Variant = raw.get("requirements", [])
-	if typeof(requirements) == TYPE_ARRAY:
-		for item_any in requirements:
-			if typeof(item_any) != TYPE_DICTIONARY:
-				continue
-			parts.append("%s × %d" % [str(item_any.get("name", item_any.get("item_id", "?"))), int(item_any.get("qty", 0))])
+	var requirements := order_items(raw.get("requirements", []))
+	for item_any in requirements:
+		var item: Dictionary = item_any
+		parts.append("%s × %d" % [str(item.get("name", item.get("item_id", "?"))), int(item.get("qty", 0))])
 	return {
 		"id": str(raw.get("id", "")),
+		"requirements": requirements,
 		"requirement_text": "、".join(parts) if not parts.is_empty() else "（无需求）",
 		"reward_coins": int(raw.get("reward_coins", 0)),
+		"reward_items": order_items(raw.get("reward_items", [])),
 		"status": str(raw.get("status", "open")),
 		"can_complete": bool(raw.get("can_complete", false)),
 		# 0.4.7 订单 TTL：expires_at 毫秒时间戳（0 = 无期限），remaining_seconds 为服务端算好的剩余秒数

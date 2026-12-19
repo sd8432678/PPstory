@@ -109,9 +109,12 @@ func _run() -> void:
 	_panel = _scene.get_node("%TribePanel")
 	var opened := await _wait_until(func() -> bool: return _panel.visible)
 	_check("部落面板打开", opened)
-	await create_timer(0.4).timeout
+	# 真实 staging 首次请求较慢，等大厅内容真正渲染后再断言，避免截到「加载中…」
+	var lobby_loaded := await _wait_until(func() -> bool: return _has_text(_panel, "创建部落"), 8.0)
+	if not lobby_loaded:
+		await create_timer(0.3).timeout
 	_check("大厅未加入态", _has_text(_panel, "尚未加入部落"), _find_label(_panel, "尚未加入部落"))
-	_check("大厅创建/加入入口", _has_text(_panel, "创建部落"), "创建部落卡片")
+	_check("大厅创建/加入入口", lobby_loaded, "创建部落卡片")
 	await _shot("s2_02_lobby_unjoined.png")
 
 	await _tab(1)

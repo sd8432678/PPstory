@@ -164,8 +164,8 @@ func _run() -> void:
 
 	# 8) 播种：选中空地 → 种子选择弹窗（只列有库存的已解锁种子）
 	var empty_cell := Vector2i(-1, -1)
-	for cy in 6:
-		for cx in 4:
+	for cy in 4:
+		for cx in 6:
 			var cell := Vector2i(cx, cy)
 			_scene.get_node("FarmGrid").select_cell(cell)
 			var plot: Dictionary = _scene._selected_plot()
