@@ -12,6 +12,20 @@ const GROUP_EXPIRED := "expired"
 const GROUP_DONE := "done"
 ## 过期前 3 小时提示（服务端 expiring_soon 同步兜底）
 const SOON_SECONDS := 3 * 3600
+## 订单需求/奖励图标：复用美术已有的 6 种成熟作物图（种子自动映射到对应作物）
+const CROP_ICONS := {
+	"wheat": preload("res://assets/art/crops/crop_wheat_s4.png"),
+	"carrot": preload("res://assets/art/crops/crop_carrot_s4.png"),
+	"corn": preload("res://assets/art/crops/crop_corn_s4.png"),
+	"tomato": preload("res://assets/art/crops/crop_tomato_s4.png"),
+	"pumpkin": preload("res://assets/art/crops/crop_pumpkin_s4.png"),
+	"potato": preload("res://assets/art/crops/crop_potato_s4.png"),
+}
+const COIN_ICON := preload("res://assets/art/ui/ui_badge_coin.png")
+## 作物原图 128×160 四周留白较多，裁掉留白后再当图标，避免需求行图标过小
+const CROP_ICON_REGION := Rect2(16, 12, 96, 140)
+const CROP_ICON_SIZE := Vector2(26, 34)
+const COIN_ICON_SIZE := Vector2(20, 20)
 
 @onready var _list: VBoxContainer = %OrderList
 @onready var _status: Label = %OrderStatus
@@ -27,6 +41,7 @@ var _expired_memory: Array = []
 var _delivered_ids: Dictionary = {}
 var _poll_left: float = 30.0
 var _poll_busy: bool = false
+var _icon_cache: Dictionary = {}
 
 func _ready() -> void:
 	%RefreshBtn.pressed.connect(refresh)
@@ -152,18 +167,42 @@ func _make_row(order: Dictionary, kind: String) -> Control:
 	var text_box := VBoxContainer.new()
 	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	text_box.add_theme_constant_override("separation", 4)
+	text_box.add_theme_constant_override("separation", 3)
 
+	# 需求行：作物图标 + 需求文字
+	var req_row := HBoxContainer.new()
+	req_row.add_theme_constant_override("separation", 3)
+	req_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for req_any in order.get("requirements", []):
+		var req: Dictionary = req_any
+		var icon := _crop_icon(str(req.get("item_id", "")))
+		if icon != null:
+			req_row.add_child(_icon_rect(icon, CROP_ICON_SIZE))
 	var title := Label.new()
 	title.theme_type_variation = &"RowTitle"
 	title.text = "需求：%s" % str(order.get("requirement_text", "—"))
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	text_box.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	req_row.add_child(title)
+	text_box.add_child(req_row)
 
+	# 奖励行：金币图标 + 金币/物品文字（倒计时仍复用这个 Label）
+	var reward_row := HBoxContainer.new()
+	reward_row.add_theme_constant_override("separation", 4)
+	reward_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reward_row.add_child(_icon_rect(COIN_ICON, COIN_ICON_SIZE))
+	for reward_any in order.get("reward_items", []):
+		var reward: Dictionary = reward_any
+		var icon := _crop_icon(str(reward.get("item_id", "")))
+		if icon != null:
+			reward_row.add_child(_icon_rect(icon, CROP_ICON_SIZE))
 	var sub := Label.new()
 	sub.theme_type_variation = &"RowNote"
-	sub.text = "奖励 %d 金币" % int(order.get("reward_coins", 0))
-	text_box.add_child(sub)
+	sub.text = _reward_text(order)
+	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reward_row.add_child(sub)
+	text_box.add_child(reward_row)
 	row.add_child(text_box)
 
 	var order_id := str(order.get("id", ""))
@@ -184,7 +223,7 @@ func _make_row(order: Dictionary, kind: String) -> Control:
 			button.text = "已过期"
 			button.disabled = true
 			row.modulate = Color(1, 1, 1, 0.55)
-			sub.text = "奖励 %d 金币 · 已过期" % int(order.get("reward_coins", 0))
+			sub.text = _reward_text(order) + " · 已过期"
 			sub.add_theme_color_override("font_color", Color(0.752941, 0.27451, 0.227451, 0.8))
 		_:
 			button.text = "已交付"
@@ -201,6 +240,39 @@ func _make_row(order: Dictionary, kind: String) -> Control:
 
 func _remaining_ms(expires_at: int) -> int:
 	return expires_at - Net.server_now_ms()
+
+## 奖励行文字：金币 + 可选奖励物品（用「、」分隔，避免与倒计时的「 · 」冲突）
+func _reward_text(order: Dictionary) -> String:
+	var parts := PackedStringArray(["奖励 %d 金币" % int(order.get("reward_coins", 0))])
+	for reward_any in order.get("reward_items", []):
+		if typeof(reward_any) != TYPE_DICTIONARY:
+			continue
+		var reward: Dictionary = reward_any
+		parts.append("%s ×%d" % [str(reward.get("name", reward.get("item_id", "物品"))), int(reward.get("qty", 0))])
+	return "、".join(parts)
+
+func _crop_icon(item_id: String) -> Texture2D:
+	var key := item_id
+	if key.ends_with("_seed"):
+		key = key.trim_suffix("_seed")
+	if not CROP_ICONS.has(key):
+		return null
+	if not _icon_cache.has(key):
+		var atlas := AtlasTexture.new()
+		atlas.atlas = CROP_ICONS[key]
+		atlas.region = CROP_ICON_REGION
+		_icon_cache[key] = atlas
+	return _icon_cache[key]
+
+func _icon_rect(texture: Texture2D, size: Vector2) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.texture = texture
+	icon.custom_minimum_size = size
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return icon
 
 func _is_expiring_soon(order: Dictionary) -> bool:
 	if bool(order.get("expiring_soon_from_server", false)):

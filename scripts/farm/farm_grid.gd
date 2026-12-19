@@ -7,10 +7,20 @@ extends Node2D
 
 signal plot_selected(cell: Vector2i)
 
-const TILE_SIZE := 128.0
-## 作物帧 128×160，底边中点锚点；整体画在格子中央偏上
+## 斜铺矩形田板：6 列 × 4 行，行横向排列、每行整体向右上错开成平行四边形。
+## x = origin.x + col * stepX + row * shiftX；y = origin.y + row * stepY
+## 参数与 FarmSoil 保持一致（美术给正式值后两处同步替换）。
+const TILE_WIDTH := 104.0
+const TILE_HEIGHT := 96.0
+const STEP_X := 112.0
+const STEP_Y := 100.0
+const SHIFT_X := 34.0
+const GRID_ORIGIN := Vector2(40, 24)
+const GRASS_MARGIN := 16.0
+## 作物帧 128×160，底边中点锚点；缩放后画在格子中央偏上
 const CROP_SIZE := Vector2(128, 160)
-const CROP_BOTTOM_OFFSET := 44.0
+const CROP_SCALE := 0.78
+const CROP_BOTTOM_OFFSET := 30.0
 const CROP_STAGE_COUNT := 4
 const CROP_STAGES := {
 	"wheat": [
@@ -138,10 +148,15 @@ func _crop_signature() -> String:
 # ---------------------------------------------------------------- 坐标与查询
 
 func cell_rect(cell: Vector2i) -> Rect2:
-	return Rect2(Vector2(cell) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
+	var origin := GRID_ORIGIN + Vector2(float(cell.x) * STEP_X + float(cell.y) * SHIFT_X, float(cell.y) * STEP_Y)
+	return Rect2(origin, Vector2(TILE_WIDTH, TILE_HEIGHT))
 
+## 斜铺网格反解：先按 y 求行，再按该行的水平偏移求列
 func cell_at(local_pos: Vector2) -> Vector2i:
-	return Vector2i(floori(local_pos.x / TILE_SIZE), floori(local_pos.y / TILE_SIZE))
+	var local := local_pos - GRID_ORIGIN
+	var row := floori(local.y / STEP_Y)
+	var col := floori((local.x - float(row) * SHIFT_X) / STEP_X)
+	return Vector2i(col, row)
 
 func selected_cell() -> Vector2i:
 	return _selected
@@ -255,36 +270,38 @@ func _sync_highlights() -> void:
 	if _selection.is_empty() or not _by_cell.has(_selected):
 		_selected = Vector2i(-1, -1)
 		return
+	var primary := highlight as FarmHighlight
+	if primary != null:
+		primary.configure(Vector2(TILE_WIDTH, TILE_HEIGHT), HIGHLIGHT_FILL, HIGHLIGHT_LINE, 3, 10)
 	highlight.position = cell_rect(_selected).position
 	highlight.visible = true
 	for cell_any in _selection.keys():
 		var cell: Vector2i = cell_any
 		if cell == _selected:
 			continue
-		_add_rect_marker(selection_layer, cell, MULTI_FILL, MULTI_LINE)
+		_add_round_marker(selection_layer, cell, MULTI_FILL, MULTI_LINE, 3)
 
-## 画一层矩形选中/高亮（与 Highlight 场景节点同形，便于多选复用）
-func _add_rect_marker(parent: Node2D, cell: Vector2i, fill: Color, line: Color) -> void:
-	var rect := cell_rect(cell)
-	var polygon := Polygon2D.new()
-	polygon.polygon = PackedVector2Array([
-		rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y),
-	])
-	polygon.color = fill
-	parent.add_child(polygon)
-	var outline := Line2D.new()
-	outline.points = PackedVector2Array([
-		rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y), rect.position,
-	])
-	outline.width = 3.0
-	outline.default_color = line
-	parent.add_child(outline)
+## 圆角方砖高亮/压暗（与选中态同形，便于多选与锁定态复用）
+func _add_round_marker(parent: Node2D, cell: Vector2i, fill: Color, line: Color, width: int) -> void:
+	var marker := FarmHighlight.new()
+	marker.configure(Vector2(TILE_WIDTH, TILE_HEIGHT), fill, line, width, 10)
+	marker.position = cell_rect(cell).position
+	parent.add_child(marker)
 
 # ---------------------------------------------------------------- 渲染
 
-## 网格在本地坐标下的包围盒，供相机取景（整片 768×512）
+## 网格在本地坐标下的包围盒（含草地边缘），供相机取景
 func content_rect() -> Rect2:
-	return Rect2(Vector2.ZERO, Vector2(columns, rows) * TILE_SIZE)
+	var min_point := Vector2.INF
+	var max_point := -Vector2.INF
+	for y in rows:
+		for x in columns:
+			var rect := cell_rect(Vector2i(x, y))
+			min_point = min_point.min(rect.position)
+			max_point = max_point.max(rect.end)
+	if min_point == Vector2.INF:
+		return Rect2()
+	return Rect2(min_point, max_point - min_point).grow(GRASS_MARGIN)
 
 ## 升级态接口：目前只放 Lv1，服务端有谷仓等级后再调用
 func set_barn_level(level: int) -> void:
@@ -348,28 +365,24 @@ func _rebuild_crops() -> void:
 		sprite.centered = false
 		# 底边中点锚点：offset 让贴图底边落在 sprite.position
 		sprite.offset = Vector2(-CROP_SIZE.x * 0.5, -CROP_SIZE.y)
+		sprite.scale = Vector2.ONE * CROP_SCALE
 		var rect := cell_rect(cell)
-		sprite.position = Vector2(rect.position.x + TILE_SIZE * 0.5, rect.position.y + TILE_SIZE * 0.5 + CROP_BOTTOM_OFFSET)
+		sprite.position = Vector2(rect.get_center().x, rect.position.y + TILE_HEIGHT * 0.5 + CROP_BOTTOM_OFFSET)
 		crops.add_child(sprite)
 
 ## 锁定地块：整格压暗 + “锁”字；下一块可解锁额外描金边并显示等级/价格
 func _add_locked_marker(cell: Vector2i, is_next: bool) -> void:
 	var rect := cell_rect(cell)
-	var dim := Polygon2D.new()
-	dim.polygon = PackedVector2Array([
-		rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y),
-	])
-	dim.color = Color(0.03, 0.06, 0.04, 0.12 if is_next else 0.42)
-	locked_layer.add_child(dim)
+	_add_round_marker(locked_layer, cell, Color(0.03, 0.06, 0.04, 0.12 if is_next else 0.42), Color(0, 0, 0, 0), 0)
 
 	if is_next:
-		_add_rect_marker(locked_layer, cell, NEXT_FILL, NEXT_LINE)
+		_add_round_marker(locked_layer, cell, NEXT_FILL, NEXT_LINE, 3)
 		var title := Label.new()
-		title.text = "下一块可解锁"
-		title.position = rect.position + Vector2(0, 6)
-		title.size = Vector2(TILE_SIZE, 20)
+		title.text = "下一块"
+		title.position = rect.position + Vector2(0, 2)
+		title.size = Vector2(TILE_WIDTH, 14)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.add_theme_font_size_override("font_size", 13)
+		title.add_theme_font_size_override("font_size", 10)
 		title.add_theme_color_override("font_color", NEXT_TEXT)
 		title.add_theme_color_override("font_outline_color", Color(0.243137, 0.188235, 0.12549, 1))
 		title.add_theme_constant_override("outline_size", 3)
@@ -377,10 +390,10 @@ func _add_locked_marker(cell: Vector2i, is_next: bool) -> void:
 
 	var label := Label.new()
 	label.text = "锁"
-	label.position = rect.position + Vector2(0, 38)
-	label.size = Vector2(TILE_SIZE, 30)
+	label.position = rect.position + Vector2(0, 16)
+	label.size = Vector2(TILE_WIDTH, 26)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 22 if is_next else 18)
+	label.add_theme_font_size_override("font_size", 18 if is_next else 16)
 	label.add_theme_color_override("font_color", Color(1, 0.964706, 0.878431, 0.95 if is_next else 0.6))
 	label.add_theme_color_override("font_outline_color", Color(0.243137, 0.188235, 0.12549, 1))
 	label.add_theme_constant_override("outline_size", 2)
@@ -389,14 +402,15 @@ func _add_locked_marker(cell: Vector2i, is_next: bool) -> void:
 	if is_next:
 		var plot := get_plot(cell)
 		var info := Label.new()
-		info.text = "Lv.%d · %s 金币" % [
+		info.text = "Lv.%d · %s金币" % [
 			int(plot.get("required_level", 1)),
 			_str_coins(int(plot.get("unlock_cost", 0))),
 		]
-		info.position = rect.position + Vector2(0, 74)
-		info.size = Vector2(TILE_SIZE, 22)
+		info.position = rect.position + Vector2(0, 46)
+		info.size = Vector2(TILE_WIDTH, 16)
 		info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		info.add_theme_font_size_override("font_size", 13)
+		info.clip_text = true
+		info.add_theme_font_size_override("font_size", 10)
 		info.add_theme_color_override("font_color", Color(1, 0.964706, 0.878431, 1))
 		info.add_theme_color_override("font_outline_color", Color(0.243137, 0.188235, 0.12549, 1))
 		info.add_theme_constant_override("outline_size", 3)

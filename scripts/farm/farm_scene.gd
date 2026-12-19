@@ -405,15 +405,15 @@ func _frame_grid() -> void:
 		return
 	var viewport_size := get_viewport_rect().size
 	# 第 5/7 条：自己农场与邻居农场共用同一套安全区与缩放，切换不改相机参数。
-	# 左 432 给新手引导面板留位，右 300 给谷仓，上 152 / 下 172 给顶栏与操作栏。
+	# 左 420 给新手引导面板留位，右 220 给谷仓，上 152 / 下 172 给顶栏与操作栏。
 	var camera_key := "%s|%s|%s|%s" % [viewport_size, rect.position, rect.size, rect]
 	if camera_key == _camera_key:
 		return
 	_camera_key = camera_key
 	var safe_top := 152.0
 	var safe_bottom := 172.0
-	var safe_left := 432.0
-	var safe_right := 300.0
+	var safe_left := 420.0
+	var safe_right := 220.0
 	var available := Vector2(viewport_size.x - safe_left - safe_right - 20.0, viewport_size.y - safe_top - safe_bottom)
 	var zoom := clampf(minf(available.x / rect.size.x, available.y / rect.size.y), 0.5, 2.4)
 	var safe_center := Vector2(safe_left + available.x * 0.5, safe_top + available.y * 0.5)
