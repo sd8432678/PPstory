@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/farm/farm_scene.gd" id="1_scene"]
 [ext_resource type="PackedScene" path="res://scenes/farm/farm_grid.tscn" id="2_grid"]
@@ -12,6 +12,7 @@
 [ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_modal.png" id="10_modal"]
 [ext_resource type="Texture2D" path="res://assets/art/ui/skin/ui_close.png" id="11_close"]
 [ext_resource type="PackedScene" path="res://ui/stage2/tribe_panel.tscn" id="12_tribe"]
+[ext_resource type="PackedScene" path="res://scenes/farm/farm_background.tscn" id="13_bg"]
 
 [sub_resource type="StyleBoxTexture" id="SB_bar"]
 texture = ExtResource("7_bar")
@@ -51,6 +52,8 @@ content_margin_bottom = 104.0
 
 [node name="Farm" type="Node2D"]
 script = ExtResource("1_scene")
+
+[node name="FarmBackground" parent="." instance=ExtResource("13_bg")]
 
 [node name="FarmGrid" parent="." instance=ExtResource("2_grid")]
 
@@ -199,21 +202,48 @@ theme_override_constants/separation = 10
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
+size_flags_horizontal = 3
 disabled = true
 text = "播种"
+
+[node name="BatchPlantBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+text = "批量播种"
 
 [node name="HarvestBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
+size_flags_horizontal = 3
 disabled = true
 text = "收获"
+
+[node name="HarvestAllBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+text = "一键收获"
+
+[node name="UnlockNextBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+text = "解锁下一块"
 
 [node name="StealBtn" type="Button" parent="HUD/Root/ActionBar/Margin/VBox/Buttons"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
+size_flags_horizontal = 3
 disabled = true
 text = "偷菜"
 
@@ -222,6 +252,7 @@ unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(0, 60)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "返回我的农场"
 
 [node name="HintLabel" type="Label" parent="HUD/Root/ActionBar/Margin/VBox"]
@@ -266,6 +297,7 @@ layout_mode = 2
 theme_override_constants/separation = 10
 
 [node name="Title" type="Label" parent="HUD/Root/SeedPicker/Margin/VBox"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PanelTitle"
 text = "选择种子"
@@ -276,7 +308,14 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 6
 
+[node name="BatchAllCheck" type="CheckBox" parent="HUD/Root/SeedPicker/Margin/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "种满全部空地"
+
 [node name="Hint" type="Label" parent="HUD/Root/SeedPicker/Margin/VBox"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"RowNote"
 theme_override_font_sizes/font_size = 12
