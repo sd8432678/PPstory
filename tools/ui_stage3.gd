@@ -205,6 +205,9 @@ func _click_all_cells(vp_name: String) -> void:
 ## 订单面板：默认 / 中段 / 滚到底 三张；检查标题、行高、图标尺寸与状态行
 func _orders_shots(vp_name: String) -> void:
 	_scene.get_node("%OrdersBtn").pressed.emit()
+	await process_frame
+	await process_frame
+	_scene.get_node("%ToastBox").visible = false
 	var panel: Control = _scene.get_node("%OrdersPanel")
 	var opened := await _wait_until(func() -> bool: return panel.visible)
 	_check("订单面板打开", opened)
