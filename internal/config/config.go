@@ -12,6 +12,7 @@ import (
 
 	"github.com/ppstory/server/internal/domain"
 	"github.com/ppstory/server/internal/game"
+	"github.com/ppstory/server/internal/stage3"
 )
 
 // Config 顶层配置。
@@ -24,6 +25,9 @@ type Config struct {
 	Theft   Theft   `json:"theft"`
 	Game    Game    `json:"game"`
 	Stage2  Stage2  `json:"stage2"`
+	// GrowthEvents 阶段 3 生长事件配置。省略时使用 0.6.0 默认值；定义放 internal/stage3，
+	// 供 service 直接引用而不依赖 config 包。
+	GrowthEvents *stage3.GrowthEvents `json:"growthEvents"`
 }
 
 // Stage2 阶段 2 独立配置文件位置。config_path 为空表示不启用阶段 2 接口。
@@ -387,6 +391,10 @@ func (c *Config) applyDefaults() {
 	if c.Game.SessionTTLHours <= 0 {
 		c.Game.SessionTTLHours = 720
 	}
+	if c.GrowthEvents == nil {
+		def := stage3.Default()
+		c.GrowthEvents = &def
+	}
 }
 
 func (c *Config) applyEnv() {
@@ -438,6 +446,11 @@ func (c *Config) Validate() error {
 	}
 	if err := c.validateTheft(); err != nil {
 		return err
+	}
+	if c.GrowthEvents != nil {
+		if err := c.GrowthEvents.Validate(); err != nil {
+			return err
+		}
 	}
 	if err := validateTutorial(c.Game.Tutorial, c.Game.Crops, c.Game.Levels); err != nil {
 		return err
@@ -745,7 +758,8 @@ func defaultPlotUnlocks() []domain.PlotUnlockDef {
 	}
 }
 
-// defaultTutorial 策划 0.5.0 定稿：7 步按步实发，合计 350 金币 / 300 XP。
+// defaultTutorial 策划 0.5.0 定稿的 1–7 步 + 0.6.0 新增的 8–16 步：
+// 前 7 步按步实发合计 350 金币 / 300 XP，8–16 步不再发 XP，只发金币与种子/装饰。
 // starter_xp 60 在账号创建时一次性写入，不占步骤、不计入步骤合计。
 // 收获类步骤按“收获事件次数”计数（一次收 3 块地算 3 次），不按单位数。
 func defaultTutorial() Tutorial {
@@ -760,13 +774,22 @@ func defaultTutorial() Tutorial {
 			{ID: "q5_wheat12", Title: "累计收获 12 次小麦", Type: domain.QuestTypeHarvestCount, Target: 12, CropID: "wheat", Coins: 60, XP: 50},
 			{ID: "q6_plant_carrot", Title: "播种胡萝卜", Type: domain.QuestTypePlant, Target: 1, CropID: "carrot", Coins: 40, XP: 40},
 			{ID: "q7_harvest_carrot", Title: "收获 3 次胡萝卜", Type: domain.QuestTypeHarvestCount, Target: 3, CropID: "carrot", Coins: 70, XP: 30},
+			{ID: "q8_batch_harvest", Title: "收获 6 块地", Type: domain.QuestTypeBatchHarvest, Target: 6, Coins: 40, Seeds: []domain.ItemQty{{ItemID: "wheat_seed", Qty: 5}}},
+			{ID: "q9_sell40", Title: "出售 40 个产物", Type: domain.QuestTypeSellCount, Target: 40, Coins: 60},
+			{ID: "q10_unlock8", Title: "解锁第 8 块地", Type: domain.QuestTypeUnlockPlot, Target: 7, Coins: 100, Seeds: []domain.ItemQty{{ItemID: "carrot_seed", Qty: 3}}},
+			{ID: "q11_order2", Title: "完成 2 个订单", Type: domain.QuestTypeCompleteOrder, Target: 2, Coins: 80},
+			{ID: "q12_harvest_carrot6", Title: "收获 6 次胡萝卜", Type: domain.QuestTypeHarvestCount, Target: 6, CropID: "carrot", Seeds: []domain.ItemQty{{ItemID: "carrot_seed", Qty: 5}}},
+			{ID: "q13_care", Title: "照顾作物 1 次", Type: domain.QuestTypeCare, Target: 1, Coins: 40},
+			{ID: "q14_steal", Title: "偷菜 1 次", Type: domain.QuestTypeStealCount, Target: 1, Coins: 30},
+			{ID: "q15_care_neighbor", Title: "照顾邻居 1 次", Type: domain.QuestTypeCareNeighbor, Target: 1, Coins: 30, Seeds: []domain.ItemQty{{ItemID: "wheat_seed", Qty: 5}}},
+			{ID: "q16_harvest25", Title: "累计收获 25 次", Type: domain.QuestTypeHarvest, Target: 25, Coins: 120, Decor: "scarecrow"},
 		},
 	}
 }
 
 // validateTutorial 校验新手链，并断言引用作物的行为步骤不会卡死：
 // 该作物的解锁等级必须不高于“启动经验 + 前面步骤累计 XP”所能达到的等级，否则拒绝启动。
-// 覆盖 plant（播种 X）与 harvest_count（收获 X）两类步骤。
+// 覆盖 plant（播种 X）与 harvest_count（收获 X）两类步骤；8–16 步 XP 为 0，不要求 XP>0。
 func validateTutorial(t Tutorial, crops []domain.CropDef, levels []domain.LevelDef) error {
 	if !t.Enabled {
 		return nil
@@ -791,8 +814,8 @@ func validateTutorial(t Tutorial, crops []domain.CropDef, levels []domain.LevelD
 			return fmt.Errorf("新手链步骤 id 重复: %s", step.ID)
 		}
 		seen[step.ID] = struct{}{}
-		if step.XP <= 0 {
-			return fmt.Errorf("新手链步骤 %s 的 xp 必须大于 0", step.ID)
+		if step.XP < 0 {
+			return fmt.Errorf("新手链步骤 %s 的 xp 不能为负", step.ID)
 		}
 		if step.Coins < 0 {
 			return fmt.Errorf("新手链步骤 %s 的 coins 不能为负", step.ID)
@@ -809,6 +832,12 @@ func validateTutorial(t Tutorial, crops []domain.CropDef, levels []domain.LevelD
 			}
 			if step.CropID == "" {
 				return fmt.Errorf("新手链步骤 %s 需要指定 crop_id", step.ID)
+			}
+		case domain.QuestTypeBatchHarvest, domain.QuestTypeSellCount, domain.QuestTypeUnlockPlot,
+			domain.QuestTypeCompleteOrder, domain.QuestTypeCare, domain.QuestTypeStealCount,
+			domain.QuestTypeCareNeighbor:
+			if step.Target <= 0 {
+				return fmt.Errorf("新手链步骤 %s 的 target 必须大于 0", step.ID)
 			}
 		default:
 			return fmt.Errorf("新手链步骤 %s 的类型不支持: %s", step.ID, step.Type)

@@ -14,6 +14,7 @@ import (
 	"github.com/ppstory/server/internal/platform/idgen"
 	"github.com/ppstory/server/internal/protocol"
 	"github.com/ppstory/server/internal/stage2"
+	"github.com/ppstory/server/internal/stage3"
 	"github.com/ppstory/server/internal/store"
 )
 
@@ -28,6 +29,8 @@ type FarmOptions struct {
 	PlotUnlocks    []domain.PlotUnlockDef
 	QuestSteps     []domain.QuestStepDef
 	Neighbors      NeighborOptions
+	// Growth 阶段 3 生长事件配置；nil 表示关闭。
+	Growth *stage3.GrowthEvents
 }
 
 // FarmService 农场核心逻辑：种植、收获、拜访、偷菜。
@@ -96,7 +99,20 @@ func (s *FarmService) Snapshot(ctx context.Context, accountID string) (*FarmView
 	}
 	now := s.now()
 	nowMs := now.UnixMilli()
+	if err := s.ensurePlotEventsFor(ctx, acct); err != nil {
+		return nil, err
+	}
+	if err := s.ensureTutorialEvent(ctx, acct); err != nil {
+		return nil, err
+	}
 	view := s.buildFarm(acct, nowMs)
+	events, err := s.loadPlotEvents(ctx, acct)
+	if err != nil {
+		return nil, err
+	}
+	for i := range view.Plots {
+		view.Plots[i].Event = plotEventView(events, view.Plots[i].Index, nowMs)
+	}
 	guard, err := s.guardView(ctx, accountID, nowMs)
 	if err != nil {
 		return nil, err
@@ -107,6 +123,11 @@ func (s *FarmService) Snapshot(ctx context.Context, accountID string) (*FarmView
 		return nil, err
 	}
 	view.StealAttempts = attempts
+	quota, err := s.careQuotaView(ctx, accountID, acct.TribeID, now)
+	if err != nil {
+		return nil, err
+	}
+	view.CareQuota = quota
 	return view, nil
 }
 
@@ -181,12 +202,18 @@ func (s *FarmService) Plant(ctx context.Context, accountID string, plotIndex int
 }
 
 // Harvest 收获：以服务端封盘产量减去被偷数量结算，随后清空地块。
+// 若该茬有未处理的生长事件，产量按 untreatedYieldRate 减产（绝不枯萎、不延长成熟）。
 func (s *FarmService) Harvest(ctx context.Context, accountID string, plotIndex int) (*ActionResult, error) {
 	now := s.now()
 	nowMs := now.UnixMilli()
+	pendingCycle, untreated, err := s.harvestEventState(ctx, accountID, plotIndex)
+	if err != nil {
+		return nil, err
+	}
 	var farm FarmView
 	var gained []InventoryItem
-	err := s.store.Update(ctx, func(tx store.Tx) error {
+	var resolvedEvent bool
+	err = s.store.Update(ctx, func(tx store.Tx) error {
 		acct, err := tx.Account(ctx, accountID)
 		if err != nil {
 			return mapStoreErr(err)
@@ -210,6 +237,11 @@ func (s *FarmService) Harvest(ctx context.Context, accountID string, plotIndex i
 		if qty < 0 {
 			qty = 0
 		}
+		// 未处理的生长事件只影响本茬产量；种植时间未变才说明事件属于当前茬。
+		if untreated && domain.CycleKey(accountID, plotIndex, plot.PlantedAt) == pendingCycle {
+			qty = untreatedYield(qty, s.growthConfig().UntreatedYieldRate)
+			resolvedEvent = true
+		}
 		if qty > 0 {
 			acct.Inventory[def.YieldItemID] += int64(qty)
 			// 经验按作物配置单次结算，与产量多少无关。
@@ -219,12 +251,20 @@ func (s *FarmService) Harvest(ctx context.Context, accountID string, plotIndex i
 		}
 		*plot = domain.Plot{Index: plot.Index, Unlocked: plot.Unlocked, State: domain.PlotStateEmpty}
 		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypeHarvest, CropID: def.ID, Qty: 1})
+		// 阶段 3 第 8 步「累计收获 6 块」按单块收获次数累计：当前没有批量收获接口，
+		// 每收一块同时发 batch_harvest 与 harvest 两个事件。
+		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypeBatchHarvest, Qty: 1})
 		acct.UpdatedAt = nowMs
 		farm = *s.buildFarm(acct, nowMs)
 		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if resolvedEvent {
+		// 收获已提交：事件结算失败不回滚产量（该茬已结束，不可能再次收获），
+		// 最差结果是事件保留 pending，不影响后续地块。
+		_, _, _ = s.store.ResolvePlotEvent(ctx, accountID, plotIndex, pendingCycle, accountID, nowMs)
 	}
 	s.publishFarm(accountID, "harvest", farm.Plots)
 	s.bus.Publish(accountID, EventAccountUpdated, AccountUpdatedData{Player: farm.Player, Inventory: farm.Inventory})
@@ -277,6 +317,9 @@ func (s *FarmService) UnlockPlot(ctx context.Context, accountID string, plotInde
 		if acct.PlotCount > len(acct.Plots) {
 			acct.PlotCount = len(acct.Plots)
 		}
+		// 阶段 3 第 10 步「解锁地块」：把 0 基地块序号交给 tracker 与步骤 target 比较，
+		// 只有解锁到目标地块才计数，其他解锁不会误计。
+		s.quest.Advance(acct, QuestEvent{Type: domain.QuestTypeUnlockPlot, Index: plotIndex, Qty: 1})
 		acct.UpdatedAt = nowMs
 		farm = *s.buildFarm(acct, nowMs)
 		return nil
@@ -338,6 +381,10 @@ func (s *FarmService) Sell(ctx context.Context, accountID, itemID string, qty in
 
 // Visit 拜访他人农场。只暴露“是否可偷”，不返回产量细节。
 func (s *FarmService) Visit(ctx context.Context, viewerID, targetID string) (*VisitView, error) {
+	viewer, err := s.store.GetAccount(ctx, viewerID)
+	if err != nil {
+		return nil, mapStoreErr(err)
+	}
 	target, err := s.store.GetAccount(ctx, targetID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -355,6 +402,13 @@ func (s *FarmService) Visit(ctx context.Context, viewerID, targetID string) (*Vi
 	}
 	now := s.now()
 	nowMs := now.UnixMilli()
+	if err := s.ensurePlotEventsFor(ctx, target); err != nil {
+		return nil, err
+	}
+	events, err := s.loadPlotEvents(ctx, target)
+	if err != nil {
+		return nil, err
+	}
 	view := &VisitView{
 		Player:     toPlayerView(target),
 		Plots:      make([]VisitPlotView, 0, len(target.Plots)),
@@ -380,6 +434,7 @@ func (s *FarmService) Visit(ctx context.Context, viewerID, targetID string) (*Vi
 			remaining := plot.YieldTotal - plot.StolenQty
 			item.Stealable = state == domain.PlotStateRipe && remaining > 0 && !already && viewerID != targetID
 		}
+		item.Event = plotEventView(events, plot.Index, nowMs)
 		view.Plots = append(view.Plots, item)
 	}
 	guard, err := s.guardView(ctx, targetID, nowMs)
@@ -392,6 +447,11 @@ func (s *FarmService) Visit(ctx context.Context, viewerID, targetID string) (*Vi
 		return nil, err
 	}
 	view.StealAttempts = attempts
+	quota, err := s.careQuotaView(ctx, viewerID, viewer.TribeID, now)
+	if err != nil {
+		return nil, err
+	}
+	view.CareQuota = quota
 	return view, nil
 }
 
@@ -592,6 +652,8 @@ func (s *FarmService) Steal(ctx context.Context, thiefID, victimID string, plotI
 		if err := tx.TouchNeighborPair(ctx, thiefID, victimID, nowMs); err != nil {
 			return err
 		}
+		// 阶段 3 引导埋点：单块成功累计 1 次。
+		s.quest.Advance(thief, QuestEvent{Type: "steal", Qty: 1})
 		thiefFarm = *s.buildFarm(thief, nowMs)
 		victimPlots = s.buildOwnerPlots(victim, nowMs)
 		gained = []InventoryItem{{ItemID: def.YieldItemID, Name: def.Name, Qty: int64(qty)}}

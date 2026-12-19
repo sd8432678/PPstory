@@ -508,6 +508,104 @@
           "crop_id": "carrot",
           "coins": 70,
           "xp": 30
+        },
+        {
+          "id": "q8_batch_harvest",
+          "title": "收获 6 块地",
+          "type": "batch_harvest",
+          "target": 6,
+          "coins": 40,
+          "xp": 0,
+          "seeds": [
+            {
+              "item_id": "wheat_seed",
+              "qty": 5
+            }
+          ]
+        },
+        {
+          "id": "q9_sell40",
+          "title": "出售 40 个产物",
+          "type": "sell_count",
+          "target": 40,
+          "coins": 60,
+          "xp": 0
+        },
+        {
+          "id": "q10_unlock8",
+          "title": "解锁第 8 块地",
+          "type": "unlock_plot",
+          "target": 7,
+          "coins": 100,
+          "xp": 0,
+          "seeds": [
+            {
+              "item_id": "carrot_seed",
+              "qty": 3
+            }
+          ]
+        },
+        {
+          "id": "q11_order2",
+          "title": "完成 2 个订单",
+          "type": "complete_order",
+          "target": 2,
+          "coins": 80,
+          "xp": 0
+        },
+        {
+          "id": "q12_harvest_carrot6",
+          "title": "收获 6 次胡萝卜",
+          "type": "harvest_count",
+          "target": 6,
+          "crop_id": "carrot",
+          "coins": 0,
+          "xp": 0,
+          "seeds": [
+            {
+              "item_id": "carrot_seed",
+              "qty": 5
+            }
+          ]
+        },
+        {
+          "id": "q13_care",
+          "title": "照顾作物 1 次",
+          "type": "care",
+          "target": 1,
+          "coins": 40,
+          "xp": 0
+        },
+        {
+          "id": "q14_steal",
+          "title": "偷菜 1 次",
+          "type": "steal_count",
+          "target": 1,
+          "coins": 30,
+          "xp": 0
+        },
+        {
+          "id": "q15_care_neighbor",
+          "title": "照顾邻居 1 次",
+          "type": "care_neighbor",
+          "target": 1,
+          "coins": 30,
+          "xp": 0,
+          "seeds": [
+            {
+              "item_id": "wheat_seed",
+              "qty": 5
+            }
+          ]
+        },
+        {
+          "id": "q16_harvest25",
+          "title": "累计收获 25 次",
+          "type": "harvest",
+          "target": 25,
+          "coins": 120,
+          "xp": 0,
+          "decor": "scarecrow"
         }
       ]
     },
@@ -654,6 +752,30 @@
         "type": "product"
       }
     ]
+  },
+  "growthEvents": {
+    "enabled": true,
+    "probabilityByCrop": {
+      "wheat": 0.1,
+      "carrot": 0.18,
+      "potato": 0.22,
+      "corn": 0.25,
+      "tomato": 0.28,
+      "pumpkin": 0.3
+    },
+    "typeShare": {
+      "water": 0.6,
+      "pest": 0.4
+    },
+    "windowStartRate": 0.3,
+    "windowEndRate": 0.7,
+    "maxPerPlotPerCycle": 1,
+    "maxPerPlotPerDay": 1,
+    "untreatedYieldRate": 0.8,
+    "selfCareXp": 2,
+    "neighborCareXp": 2,
+    "neighborCareTp": 3,
+    "tutorialGuaranteedStep": 13
   },
   "stage2": {
     "config_path": "config/stage2_config.json"

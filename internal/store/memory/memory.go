@@ -21,6 +21,7 @@ type Store struct {
 	steals      []domain.StealRecord
 	stealIndex  map[string]struct{} // thiefID + "|" + cycleKey
 	neighborRel map[string]int64    // thiefID + "|" + victimID → last_stolen_at
+	plotEvents  []domain.PlotEvent
 
 	tribes        map[int64]*domain.Tribe
 	tribeSeq      int64
@@ -44,6 +45,7 @@ func New() *Store {
 		byDevice:      make(map[string]string),
 		stealIndex:    make(map[string]struct{}),
 		neighborRel:   make(map[string]int64),
+		plotEvents:    make([]domain.PlotEvent, 0),
 		tribes:        make(map[int64]*domain.Tribe),
 		members:       make(map[int64]map[string]*domain.TribeMember),
 		aidDaily:      make(map[string]*domain.TribeAidDaily),

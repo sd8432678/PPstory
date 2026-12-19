@@ -97,7 +97,8 @@ func TestTutorialBehaviorStepsMustBeReachable(t *testing.T) {
 		t.Fatal("60 XP 启动经验不足以解锁胡萝卜，应断言失败")
 	}
 
-	// 定稿新手链：7 步，合计 350 金币 / 300 XP，启动经验 60 XP 不计入合计。
+	// 定稿新手链：16 步，前 7 步 350 金币 / 300 XP，8–16 步只发金币与物品不发 XP，
+	// 合计 850 金币 / 300 XP；启动经验 60 XP 不计入合计。
 	var totalXP, totalCoins, first5 int64
 	for i, step := range cfg.Game.Tutorial.Steps {
 		totalXP += step.XP
@@ -106,9 +107,32 @@ func TestTutorialBehaviorStepsMustBeReachable(t *testing.T) {
 			first5 += step.XP
 		}
 	}
-	if len(cfg.Game.Tutorial.Steps) != 7 || totalXP != 300 || totalCoins != 350 || first5 != 230 || cfg.Game.Tutorial.StarterXP != 60 {
-		t.Fatalf("新手链应为 7 步 / 350 币 / 300 XP（前 5 步 230），实际 %d 步 / %d 币 / %d XP / 前5 %d / starter %d",
+	if len(cfg.Game.Tutorial.Steps) != 16 || totalXP != 300 || totalCoins != 850 || first5 != 230 || cfg.Game.Tutorial.StarterXP != 60 {
+		t.Fatalf("新手链应为 16 步 / 850 币 / 300 XP（前 5 步 230），实际 %d 步 / %d 币 / %d XP / 前5 %d / starter %d",
 			len(cfg.Game.Tutorial.Steps), totalCoins, totalXP, first5, cfg.Game.Tutorial.StarterXP)
+	}
+	for _, step := range cfg.Game.Tutorial.Steps[7:] {
+		if step.XP != 0 {
+			t.Fatalf("第 8 步之后不应再发 XP: %s xp=%d", step.ID, step.XP)
+		}
+	}
+
+	// 8–16 步的新类型允许 XP=0，但 target 必须大于 0。
+	zeroXP := []domain.QuestStepDef{
+		{ID: "b1", Type: domain.QuestTypeBatchHarvest, Target: 6},
+		{ID: "s1", Type: domain.QuestTypeSellCount, Target: 40},
+		{ID: "u1", Type: domain.QuestTypeUnlockPlot, Target: 7},
+		{ID: "o1", Type: domain.QuestTypeCompleteOrder, Target: 2},
+		{ID: "c1", Type: domain.QuestTypeCare, Target: 1},
+		{ID: "t1", Type: domain.QuestTypeStealCount, Target: 1},
+		{ID: "n1", Type: domain.QuestTypeCareNeighbor, Target: 1},
+	}
+	if err := validateTutorial(Tutorial{Enabled: true, Steps: zeroXP}, cfg.Game.Crops, cfg.Game.Levels); err != nil {
+		t.Fatalf("新步骤类型且 XP=0 时应通过校验: %v", err)
+	}
+	badTarget := []domain.QuestStepDef{{ID: "b1", Type: domain.QuestTypeBatchHarvest, Target: 0}}
+	if err := validateTutorial(Tutorial{Enabled: true, Steps: badTarget}, cfg.Game.Crops, cfg.Game.Levels); err == nil {
+		t.Fatal("新步骤类型 target 为 0 时应断言失败")
 	}
 }
 

@@ -272,6 +272,24 @@ func (s *Store) GetTribeDaily(ctx context.Context, tribeID int64, accountID stri
 	return &domain.TribeAidDaily{TribeID: tribeID, AccountID: accountID, DayStartAt: dayStart}, nil
 }
 
+// ConsumeCareQuota 消耗 1 次串门照顾配额。与帮浇共用同一行的 water_used，
+// 非部落玩家使用 tribe_id=0 的独立行，语义与 MySQL 单事务实现一致。
+func (s *Store) ConsumeCareQuota(ctx context.Context, tribeID int64, accountID string, dayStartAt int64, limit int, nowMs int64) (int, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := aidKey(tribeID, accountID, dayStartAt)
+	d, ok := s.aidDaily[key]
+	if !ok {
+		d = &domain.TribeAidDaily{TribeID: tribeID, AccountID: accountID, DayStartAt: dayStartAt}
+		s.aidDaily[key] = d
+	}
+	if d.WaterUsed >= limit {
+		return 0, false, nil
+	}
+	d.WaterUsed++
+	return limit - d.WaterUsed, true, nil
+}
+
 func (s *Store) ConsumeTribeAid(ctx context.Context, tribeID int64, accountID string, dayStart int64, action string, limit, xp, xpCap int, nowMs int64) (*domain.TribeAidDaily, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

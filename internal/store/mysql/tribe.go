@@ -355,6 +355,43 @@ func (s *Store) GetTribeDaily(ctx context.Context, tribeID int64, accountID stri
 	return d, nil
 }
 
+// ConsumeCareQuota 单事务消耗 1 次串门照顾配额。计数复用 tribe_aid_daily.water_used，
+// 与同部落帮浇共用同一行；非部落玩家 tribeID=0 使用独立行。
+// SELECT ... FOR UPDATE + UPDATE 保证多实例下不超发。
+func (s *Store) ConsumeCareQuota(ctx context.Context, tribeID int64, accountID string, dayStartAt int64, limit int, nowMs int64) (int, bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, fmt.Errorf("mysql: 开启照顾配额事务失败: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO tribe_aid_daily (tribe_id, account_id, day_start_at, harvest_used, water_used, guard_used, xp_used, updated_at)
+		 VALUES (?, ?, ?, 0, 0, 0, 0, ?) ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at)`,
+		tribeID, accountID, dayStartAt, nowMs); err != nil {
+		return 0, false, fmt.Errorf("mysql: 初始化照顾配额失败: %w", err)
+	}
+	var used int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT water_used FROM tribe_aid_daily
+		 WHERE tribe_id = ? AND account_id = ? AND day_start_at = ? FOR UPDATE`,
+		tribeID, accountID, dayStartAt).Scan(&used); err != nil {
+		return 0, false, fmt.Errorf("mysql: 读取照顾配额失败: %w", err)
+	}
+	if used >= limit {
+		return 0, false, nil
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE tribe_aid_daily SET water_used = water_used + 1, updated_at = ?
+		 WHERE tribe_id = ? AND account_id = ? AND day_start_at = ?`,
+		nowMs, tribeID, accountID, dayStartAt); err != nil {
+		return 0, false, fmt.Errorf("mysql: 扣减照顾配额失败: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, false, fmt.Errorf("mysql: 提交照顾配额事务失败: %w", err)
+	}
+	return limit - used - 1, true, nil
+}
+
 func (s *Store) ConsumeTribeAid(ctx context.Context, tribeID int64, accountID string, dayStart int64, action string, limit, xp, xpCap int, nowMs int64) (*domain.TribeAidDaily, error) {
 	col := map[string]string{"harvest": "harvest_used", "water": "water_used", "guard": "guard_used"}[action]
 	if col == "" {

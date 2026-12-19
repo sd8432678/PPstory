@@ -68,25 +68,39 @@ type OrderBaseQty struct {
 
 // QuestStepDef 新手链单步配置。步骤按顺序推进，前一步未完成不会推进下一步。
 // Type 取值：harvest（收获）/ plant（播种）/ sell（出售）/ order（完成订单）/
-// reach_level（达到等级）/ harvest_count（累计收获某作物次数）。
+// reach_level（达到等级）/ harvest_count（累计收获某作物次数）/
+// batch_harvest（累计收获块数）/ sell_count（按件数出售）/ unlock_plot（解锁指定地块）/
+// complete_order（累计完成订单）/ care（照顾作物）/ steal_count（偷菜）/ care_neighbor（照顾邻居）。
 type QuestStepDef struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
 	Type   string `json:"type"`
-	Target int    `json:"target,omitempty"`  // 次数 / 数量 / 等级
+	Target int    `json:"target,omitempty"`  // 次数 / 数量 / 等级 / unlock_plot 的 0 基地块序号
 	CropID string `json:"crop_id,omitempty"` // 限定作物，空表示任意
 	Coins  int64  `json:"coins"`             // 完成该步实发的金币
 	XP     int64  `json:"xp"`                // 完成该步实发的经验
+	// Seeds 完成该步实发的种子（item_id 用 *_seed），0.6.0 的第 8/10/12/15 步使用。
+	Seeds []ItemQty `json:"seeds,omitempty"`
+	// Decor 完成该步实发的装饰，落库为 inventory["decor_"+decor]（第 16 步稻草人）。
+	Decor string `json:"decor,omitempty"`
 }
 
 // 新手链步骤类型。
 const (
-	QuestTypeHarvest      = "harvest"
-	QuestTypePlant        = "plant"
-	QuestTypeSell         = "sell"
-	QuestTypeOrder        = "order"
-	QuestTypeReachLevel   = "reach_level"
-	QuestTypeHarvestCount = "harvest_count"
+	QuestTypeHarvest       = "harvest"
+	QuestTypePlant         = "plant"
+	QuestTypeSell          = "sell"
+	QuestTypeOrder         = "order"
+	QuestTypeReachLevel    = "reach_level"
+	QuestTypeHarvestCount  = "harvest_count"
+	QuestTypeBatchHarvest  = "batch_harvest"
+	QuestTypeSellCount     = "sell_count"
+	QuestTypeUnlockPlot    = "unlock_plot"
+	QuestTypeCompleteOrder = "complete_order"
+	QuestTypeCare          = "care"
+	QuestTypeStealCount    = "steal_count"
+	QuestTypeSteal         = "steal"
+	QuestTypeCareNeighbor  = "care_neighbor"
 )
 
 // ItemDef 道具/货币以外的物品定义。
@@ -182,6 +196,28 @@ type StealRecord struct {
 	Qty            int    `json:"qty"`
 	CycleKey       string `json:"cycle_key"`
 	CreatedAt      int64  `json:"created_at"`
+}
+
+// 生长事件类型。
+const (
+	PlotEventKindWater = "water"
+	PlotEventKindPest  = "pest"
+)
+
+// PlotEvent 地块生长事件。每茬最多一条（uk_cycle），每账号每游戏日最多一条（uk_day）。
+// 未处理不枯萎，只在该茬收获时按 untreated_yield_rate 减产。
+type PlotEvent struct {
+	ID              string `json:"id"`
+	AccountID       string `json:"account_id"`
+	PlotIndex       int    `json:"plot_index"`
+	CycleKey        string `json:"cycle_key"`
+	Kind            string `json:"kind"` // water | pest
+	SpawnAt         int64  `json:"spawn_at"`
+	DeadlineAt      int64  `json:"deadline_at"` // 该茬 RipeAt
+	SpawnDayStartAt int64  `json:"spawn_day_start_at"`
+	Resolved        bool   `json:"resolved"`
+	ResolvedBy      string `json:"resolved_by"`
+	ResolvedAt      int64  `json:"resolved_at"`
 }
 
 // PlayerSummary 用于邻居列表等轻量场景，避免拉取完整农场。

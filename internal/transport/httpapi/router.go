@@ -101,6 +101,8 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("POST /api/v1/farm/plots/{index}/unlock", idemAuth(a.unlockPlot))
 	mux.Handle("POST /api/v1/farm/plots/{index}/harvest", idemAuth(a.harvest))
 	mux.Handle("POST /api/v1/farms/{account_id}/steal", idemAuth(a.steal))
+	mux.Handle("POST /api/v1/farms/{account_id}/steal/batch", idemAuth(a.stealBatch))
+	mux.Handle("POST /api/v1/farms/{account_id}/care", idemAuth(a.careFarm))
 	mux.Handle("POST /api/v1/orders/{id}/complete", idemAuth(a.completeOrder))
 
 	if d.Tribe != nil {

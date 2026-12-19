@@ -56,19 +56,30 @@ type OwnerPlotView struct {
 	StealCount     int    `json:"steal_count"`
 	RequiredLevel  int    `json:"required_level,omitempty"`
 	UnlockCost     int64  `json:"unlock_cost,omitempty"`
+	// Event 生长事件；当前茬没有事件时省略（已处理也下发，便于展示“已处理”）。
+	Event *PlotEventView `json:"event,omitempty"`
+}
+
+// PlotEventView 生长事件视图。剩余时间按服务端时间计算，客户端只做展示。
+type PlotEventView struct {
+	Kind             string `json:"kind"`
+	DeadlineAt       int64  `json:"deadline_at"`
+	RemainingSeconds int    `json:"remaining_seconds"`
+	Resolved         bool   `json:"resolved"`
 }
 
 // VisitPlotView 拜访他人农场的地块视图。隐藏产量细节，只暴露是否可偷，
 // 避免客户端拿产量做任何结算推断。
 type VisitPlotView struct {
-	Index         int    `json:"index"`
-	State         string `json:"state"`
-	CropID        string `json:"crop_id,omitempty"`
-	CropName      string `json:"crop_name,omitempty"`
-	RipeAt        int64  `json:"ripe_at,omitempty"`
-	RemainSeconds int    `json:"remain_seconds"`
-	Stealable     bool   `json:"stealable"`
-	AlreadyStolen bool   `json:"already_stolen"`
+	Index         int            `json:"index"`
+	State         string         `json:"state"`
+	CropID        string         `json:"crop_id,omitempty"`
+	CropName      string         `json:"crop_name,omitempty"`
+	RipeAt        int64          `json:"ripe_at,omitempty"`
+	RemainSeconds int            `json:"remain_seconds"`
+	Stealable     bool           `json:"stealable"`
+	AlreadyStolen bool           `json:"already_stolen"`
+	Event         *PlotEventView `json:"event,omitempty"`
 }
 
 // FarmView 自己的农场快照。
@@ -85,6 +96,19 @@ type StealAttemptsErrorData struct {
 	StealAttempts *StealAttemptsView `json:"steal_attempts"`
 }
 
+// CareQuotaView 每日串门照顾次数。与同部落帮浇共用 tribe_aid_daily.water_used，04:00 重置。
+type CareQuotaView struct {
+	Used      int   `json:"used"`
+	Limit     int   `json:"limit"`
+	Remaining int   `json:"remaining"`
+	ResetsAt  int64 `json:"resets_at"`
+}
+
+// CareQuotaErrorData 照顾配额不足时的错误响应体，字段位置与成功响应一致。
+type CareQuotaErrorData struct {
+	CareQuota *CareQuotaView `json:"care_quota"`
+}
+
 // FarmView 自己农场。
 type FarmView struct {
 	Player        PlayerView         `json:"player"`
@@ -92,6 +116,8 @@ type FarmView struct {
 	Inventory     []InventoryItem    `json:"inventory"`
 	ServerTime    int64              `json:"server_time"`
 	StealAttempts *StealAttemptsView `json:"steal_attempts,omitempty"`
+	// CareQuota 查看者自己的串门照顾配额。
+	CareQuota *CareQuotaView `json:"care_quota,omitempty"`
 	// Guard 守夜 buff；未开启阶段 2 或无有效守夜时省略。
 	Guard *TribeGuardView `json:"guard,omitempty"`
 }
@@ -102,7 +128,46 @@ type VisitView struct {
 	Plots         []VisitPlotView    `json:"plots"`
 	ServerTime    int64              `json:"server_time"`
 	StealAttempts *StealAttemptsView `json:"steal_attempts,omitempty"`
-	Guard         *TribeGuardView    `json:"guard,omitempty"`
+	// CareQuota 查看者自己的串门照顾配额。
+	CareQuota *CareQuotaView  `json:"care_quota,omitempty"`
+	Guard     *TribeGuardView `json:"guard,omitempty"`
+}
+
+// StealBatchPlotResult 一键偷菜的单块结果。被守夜拦截时 ok=false、blocked=true、qty=0。
+type StealBatchPlotResult struct {
+	PlotIndex int    `json:"plot_index"`
+	OK        bool   `json:"ok"`
+	Blocked   bool   `json:"blocked"`
+	Qty       int    `json:"qty"`
+	ItemID    string `json:"item_id,omitempty"`
+}
+
+// StealBatchSummary 一键偷菜汇总。
+type StealBatchSummary struct {
+	Stolen            int `json:"stolen"`
+	Blocked           int `json:"blocked"`
+	AttemptsUsed      int `json:"attempts_used"`
+	RemainingAttempts int `json:"remaining_attempts"`
+	DailyLimit        int `json:"daily_limit"`
+}
+
+// StealBatchResult 一键偷菜响应。
+type StealBatchResult struct {
+	Results       []StealBatchPlotResult `json:"results"`
+	Summary       StealBatchSummary      `json:"summary"`
+	StealAttempts *StealAttemptsView     `json:"steal_attempts,omitempty"`
+	Player        PlayerView             `json:"player"`
+	Inventory     []InventoryItem        `json:"inventory"`
+}
+
+// CareResultView 串门照顾结果。tp 仅在与目标同部落时累加。
+type CareResultView struct {
+	Handled   int            `json:"handled"`
+	XP        int            `json:"xp"`
+	TP        int            `json:"tp"`
+	Plots     []int          `json:"plots"`
+	CareQuota *CareQuotaView `json:"care_quota,omitempty"`
+	Player    PlayerView     `json:"player"`
 }
 
 // OrderItemView 订单条目视图。

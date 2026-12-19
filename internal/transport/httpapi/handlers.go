@@ -215,6 +215,42 @@ func (a *api) steal(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, result)
 }
 
+// stealBatch 一键偷菜：请求体可空，偷哪几块、偷多少全由服务端按上限裁决。
+func (a *api) stealBatch(w http.ResponseWriter, r *http.Request) {
+	if r.ContentLength != 0 {
+		var req struct{}
+		if err := a.decodeJSON(w, r, &req); err != nil {
+			writeError(w, a.logger, err)
+			return
+		}
+	}
+	result, err := a.farm.StealBatch(r.Context(), accountIDFrom(r.Context()), r.PathValue("account_id"))
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, result)
+}
+
+// careFarm 串门照顾：处理目标农场所有未处理且类型匹配的生长事件。请求体可空（等价 all）。
+func (a *api) careFarm(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Kind string `json:"kind"`
+	}
+	if r.ContentLength != 0 {
+		if err := a.decodeJSON(w, r, &req); err != nil {
+			writeError(w, a.logger, err)
+			return
+		}
+	}
+	result, err := a.farm.Care(r.Context(), accountIDFrom(r.Context()), r.PathValue("account_id"), req.Kind)
+	if err != nil {
+		writeError(w, a.logger, err)
+		return
+	}
+	writeOK(w, result)
+}
+
 func (a *api) stealRecords(w http.ResponseWriter, r *http.Request) {
 	role := r.URL.Query().Get("role")
 	if role == "" {

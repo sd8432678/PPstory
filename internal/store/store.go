@@ -62,6 +62,7 @@ type Tx interface {
 // Store 账号聚合与偷菜流水的持久化接口。
 type Store interface {
 	TribeStore
+	PlotEventStore
 	// GetOrCreateAccount 按 device_id 查找或创建账号，initFn 仅在新建时执行且与创建同事务。
 	GetOrCreateAccount(ctx context.Context, deviceID, nickname string, initFn func(*domain.Account) error) (*domain.Account, bool, error)
 	GetAccount(ctx context.Context, id string) (*domain.Account, error)
@@ -73,7 +74,25 @@ type Store interface {
 	ListStealsByThief(ctx context.Context, thiefID string, limit int) ([]domain.StealRecord, error)
 	// GetStealAttempts 返回攻方某游戏日已用偷菜次数；无记录返回 0。
 	GetStealAttempts(ctx context.Context, accountID string, dayStartAt int64) (int, error)
+	// ConsumeCareQuota 在单事务/单锁内消耗 1 次串门照顾配额。
+	// 计数与同部落帮浇共用 tribe_aid_daily.water_used：同部落传真实 tribe_id，非部落传 0。
+	ConsumeCareQuota(ctx context.Context, tribeID int64, accountID string, dayStartAt int64, limit int, nowMs int64) (remaining int, ok bool, err error)
 	Close() error
+}
+
+// PlotEventStore 阶段 3 生长事件的数据访问。唯一键 (account_id, plot_index, cycle_key)
+// 与 (account_id, plot_index, spawn_day_start_at) 由仓储保证，冲突统一映射为 ErrAlreadyExists。
+type PlotEventStore interface {
+	CreatePlotEvent(ctx context.Context, ev *domain.PlotEvent) error
+	// GetPlotEvent 按茬读取事件，不存在返回 ErrNotFound。
+	GetPlotEvent(ctx context.Context, accountID string, plotIndex int, cycleKey string) (*domain.PlotEvent, error)
+	// ListPlotEvents 批量读取若干茬的事件；空入参返回空结果。
+	ListPlotEvents(ctx context.Context, accountID string, cycleKeys []string) ([]domain.PlotEvent, error)
+	// ResolvePlotEvent 在单事务/单锁内把未处理事件标记为已处理。
+	// 已经处理过时返回该事件与 already=true（幂等，不报错）；事件不存在返回 ErrNotFound。
+	ResolvePlotEvent(ctx context.Context, accountID string, plotIndex int, cycleKey, resolvedBy string, nowMs int64) (*domain.PlotEvent, bool, error)
+	// CountPlotEvents 返回某账号某游戏日已生成的事件数（按 spawn_day_start_at）。
+	CountPlotEvents(ctx context.Context, accountID string, dayStartAt int64) (int, error)
 }
 
 // TribeStore 阶段 2 部落数据访问。写操作在仓储内保证单事务原子性

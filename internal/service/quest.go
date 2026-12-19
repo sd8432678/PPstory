@@ -12,6 +12,8 @@ type QuestEvent struct {
 	CropID string
 	// Qty 本次动作的计数：出售按件数累计；播种/收获/交单按 1 次累计。
 	Qty int
+	// Index 本次动作的对象序号（unlock_plot 用 0 基地块序号），其余事件为 0。
+	Index int
 }
 
 // QuestTracker 新手链推进器：步骤严格按顺序完成，完成一步立即发放该步 XP。
@@ -53,9 +55,15 @@ func (t *QuestTracker) Advance(acct *domain.Account, evt QuestEvent) int64 {
 		qty = 1
 	}
 	for _, step := range t.steps {
-		if stepMatchesEvent(step, evt) {
-			acct.QuestCounters[step.ID] += int64(qty)
+		if !stepMatchesEvent(step, evt) {
+			continue
 		}
+		if step.Type == domain.QuestTypeUnlockPlot {
+			// 解锁步骤的 target 是 0 基地块序号：解锁到目标地块即记满，不再按次数累加。
+			acct.QuestCounters[step.ID] = int64(questTarget(step))
+			continue
+		}
+		acct.QuestCounters[step.ID] += int64(qty)
 	}
 	// 等级快照取本次动作之前的值：“达到等级”步骤只认它，
 	// 保证本次发放的 XP 不会让下一步在同一次动作里连锁完成。
@@ -75,10 +83,43 @@ func (t *QuestTracker) Advance(acct *domain.Account, evt QuestEvent) int64 {
 		acct.QuestStep++
 		acct.Coins += step.Coins
 		acct.Exp += step.XP
+		grantQuestItems(acct, step)
 		gained += step.XP
 		syncLevel(t.levels, acct)
 	}
 	return gained
+}
+
+// grantQuestItems 发放步骤附带的种子与装饰，统一记在背包里（装饰键为 decor_<name>）。
+func grantQuestItems(acct *domain.Account, step domain.QuestStepDef) {
+	if acct.Inventory == nil {
+		acct.Inventory = make(map[string]int64)
+	}
+	for _, seed := range step.Seeds {
+		if seed.ItemID == "" || seed.Qty <= 0 {
+			continue
+		}
+		acct.Inventory[seed.ItemID] += seed.Qty
+	}
+	if step.Decor != "" {
+		acct.Inventory["decor_"+step.Decor]++
+	}
+}
+
+// questEventType 把步骤类型映射为服务端埋点的事件类型。
+// sell_count / complete_order / steal_count 是设计稿的步骤名，埋点统一用 sell / order / steal；
+// 其余步骤类型与事件类型同名。
+func questEventType(stepType string) string {
+	switch stepType {
+	case domain.QuestTypeSellCount:
+		return domain.QuestTypeSell
+	case domain.QuestTypeCompleteOrder:
+		return domain.QuestTypeOrder
+	case domain.QuestTypeStealCount:
+		return domain.QuestTypeSteal
+	default:
+		return stepType
+	}
 }
 
 // stepMatchesEvent 判断本次动作是否计入某步骤的累计数。
@@ -91,12 +132,14 @@ func stepMatchesEvent(step domain.QuestStepDef, evt QuestEvent) bool {
 		return false
 	case domain.QuestTypeHarvestCount:
 		return evt.Type == domain.QuestTypeHarvest && (step.CropID == "" || step.CropID == evt.CropID)
-	default:
-		if evt.Type != step.Type {
-			return false
-		}
-		return step.CropID == "" || step.CropID == evt.CropID
+	case domain.QuestTypeUnlockPlot:
+		// target 是 0 基地块序号：只有解锁该序号的地块才计数，其他解锁不误计。
+		return evt.Type == domain.QuestTypeUnlockPlot && evt.Index == step.Target
 	}
+	if evt.Type != questEventType(step.Type) {
+		return false
+	}
+	return step.CropID == "" || step.CropID == evt.CropID
 }
 
 // questTarget 步骤需要的次数，缺省按 1 次算。

@@ -150,6 +150,7 @@ func run(configPath, stage2Path string, logger *slog.Logger) error {
 		PlotUnlocks:    cfg.Game.PlotUnlocks,
 		QuestSteps:     cfg.Game.Tutorial.Steps,
 		Neighbors:      neighborOptions(cfg.Social.Neighbors, refreshLoc),
+		Growth:         cfg.GrowthEvents,
 	}, cooldown)
 	farmSvc.SetNeighborCache(kv)
 
