@@ -20,26 +20,22 @@ texture = ExtResource("3_barn")
 centered = false
 scale = Vector2(0.6, 0.6)
 
-[node name="GridRoot" type="Node2D" parent="."]
-position = Vector2(-402, -274)
-rotation = -0.191986
-
-[node name="Soil" type="Node2D" parent="GridRoot"]
+[node name="Soil" type="Node2D" parent="."]
 script = ExtResource("4_soil")
 
-[node name="Shadows" type="Node2D" parent="GridRoot"]
+[node name="Shadows" type="Node2D" parent="."]
 z_index = 1
 
-[node name="Locked" type="Node2D" parent="GridRoot"]
+[node name="Locked" type="Node2D" parent="."]
 z_index = 1
 
-[node name="Actors" type="Node2D" parent="GridRoot"]
+[node name="Actors" type="Node2D" parent="."]
 z_index = 2
 y_sort_enabled = true
 
-[node name="Highlight" type="Node2D" parent="GridRoot"]
+[node name="Highlight" type="Node2D" parent="."]
 z_index = 3
 script = ExtResource("5_highlight")
 
-[node name="Selection" type="Node2D" parent="GridRoot"]
+[node name="Selection" type="Node2D" parent="."]
 z_index = 3

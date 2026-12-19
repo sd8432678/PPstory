@@ -1,28 +1,26 @@
 class_name FarmHighlight
 extends Node2D
-## 圆角方砖高亮/压暗层：配合斜铺矩形田板，按格子尺寸画圆角矩形。
-## 选中、多选、下一块可解锁、锁定压暗都复用本节点。
+## 透视田格高亮/压暗：按单格四角画多边形（选中、多选、下一块、锁定压暗共用）。
+## 四角由 FarmGrid.cell_polygon() 给出，随四点透视一起变形。
 
-var tile_size := Vector2(104, 96)
+var points := PackedVector2Array()
 var fill_color := Color(1, 0.92, 0.45, 0.18)
 var line_color := Color(1, 0.92, 0.45, 0.95)
 var line_width := 3
-var corner_radius := 10
 
-func _draw() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill_color
-	style.border_color = line_color
-	style.set_border_width_all(line_width)
-	style.set_corner_radius_all(corner_radius)
-	style.corner_detail = 6
-	style.anti_aliasing = true
-	draw_style_box(style, Rect2(Vector2.ZERO, tile_size))
-
-func configure(size: Vector2, fill: Color, line: Color, width: int = 3, radius: int = 10) -> void:
-	tile_size = size
+func configure_polygon(pts: PackedVector2Array, fill: Color, line: Color, width: int = 3) -> void:
+	points = pts
 	fill_color = fill
 	line_color = line
 	line_width = width
-	corner_radius = radius
 	queue_redraw()
+
+func _draw() -> void:
+	if points.size() < 3:
+		return
+	if fill_color.a > 0.0:
+		draw_colored_polygon(points, fill_color)
+	if line_width > 0 and line_color.a > 0.0:
+		var closed := points.duplicate()
+		closed.append(points[0])
+		draw_polyline(closed, line_color, float(line_width), true)

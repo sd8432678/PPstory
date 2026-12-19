@@ -1,21 +1,35 @@
 class_name FarmGrid
 extends Node2D
-## 斜铺矩形田板（参数见 farm_rect_spec.md / 美术 trae/art-batch1@0ebf845）：
-## - 单块 128×128，列步进 128、行步进 128，24 块放在同一个父节点 GridRoot 里；
-## - GridRoot.rotation = -11°，子节点全部用未旋转的局部坐标按 128 步进摆放，
-##   不做逐块屏幕坐标叠加，避免四行累计歪 2–3px；
-## - 田板含 18px 土边：804×548；旋转后外接盒 894×692，中心在本地原点；
-## - plotIndex 语义不变：服务端 index 0 基，展示为 1 基（index 0–5 为第一行）。
+## 单点透视田板（美术 B 版）：
+## - 6×4 网格（每格 128 单位，整片 768×512）经四点单应变换投影到屏幕四边形；
+## - 屏幕四角按美术给的顺序「近→左→远→右」，1280×720 基准坐标；
+## - 每行按自己的 ky 纵向压缩砖块，行高由投影自带，不再做整体旋转/压扁；
+## - 作物不进变形层：直立精灵按砖底边中点落位，进 Actors 层按屏幕 y 升序绘制，前排盖后排；
+## - 点击用逆变换把鼠标反解回网格坐标。
+## plotIndex 语义不变：服务端 0 基，展示 1 基（index 0–5 为第一行 = 最远一行）。
 
 signal plot_selected(cell: Vector2i)
 
 const TILE_SIZE := 128.0
+const COLUMNS := 6
+const ROWS := 4
+const GRID_SIZE := Vector2(768, 512)
+## 屏幕四角（1280×720 基准，美术 B 版；顺序：近→左→远→右）
+const CORNER_NEAR := Vector2(535, 688)
+const CORNER_LEFT := Vector2(298, 513)
+const CORNER_FAR := Vector2(685, 400)
+const CORNER_RIGHT := Vector2(932, 464)
+## 地平线与消失点：美术标定信息，相机本身保持 0°、1:1，不再旋转
+const HORIZON_Y := 183.0
+const VANISHING_POINT := Vector2(640, 183)
+## 土边 18px（网格外扩，804×548 对应 768×512 再外扩 18）
 const SOIL_MARGIN := 18.0
-const SOIL_SIZE := Vector2(804, 548)
-const GRID_ROTATION_DEG := -11.0
+
 ## 作物画布 128×160，底边中点锚点 (64,128)，向上溢 32
 const CROP_SIZE := Vector2(128, 160)
 const CROP_ANCHOR := Vector2(64, 128)
+## 作物落位：砖底边中点 + 该偏移（美术给正式落点后改这里）
+const CROP_SCREEN_OFFSET := Vector2(0, 2)
 const CROP_STAGE_COUNT := 4
 const CROP_STAGES := {
 	"wheat": [
@@ -66,11 +80,11 @@ const BARN_TEXTURES := {
 	3: "res://assets/art/buildings/building_barn_03.png",
 }
 
-## 纵深：后排略小略暗。缩放以脚底为基准，点击仍按 128 网格反解，不影响点选
+## 纵深：同一行里再给一点远近差（后排略小略暗），幅度很小，不影响点击
 const ROW_SCALE_BACK := 0.94
 const ROW_SCALE_FRONT := 1.0
 const ROW_TINT_BACK := Color(0.84, 0.87, 0.84, 1.0)
-## 落地阴影半轴；木牌/栅栏等摆件按脚底宽度调用 add_prop 时另行给值
+## 落地阴影半轴（按行 ky 再压一次）
 const CROP_SHADOW_RADIUS := Vector2(36, 13)
 const SHADOW_STRENGTH := 0.18
 const BARN_SHADOW_RADIUS := Vector2(132, 26)
@@ -84,17 +98,16 @@ const NEXT_FILL := Color(1, 0.78, 0.35, 0.14)
 const NEXT_LINE := Color(1, 0.78, 0.35, 1.0)
 const NEXT_TEXT := Color(1, 0.87, 0.55, 1.0)
 
-@export var columns: int = 6
-@export var rows: int = 4
+@export var columns: int = COLUMNS
+@export var rows: int = ROWS
 
-@onready var grid_root: Node2D = $GridRoot
-@onready var soil: FarmSoil = $GridRoot/Soil
-@onready var shadows: Node2D = $GridRoot/Shadows
-@onready var locked_layer: Node2D = $GridRoot/Locked
-## 作物、木牌、栅栏等立在地面上的东西都放这一层，按脚底 Y 排序做前后遮挡
-@onready var actors: Node2D = $GridRoot/Actors
-@onready var highlight: Node2D = $GridRoot/Highlight
-@onready var selection_layer: Node2D = $GridRoot/Selection
+@onready var soil: FarmSoil = $Soil
+@onready var shadows: Node2D = $Shadows
+@onready var locked_layer: Node2D = $Locked
+## 作物、木牌、栅栏等立在地面上的东西都放这一层，按脚底屏幕 y 排序做前后遮挡
+@onready var actors: Node2D = $Actors
+@onready var highlight: Node2D = $Highlight
+@onready var selection_layer: Node2D = $Selection
 
 var _plots: Array = []
 var _by_cell: Dictionary = {}
@@ -107,17 +120,201 @@ var _next_unlock := Vector2i(-1, -1)
 var _crop_nodes: Array = []
 var _crop_shadows: Array = []
 
+## 单应矩阵（grid → screen）与其逆矩阵，行主序 3×3
+var _h := PackedFloat64Array()
+var _h_inv := PackedFloat64Array()
+## 每行砖的屏幕宽高比例（该行底边长 / 128），作物与阴影按它等比缩放
+var _row_scale: Array = []
+var _board_quad := PackedVector2Array()
+var _grid_quad := PackedVector2Array()
+var _content := Rect2()
+
 func _ready() -> void:
-	grid_root.rotation = deg_to_rad(GRID_ROTATION_DEG)
-	# 田板未旋转包围盒 804×548，其中心放在本地原点，旋转后外接盒仍以原点为中心
-	grid_root.position = -SOIL_SIZE * 0.5
+	_build_mapping()
 	place_barn()
 	highlight.visible = false
+
+# ---------------------------------------------------------------- 透视映射
+
+func _build_mapping() -> void:
+	var grid_quad := [
+		Vector2(0, 0),
+		Vector2(GRID_SIZE.x, 0),
+		Vector2(GRID_SIZE.x, GRID_SIZE.y),
+		Vector2(0, GRID_SIZE.y),
+	]
+	# 顺序对应：网格左上（远排最左）→ 左；右上 → 远；右下 → 右；左下 → 近
+	var screen_quad := [CORNER_LEFT, CORNER_FAR, CORNER_RIGHT, CORNER_NEAR]
+	_h = _solve_homography(grid_quad, screen_quad)
+	_h_inv = _invert3(_h)
+
+	_grid_quad = PackedVector2Array()
+	for corner in grid_quad:
+		_grid_quad.append(grid_to_screen(corner))
+	_board_quad = PackedVector2Array([
+		grid_to_screen(Vector2(-SOIL_MARGIN, -SOIL_MARGIN)),
+		grid_to_screen(Vector2(GRID_SIZE.x + SOIL_MARGIN, -SOIL_MARGIN)),
+		grid_to_screen(Vector2(GRID_SIZE.x + SOIL_MARGIN, GRID_SIZE.y + SOIL_MARGIN)),
+		grid_to_screen(Vector2(-SOIL_MARGIN, GRID_SIZE.y + SOIL_MARGIN)),
+	])
+	_content = Rect2(_board_quad[0], Vector2.ZERO)
+	for point in _board_quad:
+		_content = _content.expand(point)
+	_build_row_scale()
+
+## 行缩放：该行「进深边」在屏幕上的长度 / 128，作为这一行作物与阴影的等比缩放
+## （砖本身的透视变形由四点多边形负责，这里只给直立图层一个行级比例）
+func _build_row_scale() -> void:
+	_row_scale.clear()
+	for row in rows:
+		var top: Vector2 = grid_to_screen(Vector2(GRID_SIZE.x * 0.5, float(row) * TILE_SIZE))
+		var bottom: Vector2 = grid_to_screen(Vector2(GRID_SIZE.x * 0.5, float(row + 1) * TILE_SIZE))
+		_row_scale.append(maxf(top.distance_to(bottom) / TILE_SIZE, 0.05))
+
+func row_scale(row: int) -> float:
+	if _row_scale.is_empty():
+		return 1.0
+	return float(_row_scale[clampi(row, 0, _row_scale.size() - 1)])
+
+func grid_to_screen(point: Vector2) -> Vector2:
+	var den := _h[6] * point.x + _h[7] * point.y + _h[8]
+	if absf(den) < 1e-9:
+		den = 1e-9
+	return Vector2(
+		(_h[0] * point.x + _h[1] * point.y + _h[2]) / den,
+		(_h[3] * point.x + _h[4] * point.y + _h[5]) / den
+	)
+
+func screen_to_grid(point: Vector2) -> Vector2:
+	var den := _h_inv[6] * point.x + _h_inv[7] * point.y + _h_inv[8]
+	if absf(den) < 1e-9:
+		den = 1e-9
+	return Vector2(
+		(_h_inv[0] * point.x + _h_inv[1] * point.y + _h_inv[2]) / den,
+		(_h_inv[3] * point.x + _h_inv[4] * point.y + _h_inv[5]) / den
+	)
+
+## 四点对应解单应矩阵：dst = H * src（齐次坐标，h22 归一为 1）
+func _solve_homography(src: Array, dst: Array) -> PackedFloat64Array:
+	var mat: Array = []
+	for i in 4:
+		var u: float = (src[i] as Vector2).x
+		var v: float = (src[i] as Vector2).y
+		var x: float = (dst[i] as Vector2).x
+		var y: float = (dst[i] as Vector2).y
+		mat.append([u, v, 1.0, 0.0, 0.0, 0.0, -x * u, -x * v, x])
+		mat.append([0.0, 0.0, 0.0, u, v, 1.0, -y * u, -y * v, y])
+
+	for col in 8:
+		var pivot := col
+		for r in range(col + 1, 8):
+			if absf(mat[r][col]) > absf(mat[pivot][col]):
+				pivot = r
+		if pivot != col:
+			var tmp: Array = mat[col]
+			mat[col] = mat[pivot]
+			mat[pivot] = tmp
+		var divisor := float(mat[col][col])
+		if absf(divisor) < 1e-12:
+			continue
+		for c in range(col, 9):
+			mat[col][c] = float(mat[col][c]) / divisor
+		for r in 8:
+			if r == col:
+				continue
+			var factor := float(mat[r][col])
+			if absf(factor) < 1e-12:
+				continue
+			for c in range(col, 9):
+				mat[r][c] = float(mat[r][c]) - factor * float(mat[col][c])
+
+	return PackedFloat64Array([
+		mat[0][8], mat[1][8], mat[2][8],
+		mat[3][8], mat[4][8], mat[5][8],
+		mat[6][8], mat[7][8], 1.0,
+	])
+
+func _invert3(m: PackedFloat64Array) -> PackedFloat64Array:
+	var a := m[0]; var b := m[1]; var c := m[2]
+	var d := m[3]; var e := m[4]; var f := m[5]
+	var g := m[6]; var h := m[7]; var i := m[8]
+	var det := a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+	if absf(det) < 1e-12:
+		return PackedFloat64Array([1, 0, 0, 0, 1, 0, 0, 0, 1])
+	var inv := 1.0 / det
+	return PackedFloat64Array([
+		(e * i - f * h) * inv, (c * h - b * i) * inv, (b * f - c * e) * inv,
+		(f * g - d * i) * inv, (a * i - c * g) * inv, (c * d - a * f) * inv,
+		(d * h - e * g) * inv, (b * g - a * h) * inv, (a * e - b * d) * inv,
+	])
+
+# ---------------------------------------------------------------- 查询
+
+## 单格四角（屏幕坐标）：[远左, 远右, 近右, 近左]
+func cell_polygon(cell: Vector2i) -> PackedVector2Array:
+	var x0 := float(cell.x) * TILE_SIZE
+	var y0 := float(cell.y) * TILE_SIZE
+	var x1 := x0 + TILE_SIZE
+	var y1 := y0 + TILE_SIZE
+	return PackedVector2Array([
+		grid_to_screen(Vector2(x0, y0)),
+		grid_to_screen(Vector2(x1, y0)),
+		grid_to_screen(Vector2(x1, y1)),
+		grid_to_screen(Vector2(x0, y1)),
+	])
+
+## 单格中心（屏幕坐标）
+func cell_center(cell: Vector2i) -> Vector2:
+	return grid_to_screen(Vector2((float(cell.x) + 0.5) * TILE_SIZE, (float(cell.y) + 0.5) * TILE_SIZE))
+
+## 单格底边中点（作物/摆件落位用）
+func cell_bottom_center(cell: Vector2i) -> Vector2:
+	var polygon := cell_polygon(cell)
+	return (polygon[2] + polygon[3]) * 0.5
+
+## 单格投影后的包围盒（标签排版用）
+func cell_bounds(cell: Vector2i) -> Rect2:
+	var polygon := cell_polygon(cell)
+	var rect := Rect2(polygon[0], Vector2.ZERO)
+	for point in polygon:
+		rect = rect.expand(point)
+	return rect
+
+func board_polygon() -> PackedVector2Array:
+	return _board_quad.duplicate()
+
+func board_corners() -> PackedVector2Array:
+	return _grid_quad.duplicate()
+
+## 整片田的屏幕包围盒（谷仓摆放、调试用）
+func content_rect() -> Rect2:
+	return _content
+
+## 四角实测值（透视标定核对用）
+func measured_corners() -> Dictionary:
+	return {
+		"near": grid_to_screen(Vector2(0, GRID_SIZE.y)),
+		"left": grid_to_screen(Vector2(0, 0)),
+		"far": grid_to_screen(Vector2(GRID_SIZE.x, 0)),
+		"right": grid_to_screen(Vector2(GRID_SIZE.x, GRID_SIZE.y)),
+		"row_steps": row_screen_steps(),
+		"row_scale": _row_scale.duplicate(),
+	}
+
+## 每行上下边界的屏幕 y（沿中轴线），用于和美术给的 104/98/93/89 对账
+func row_screen_steps() -> Array:
+	var boundaries: Array = []
+	for row in rows + 1:
+		boundaries.append(grid_to_screen(Vector2(GRID_SIZE.x * 0.5, float(row) * TILE_SIZE)).y)
+	return boundaries
+
+# ---------------------------------------------------------------- 渲染
 
 ## 用 Protocol.farm() 的结果渲染（整块替换，避免重复刷新叠加）
 func render_farm(farm: Dictionary) -> void:
 	columns = maxi(int(farm.get("width", columns)), 1)
 	rows = maxi(int(farm.get("height", rows)), 1)
+	_build_row_scale()
 	_plots = farm.get("plots", [])
 	_by_cell.clear()
 	for plot_any in _plots:
@@ -165,20 +362,6 @@ func _crop_signature() -> String:
 			continue
 		parts.append("%d:%s:%d" % [int(plot.get("index", 0)), str(plot.get("crop_id", "")), _stage_of(plot)])
 	return "|".join(parts)
-
-# ---------------------------------------------------------------- 坐标与查询
-
-## 未旋转的 GridRoot 局部坐标：18px 土边 + 128 步进（四行不会累计误差）
-func cell_rect(cell: Vector2i) -> Rect2:
-	var origin := Vector2(SOIL_MARGIN + float(cell.x) * TILE_SIZE, SOIL_MARGIN + float(cell.y) * TILE_SIZE)
-	return Rect2(origin, Vector2(TILE_SIZE, TILE_SIZE))
-
-## 输入用：把本地未旋转坐标反解成格子（由 GridRoot 承担旋转）
-func cell_at_local(local_pos: Vector2) -> Vector2i:
-	return Vector2i(
-		floori((local_pos.x - SOIL_MARGIN) / TILE_SIZE),
-		floori((local_pos.y - SOIL_MARGIN) / TILE_SIZE)
-	)
 
 func selected_cell() -> Vector2i:
 	return _selected
@@ -238,13 +421,6 @@ func empty_unlocked_cells() -> Array:
 		return (a.y * columns + a.x) < (b.y * columns + b.x))
 	return cells
 
-## 相机取景用的旋转外接盒：894×692，中心在本地原点
-func content_rect() -> Rect2:
-	var radians := deg_to_rad(absf(GRID_ROTATION_DEG))
-	var width := SOIL_SIZE.x * cos(radians) + SOIL_SIZE.y * sin(radians)
-	var height := SOIL_SIZE.x * sin(radians) + SOIL_SIZE.y * cos(radians)
-	return Rect2(-Vector2(width, height) * 0.5, Vector2(width, height))
-
 ## 升级态接口：目前只放 Lv1，服务端有谷仓等级后再调用
 func set_barn_level(level: int) -> void:
 	var clamped := clampi(level, 1, BARN_TEXTURES.size())
@@ -255,10 +431,10 @@ func set_barn_level(level: int) -> void:
 			$Barn.texture = tex
 	place_barn()
 
-## 谷仓不参与田板旋转：按外接盒的屏幕坐标贴右侧摆放
+## 谷仓：贴在整片田右侧，屏幕坐标换算走画布变换（点不到，纯装饰）
 func place_barn() -> void:
 	var barn := get_node_or_null("Barn") as Sprite2D
-	if barn == null or barn.texture == null:
+	if barn == null or barn.texture == null or _h.is_empty():
 		return
 	var rect := content_rect()
 	var xf := get_viewport().get_canvas_transform()
@@ -268,7 +444,7 @@ func place_barn() -> void:
 	var max_x := 1272.0 - BARN_SIZE.x * BARN_SCALE * zoom.x
 	target.x = minf(target.x, max_x)
 	barn.global_position = xf.affine_inverse() * target
-	# 建筑落地阴影：贴谷仓底部中点，跟随相机换算后的位置
+	# 建筑落地阴影：贴谷仓底部中点
 	var barn_shadow := get_node_or_null("BarnShadow") as FarmShadow
 	if barn_shadow != null:
 		barn_shadow.global_position = barn.global_position + Vector2(
@@ -332,22 +508,21 @@ func _sync_highlights() -> void:
 		return
 	var primary := highlight as FarmHighlight
 	if primary != null:
-		primary.configure(Vector2(TILE_SIZE, TILE_SIZE), HIGHLIGHT_FILL, HIGHLIGHT_LINE, 4, 12)
-	highlight.position = cell_rect(_selected).position
+		primary.configure_polygon(cell_polygon(_selected), HIGHLIGHT_FILL, HIGHLIGHT_LINE, 4)
+	highlight.position = Vector2.ZERO
 	highlight.visible = true
 	for cell_any in _selection.keys():
 		var cell: Vector2i = cell_any
 		if cell == _selected:
 			continue
-		_add_round_marker(selection_layer, cell, MULTI_FILL, MULTI_LINE, 4)
+		_add_polygon_marker(selection_layer, cell, MULTI_FILL, MULTI_LINE, 4)
 
-func _add_round_marker(parent: Node2D, cell: Vector2i, fill: Color, line: Color, width: int) -> void:
+func _add_polygon_marker(parent: Node2D, cell: Vector2i, fill: Color, line: Color, width: int) -> void:
 	var marker := FarmHighlight.new()
-	marker.configure(Vector2(TILE_SIZE, TILE_SIZE), fill, line, width, 12)
-	marker.position = cell_rect(cell).position
+	marker.configure_polygon(cell_polygon(cell), fill, line, width)
 	parent.add_child(marker)
 
-# ---------------------------------------------------------------- 渲染
+# ---------------------------------------------------------------- 渲染细节
 
 func _rebuild_tiles() -> void:
 	var cells: Dictionary = {}
@@ -357,7 +532,7 @@ func _rebuild_tiles() -> void:
 			var plot := get_plot(cell)
 			var locked := not plot.is_empty() and not bool(plot.get("unlocked", true))
 			cells[cell] = {"locked": locked}
-	soil.render(cells, columns, rows)
+	soil.render(cells, columns, rows, self)
 
 func _rebuild_locked() -> void:
 	_clear_children(locked_layer)
@@ -368,6 +543,7 @@ func _rebuild_locked() -> void:
 			continue
 		_add_locked_marker(cell, cell == _next_unlock)
 
+## 作物：直立图层，按砖底边中点 + 偏移落位，按屏幕 y 排序（前排盖后排）
 func _rebuild_crops() -> void:
 	_clear_nodes(_crop_nodes)
 	_clear_nodes(_crop_shadows)
@@ -384,29 +560,30 @@ func _rebuild_crops() -> void:
 		var sprite := Sprite2D.new()
 		sprite.texture = frames[clampi(stage - 1, 0, CROP_STAGE_COUNT - 1)]
 		sprite.centered = false
-		# 画布 128×160，底边中点锚点 (64,128)；offset 让贴图底边落在 sprite.position
+		# 底边中点锚点：offset 让贴图底边落在 sprite.position
 		sprite.offset = Vector2(-CROP_SIZE.x * 0.5, -CROP_SIZE.y)
-		var rect := cell_rect(cell)
-		var feet := rect.position + CROP_ANCHOR
+		var feet := cell_bottom_center(cell) + CROP_SCREEN_OFFSET
 		sprite.position = feet
-		# 纵深：后排略小略暗；缩放以脚底为基准，不改变点击区域
-		sprite.scale = Vector2(depth["scale"], depth["scale"])
+		# 作物不进变形层，但按该行 ky 与远近深浅等比缩放，贴合格子大小
+		var factor := float(depth["row_scale"]) * float(depth["scale"])
+		sprite.scale = Vector2(factor, factor)
 		sprite.self_modulate = depth["tint"]
 		actors.add_child(sprite)
 		_crop_nodes.append(sprite)
-		_crop_shadows.append(_add_shadow(feet, CROP_SHADOW_RADIUS * float(depth["scale"])))
+		_crop_shadows.append(_add_shadow(feet, CROP_SHADOW_RADIUS * float(depth["row_scale"])))
 
-## 行纵深参数：第 0 行（后排）最小最暗，最后一行满尺寸原色
+## 行纵深：第 0 行（最远）最小最暗，最后一行满尺寸原色；ky 来自透视投影
 func _row_depth(row: int) -> Dictionary:
 	var span := maxi(rows - 1, 1)
 	var t := clampf(float(row) / float(span), 0.0, 1.0)
 	var scale_factor := lerpf(ROW_SCALE_BACK, ROW_SCALE_FRONT, t)
 	return {
 		"scale": scale_factor,
+		"row_scale": row_scale(row),
 		"tint": ROW_TINT_BACK.lerp(Color.WHITE, t),
 	}
 
-## 落地阴影：放在田板 Shadows 层，位置取物体脚底；美术阴影贴图到位后自动替换
+## 落地阴影：放在田板 Shadows 层，位置取物体脚底
 func _add_shadow(feet: Vector2, radius: Vector2) -> FarmShadow:
 	var shadow := FarmShadow.new()
 	shadow.position = feet + Vector2(0, 2)
@@ -414,32 +591,31 @@ func _add_shadow(feet: Vector2, radius: Vector2) -> FarmShadow:
 	shadow.configure(radius, SHADOW_STRENGTH)
 	return shadow
 
-## 木牌/栅栏等摆件入口：贴图 + 脚底格位 + 中心偏移，自动带阴影并进入 y 排序层
-func add_prop(texture: Texture2D, cell: Vector2i, center_offset: Vector2, shadow_radius: Vector2 = CROP_SHADOW_RADIUS) -> Sprite2D:
-	var rect := cell_rect(cell)
-	var feet := rect.position + CROP_ANCHOR
-	var depth := _row_depth(cell.y)
+## 木牌/栅栏/前景草带等摆件入口：贴图按底边中点落在屏幕坐标，自动带阴影并进 y 排序层
+func add_prop(texture: Texture2D, feet_screen: Vector2, scale_factor: float = 1.0, shadow_radius: Vector2 = Vector2(30, 10)) -> Sprite2D:
 	var sprite := Sprite2D.new()
 	sprite.texture = texture
-	sprite.centered = true
-	sprite.position = feet + center_offset * float(depth["scale"])
-	sprite.scale = Vector2(depth["scale"], depth["scale"])
-	sprite.self_modulate = depth["tint"]
+	sprite.centered = false
+	sprite.offset = Vector2(-texture.get_width() * 0.5, -texture.get_height())
+	sprite.position = feet_screen
+	sprite.scale = Vector2(scale_factor, scale_factor)
 	actors.add_child(sprite)
-	_add_shadow(feet, shadow_radius * float(depth["scale"]))
+	_add_shadow(feet_screen, shadow_radius * scale_factor)
 	return sprite
 
 ## 锁定地块：整格压暗 + “锁”字；下一块可解锁额外描金边并显示等级/价格
 func _add_locked_marker(cell: Vector2i, is_next: bool) -> void:
-	var rect := cell_rect(cell)
-	_add_round_marker(locked_layer, cell, Color(0.03, 0.06, 0.04, 0.12 if is_next else 0.42), Color(0, 0, 0, 0), 0)
+	var marker := FarmHighlight.new()
+	marker.configure_polygon(cell_polygon(cell), Color(0.03, 0.06, 0.04, 0.12 if is_next else 0.42), Color(0, 0, 0, 0), 0)
+	locked_layer.add_child(marker)
 
+	var bounds := cell_bounds(cell)
 	if is_next:
-		_add_round_marker(locked_layer, cell, NEXT_FILL, NEXT_LINE, 4)
+		_add_polygon_marker(locked_layer, cell, NEXT_FILL, NEXT_LINE, 4)
 		var title := Label.new()
 		title.text = "下一块"
-		title.position = rect.position + Vector2(0, 6)
-		title.size = Vector2(TILE_SIZE, 18)
+		title.position = bounds.position + Vector2(0, bounds.size.y * 0.08)
+		title.size = Vector2(bounds.size.x, 18)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.add_theme_font_size_override("font_size", 11)
 		title.add_theme_color_override("font_color", NEXT_TEXT)
@@ -449,8 +625,8 @@ func _add_locked_marker(cell: Vector2i, is_next: bool) -> void:
 
 	var label := Label.new()
 	label.text = "锁"
-	label.position = rect.position + Vector2(0, 28)
-	label.size = Vector2(TILE_SIZE, 32)
+	label.position = bounds.position + Vector2(0, bounds.size.y * 0.34)
+	label.size = Vector2(bounds.size.x, 32)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", 20 if is_next else 17)
 	label.add_theme_color_override("font_color", Color(1, 0.964706, 0.878431, 0.95 if is_next else 0.6))
@@ -465,8 +641,8 @@ func _add_locked_marker(cell: Vector2i, is_next: bool) -> void:
 			int(plot.get("required_level", 1)),
 			_str_coins(int(plot.get("unlock_cost", 0))),
 		]
-		info.position = rect.position + Vector2(0, 72)
-		info.size = Vector2(TILE_SIZE, 22)
+		info.position = bounds.position + Vector2(0, bounds.size.y * 0.68)
+		info.size = Vector2(bounds.size.x, 22)
 		info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		info.add_theme_font_size_override("font_size", 11)
@@ -511,12 +687,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not mouse_event.pressed or mouse_event.button_index != MOUSE_BUTTON_LEFT:
 		return
 
-	# 旋转由 GridRoot 承担：用它的局部坐标反解，避免逐块换算
-	var local_pos := grid_root.to_local(get_global_mouse_position())
-	var cell := cell_at_local(local_pos)
-	if not _by_cell.has(cell):
+	# 用逆单应把鼠标反解回网格坐标，再按 128 取整
+	var grid_pos := screen_to_grid(get_global_mouse_position())
+	if grid_pos.x < 0.0 or grid_pos.y < 0.0:
 		return
-	if not cell_rect(cell).has_point(local_pos):
+	var cell := Vector2i(floori(grid_pos.x / TILE_SIZE), floori(grid_pos.y / TILE_SIZE))
+	if cell.x >= columns or cell.y >= rows:
+		return
+	if not _by_cell.has(cell):
 		return
 
 	var additive := mouse_event.ctrl_pressed or Input.is_key_pressed(KEY_CTRL)
