@@ -1,5 +1,5 @@
 {
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "农场游戏 MVP（阶段 1 · 拓荒）数值配置。客户端与服务端共用，服务端为唯一权威。",
   "timeUnit": "second",
   "maxLevel": 16,
@@ -381,7 +381,191 @@
     "repeatable": false,
     "orderingRule": "按 step 升序，必须顺序完成；全链不含等级条件，第 1–5 步在 Lv1 完成且累计 230 XP ≥ Lv2 门槛 200；第 6 步需要 Lv2（胡萝卜解锁），由第 5 步的 230 XP 保证",
     "starterXp": 60,
-    "note": "starterXp 为登录即发的一次性奖励，不属于链条，不占 steps、不计入 totalReward"
+    "note": "starterXp 为登录即发的一次性奖励，不属于链条，不占 steps、不计入 totalReward",
+    "phase2": {
+      "title": "第二阶段引导（D1 加长）",
+      "steps": [
+        {
+          "step": 8,
+          "condition": {
+            "type": "batch_harvest",
+            "minPlots": 6
+          },
+          "reward": {
+            "coins": 40,
+            "seeds": [
+              {
+                "cropId": "wheat",
+                "qty": 5
+              }
+            ]
+          }
+        },
+        {
+          "step": 9,
+          "condition": {
+            "type": "sell_count",
+            "count": 40
+          },
+          "reward": {
+            "coins": 60
+          }
+        },
+        {
+          "step": 10,
+          "condition": {
+            "type": "unlock_plot",
+            "plotIndex": 7
+          },
+          "reward": {
+            "coins": 100,
+            "seeds": [
+              {
+                "cropId": "carrot",
+                "qty": 3
+              }
+            ]
+          }
+        },
+        {
+          "step": 11,
+          "condition": {
+            "type": "complete_order",
+            "count": 2
+          },
+          "reward": {
+            "coins": 80
+          }
+        },
+        {
+          "step": 12,
+          "condition": {
+            "type": "harvest_count",
+            "cropId": "carrot",
+            "count": 6
+          },
+          "reward": {
+            "seeds": [
+              {
+                "cropId": "carrot",
+                "qty": 5
+              }
+            ]
+          }
+        },
+        {
+          "step": 13,
+          "condition": {
+            "type": "care",
+            "count": 1
+          },
+          "reward": {
+            "coins": 40
+          }
+        },
+        {
+          "step": 14,
+          "condition": {
+            "type": "steal_count",
+            "count": 1
+          },
+          "reward": {
+            "coins": 30
+          }
+        },
+        {
+          "step": 15,
+          "condition": {
+            "type": "care_neighbor",
+            "count": 1
+          },
+          "reward": {
+            "coins": 30,
+            "seeds": [
+              {
+                "cropId": "wheat",
+                "qty": 5
+              }
+            ]
+          }
+        },
+        {
+          "step": 16,
+          "condition": {
+            "type": "harvest_count",
+            "cropId": null,
+            "count": 25
+          },
+          "reward": {
+            "coins": 120,
+            "decor": "scarecrow"
+          }
+        }
+      ],
+      "totalReward": {
+        "coins": 500,
+        "xp": 0,
+        "seeds": {
+          "wheat": 10,
+          "carrot": 8
+        },
+        "decor": [
+          "scarecrow"
+        ]
+      },
+      "xpNote": "第二阶段引导 XP 全部为 0，避免把 D1 从 Lv3 推到 Lv4，破坏 0.5.2 验收区间",
+      "onAllComplete": {
+        "panelAutoHide": true,
+        "collapseTo": "floating_icon",
+        "iconAutoRemoveDays": 30,
+        "dailyGoalsKeepShowing": true
+      }
+    },
+    "dailyGoals": {
+      "enabled": true,
+      "resetHour": 4,
+      "goals": [
+        {
+          "id": "daily_harvest",
+          "condition": {
+            "type": "harvest_count",
+            "cropId": null,
+            "count": 12
+          },
+          "reward": {
+            "coins": 50,
+            "seeds": [
+              {
+                "cropId": "wheat",
+                "qty": 3
+              }
+            ]
+          }
+        },
+        {
+          "id": "daily_order",
+          "condition": {
+            "type": "complete_order",
+            "count": 2
+          },
+          "reward": {
+            "coins": 40
+          }
+        },
+        {
+          "id": "daily_social",
+          "condition": {
+            "type": "social_action",
+            "count": 1
+          },
+          "reward": {
+            "coins": 30
+          }
+        }
+      ],
+      "xp": 0,
+      "note": "每日目标与主线分开显示；完成即折叠，未完成不惩罚"
+    }
   },
   "theft": {
     "enabled": true,
@@ -414,7 +598,17 @@
         "blockRate": 0.7,
         "upgradeCost": 8000
       }
-    ]
+    ],
+    "batch": {
+      "enabled": true,
+      "mode": "one_request_multi_plot",
+      "attemptCostPerPlot": 1,
+      "maxPlotsPerRequest": "min(剩余次数, perFarmDailyCap-该农场已偷, 可偷成熟地块数)",
+      "applyPerPlotCooldown": true,
+      "blockedConsumesAttempt": true,
+      "order": "plotIndexAsc",
+      "note": "一键偷菜按地块逐个结算，每块消耗 1 次每日次数；被守夜拦截的地块同样消耗次数"
+    }
   },
   "economy": {
     "startingState": {
@@ -623,5 +817,51 @@
       ],
       "note": "替换线上的最新账号优先；stealableValueCoins 只算田里已成熟、且未被偷满的地块"
     }
+  },
+  "growthEvents": {
+    "enabled": true,
+    "types": [
+      "water",
+      "pest"
+    ],
+    "typeShare": {
+      "water": 0.6,
+      "pest": 0.4
+    },
+    "probabilityByCrop": {
+      "wheat": 0.1,
+      "carrot": 0.18,
+      "potato": 0.22,
+      "corn": 0.25,
+      "tomato": 0.28,
+      "pumpkin": 0.3
+    },
+    "windowStartRate": 0.3,
+    "windowEndRate": 0.7,
+    "maxEventsPerPlotPerDay": 1,
+    "maxEventsPerPlotPerCycle": 1,
+    "persistUntilHarvest": true,
+    "untreatedYieldRate": 0.8,
+    "untreatedYieldFormula": "max(1, floor(yield * 0.8))",
+    "neverWither": true,
+    "neverDelayMaturity": true,
+    "selfCareXp": 2,
+    "neighborCareXp": 2,
+    "neighborCareTp": 3,
+    "tutorialGuaranteedStep": 13,
+    "note": "事件只减产 20%，绝不枯萎、绝不延长成熟；每地块每天最多 1 次，保证离线一晚最多损失一块地 20% 产量"
+  },
+  "care": {
+    "selfDailyLimit": 0,
+    "selfUnlimited": true,
+    "neighborDailyQuota": 5,
+    "sharedWithTribeWaterAid": true,
+    "countsTowardAidDailyXpCap": true,
+    "batch": {
+      "enabled": true,
+      "mode": "one_request_multi_plot",
+      "order": "plotIndexAsc"
+    },
+    "note": "neighborDailyQuota 是同部落帮浇与串门照顾共用的唯一配额，禁止两套计数并存"
   }
 }
