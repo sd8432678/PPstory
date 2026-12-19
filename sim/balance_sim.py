@@ -20,8 +20,8 @@ LEVEL_XP = [200, 250, 310, 390, 490, 610, 765, 955, 1190, 1490, 1865, 2330, 2910
 
 # 新手任务链（顺序完成，只有前一步完成后才检查下一步；奖励按步骤实发，不预先发放）
 TUTORIAL_STEPS = [
-    {"id": 1, "desc": "收获 3 次小麦",       "coins": 20, "xp": 40},
-    {"id": 2, "desc": "播种 6 块地",         "coins": 30, "xp": 40},
+    {"id": 1, "desc": "播种 3 块小麦",       "coins": 20, "xp": 40},
+    {"id": 2, "desc": "收获 3 次小麦",       "coins": 30, "xp": 40},
     {"id": 3, "desc": "出售 10 个作物",      "coins": 50, "xp": 40},
     {"id": 4, "desc": "完成 1 个订单",       "coins": 80, "xp": 60},
     {"id": 5, "desc": "累计收获 12 次小麦",  "coins": 60, "xp": 50},
@@ -187,8 +187,8 @@ class Player:
 
     def tutorial_checks(self) -> dict:
         return {
-            1: self.harvest_by_crop.get("小麦", 0) >= 3,
-            2: self.planted >= 6,
+            1: self.plant_by_crop.get("小麦", 0) >= 3,
+            2: self.harvest_by_crop.get("小麦", 0) >= 3,
             3: self.sold >= 10,
             4: self.orders_filled >= 1,
             5: self.harvest_by_crop.get("小麦", 0) >= 12,

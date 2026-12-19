@@ -1,5 +1,5 @@
 {
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "农场游戏 MVP（阶段 1 · 拓荒）数值配置。客户端与服务端共用，服务端为唯一权威。",
   "timeUnit": "second",
   "maxLevel": 16,
@@ -293,7 +293,7 @@
       {
         "step": 1,
         "condition": {
-          "type": "harvest_count",
+          "type": "plant_count",
           "cropId": "wheat",
           "count": 3
         },
@@ -305,9 +305,9 @@
       {
         "step": 2,
         "condition": {
-          "type": "plant_count",
-          "cropId": null,
-          "count": 6
+          "type": "harvest_count",
+          "cropId": "wheat",
+          "count": 3
         },
         "reward": {
           "coins": 30,
@@ -519,7 +519,8 @@
         "collapseTo": "floating_icon",
         "iconAutoRemoveDays": 30,
         "dailyGoalsKeepShowing": true
-      }
+      },
+      "note": "8–16 步作为短期目标之后的中期承接，面板以卡片形式逐条出现，不再全量罗列"
     },
     "dailyGoals": {
       "enabled": true,
@@ -565,6 +566,83 @@
       ],
       "xp": 0,
       "note": "每日目标与主线分开显示；完成即折叠，未完成不惩罚"
+    },
+    "firstSession": {
+      "entryAction": "tap_plot_then_pick_seed_then_sow",
+      "guidedPlotIndex": 1,
+      "starterWheatSeeds": 30,
+      "starterCarrotSeeds": 10,
+      "sowablePlots": 6,
+      "firstHarvestWithinSeconds": 180,
+      "lockedPlotVisual": {
+        "useSoilTexture": false,
+        "overlay": "lock",
+        "desaturate": 0.6,
+        "showLevelBadge": true
+      },
+      "note": "第 1 步必须是播种而不是收获；未解锁地块不得使用可种植的土壤贴图，避免新玩家误点"
+    },
+    "completion": {
+      "summaryPage": {
+        "enabled": true,
+        "show": [
+          "level",
+          "plots",
+          "coins",
+          "harvestCount",
+          "ordersDone"
+        ],
+        "dismiss": "tap_to_continue"
+      },
+      "levelAssist": {
+        "enabled": true,
+        "minLevel": 3,
+        "maxGrantXp": 150,
+        "note": "7/7 结算时若累计 XP 未达 Lv3 阈值，一次性补足到阈值；消灭 n/250 差 2 点的空档，最多补 150 XP"
+      },
+      "shortTermGoals": [
+        {
+          "id": "st_batch_harvest",
+          "text": "使用一键收获收一次",
+          "condition": {
+            "type": "batch_harvest",
+            "minPlots": 1
+          }
+        },
+        {
+          "id": "st_unlock_plot7",
+          "text": "解锁第 7 块地",
+          "condition": {
+            "type": "unlock_plot",
+            "plotIndex": 7
+          }
+        },
+        {
+          "id": "st_order2",
+          "text": "再完成 1 个订单",
+          "condition": {
+            "type": "complete_order",
+            "count": 2
+          }
+        }
+      ],
+      "collapse": {
+        "mode": "floating_card",
+        "autoRemoveDays": 30,
+        "dailyGoalsKeepShowing": true
+      },
+      "nextGoalAlwaysVisible": true,
+      "waitingTemplate": "「{crop}还有 {minutes} 分钟成熟，收获后完成：{goalText}」",
+      "idleFallbackGoal": {
+        "id": "st_idle",
+        "text": "再种一轮作物，为下一单备货",
+        "condition": {
+          "type": "plant_count",
+          "cropId": null,
+          "count": 6
+        }
+      },
+      "note": "7/7 后先出总结页，再切 3 个短期目标卡；任何时刻都必须有一条可执行或带倒计时的目标，不允许只剩「更多」"
     }
   },
   "theft": {
